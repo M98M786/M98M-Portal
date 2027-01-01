@@ -757,7 +757,7 @@ function apiRetrySingly(batch){
    Engine's plug can never break a screen. Everything not listed keeps its old path untouched. */
 var ENGINE_ACTIONS = ['supplierLookup','huntListings','ordersProcessing','refundLedger','staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csRefundProbe', 'csRefundSheetDecide', 'csCaseRefundRetry', 'csReplacementRepaint', 'csReplacementVariation', 'csCancelRepaint', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct', 'csPostOrderDone','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingListingSpeed', 'supplierProblems', 'supplierLinkCheck', 'supplierEyesQueue', 'supplierEyesReport', 'supplierAltPick','supFillRun','supSwap', 'supplierReaderKeySet','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','profitAdsBoard','profitAdsItems','soldRoasBoard','soldRoasRefresh','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adtoolPpcDayReport','adtoolRevisionBoard','adtoolListingRevisions','adtoolApprovalBoard','adtoolApprovalDecide','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','refundRateBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve',
   /* 19 Dec 2026: Hunting intelligence */
-  'hiBoard','hiDone','hiOwnLink','hiPicks','hiPickSet','hiDoneSet','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','hiApiPace','huntAutofill','huntAutofillJob','huntSuppliers','huntLanes','huntBrief','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote','hiMarket','hiSupNow','hiNightSet','hiWideGet','hiWideSet','hiTeamDesk',
+  'hiBoard','hiDone','hiOwnLink','hiPicks','hiPickSet','hiDoneSet','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','hiApiPace','huntAutofill','huntAutofillJob','huntSuppliers','huntLanes','huntTpCheck','huntBrief','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote','hiMarket','hiSupNow','hiNightSet','hiWideGet','hiWideSet','hiTeamDesk',
   /* 26 Dec 2026: Local Hunting (UK suppliers) */
   'lhDesk','lhBrief','lhDecide','lhSupplierSave','aeLive',
   'lsDesk','lsAdd','lsRead','lsOpen','lsSave','lsAsk','lsDecide','lsLive','lsCards','lsPicPut','lsPicGone','lsPicFile','lsCount','lsMake','lsSwitch','lsLib','lsLibPut','lsLibSet','lsSheetSet','lsSheetRun','lsQRun','lsTake','lsTeam','lsTeamSet','lsPicsAuto',
@@ -1133,7 +1133,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270101-2043';
+var BUILD = '20270101-2058';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -29450,8 +29450,8 @@ VIEWS.dashboard = {
       (s.api ? li('AliExpress connection:', 'last round ' + esc(hiAgo(s.api.at)) + ': ' + hiInt(s.api.searched) + ' listing(s) searched by photo, ' + hiInt(s.api.proven) + ' with an identical supplier, ' + hiInt(s.api.reread) + ' supplier(s) read again' + (Number(s.api.unanswered) > 0 ? ', ' + hiInt(s.api.unanswered) + ' not answered' : '')) : li('AliExpress on the office PC:', s.guest ? (s.guest.v === '1' ? '<span style="color:var(--bad)">signed OUT</span> when it last read (' + esc(hiAgo(s.guest.at)) + '): prices read are a guest\u2019s prices. Sign in to AliExpress in that Chrome.' : 'signed in when it last read (' + esc(hiAgo(s.guest.at)) + ')') : 'not known yet \u2014 said by the next picture search')) +
       (s.done ? li('Finished products:', '<b>' + hiInt(s.done.today) + '</b> today of ' + hiInt(s.done.target) + (s.done.last ? ' \u00b7 ' + hiInt(s.done.last.waiting) + ' have a proven supplier and a profit and wait: ' + hiInt(s.done.last.need_tp) + ' for Terapeak, ' + hiInt(s.done.last.need_hist) + ' for the listing\u2019s own sales, ' + hiInt(s.done.last.need_links) + ' for more links' + (Number(s.done.last.twins) > 0 ? ' \u00b7 ' + hiInt(s.done.last.twins) + ' are the same product from another seller' : '') : '') +
         (hiCan(HI_MGMT) ? '<div style="margin-top:5px"><span class="lab" style="margin-right:6px">Finished products a day</span>' + [0, 200, 300, 450, 600].map(function (n) { return '<button type="button" class="hi-box' + (Number(s.done.target) === n ? ' on' : '') + '" data-target="' + n + '">' + (n === 0 ? 'Off' : n) + '</button>'; }).join('') + '</div>' : '')) : '') +
-      (s.tp ? li('Terapeak today:', hiInt(s.tp.used) + ' requests since 08:00 UK. The background stops at ' + hiInt(s.tp.bg) + '; eBay closes Terapeak for the day at about 2,000.' + (s.tp.until ? ' <span style="color:var(--bad)">eBay has closed it now; next try at ' + esc(hiClock(s.tp.until)) + ' UK.</span>' : '')) : '') +
-      (s.night ? li('Market data read ahead by night:', (s.night.set > 0 ? 'up to ' + hiInt(s.night.set) + ' listings a night, 00:10 to 06:50 UK' : '<span style="color:var(--bad)">off</span>') + ' \u00b7 ' + hiInt(s.night.last) + ' queued in the last 24 hours' + (s.night.waiting ? ', ' + hiInt(s.night.waiting) + ' waiting for the Terapeak reader' : '') +
+      (s.tp ? li('Terapeak today:', hiInt(s.tp.used) + ' requests since 08:00 UK' + (s.tp.n ? ' \u00b7 ' + hiInt(s.tp.n.td) + ' reads, ' + hiInt(s.tp.n.bd) + ' of them the portal\u2019s own (at most ' + hiInt(s.tp.max.bg_day) + ' a day and ' + hiInt(s.tp.max.bg_hour) + ' an hour, so eBay keeps the Chrome signed in; a person\u2019s read always goes first)' : '') + '.' + (s.tp.until ? ' <span style="color:var(--bad)">' + (s.tp.why === 'limit' ? 'eBay has closed it for the day' : 'eBay has signed the Chrome out') + '; next try at ' + esc(hiClock(s.tp.until)) + ' UK.</span>' : '')) : '') +
+      (s.night ? li('Market data read ahead by night:', (s.night.set > 0 ? 'up to ' + hiInt(s.night.set) + ' listings a night, 00:10 to 06:50 UK, inside the portal\u2019s own share of Terapeak above' : '<span style="color:var(--bad)">off</span>') + ' \u00b7 ' + hiInt(s.night.last) + ' queued in the last 24 hours' + (s.night.waiting ? ', ' + hiInt(s.night.waiting) + ' waiting for the Terapeak reader' : '') +
         hiInfo('What this is', 'Terapeak and the listing\u2019s own sales history are read ahead for the Opportunities rows, then for the competitors already found for our own listings, then for the rest of what sells, so the market data under a row shows at once. A market read in the last three days is not read again. It costs no eBay call; the reads run on the Claude plan signed in on the office PC, like every Terapeak read.') +
         (hiCan(HI_MGMT) ? '<div style="margin-top:5px"><span class="lab" style="margin-right:6px">Listings a night</span>' + [0, 60, 150, 300, 600].map(function (n) { return '<button type="button" class="hi-box' + (Number(s.night.set) === n ? ' on' : '') + '" data-night="' + n + '">' + (n === 0 ? 'Off' : n) + '</button>'; }).join('') + '</div>' : '')) : '') +
       (s.bulk ? li('eBay\u2019s read of twenty listings in one call:', (s.bulk.ok ? 'answered ' + hiInt(s.bulk.items) + ' of ' + hiInt(s.bulk.asked) + ' listings, ' + hiInt(s.bulk.with_sold) + ' with a sold count' : 'refused' + (s.bulk.status ? ' (' + esc(String(s.bulk.status)) + ')' : '') + ': ' + esc(s.bulk.error || '')) + ' \u00b7 asked ' + esc(hiAgo(s.bulk.at))) : '') +
@@ -29569,13 +29569,23 @@ VIEWS.dashboard = {
       '<div class="hi-tile' + (d.reader ? '' : ' warn') + '"><span class="k">AliExpress reader</span><b style="font-size:14px;margin-top:8px">' + (d.reader ? esc(hiAgo(d.reader.at)) : 'not yet') + '</b><span class="s"></span></div>' +
       '</div>' + hiStallHtml(d.stalls));
     if (stOpen) { var so = document.querySelector('#hiTiles .hi-stallf'); if (so) so.open = true; }
+    hiTpCheckBind();
+  }
+  /* 1 Jan 2027: the click box under "eBay has signed the Terapeak Chrome out" (the same as on the Product Hunt page) */
+  var HI_TP_SAID = '';
+  function hiTpCheckBind() {
+    var b = document.querySelector('#hiTiles [data-tpcheck]'); if (!b) return;
+    b.onclick = function () { window.m98mTpCheck(b, b.parentNode.querySelector('.hi-tpsaid'), function (lanes, said) {
+      HI_TP_SAID = said; var s = document.querySelector('#hiTiles .hi-tpsaid'), x = document.querySelector('#hiTiles [data-tpcheck]');
+      if (s) s.textContent = said || 'Terapeak reads again.'; if (x) x.disabled = !said;
+    }); };
   }
   /* a part that stopped: one small closed line under the tiles, Management and the Ops Head only; the sentence with what to do opens on a click */
   function hiStallHtml(list) {
     list = (list || []).filter(function (s) { return s && s.msg; });
     if (!list.length) return '';
     var hard = list.filter(function (s) { return !s.wait; }).length;
-    return '<details class="hi-i hi-stallf' + (hard ? ' bad' : '') + '"><summary title="click to read">' + (hard ? '\u26A0 ' + (hard === 1 ? 'One part has stopped' : hard + ' parts have stopped') : 'Terapeak opens again at about 08:00 UK') + '</summary><div>' + list.map(function (s) { return '<div>' + esc(s.msg) + '</div>'; }).join('') + '</div></details>';
+    return '<details class="hi-i hi-stallf' + (hard ? ' bad' : '') + '"><summary title="click to read">' + (hard ? '\u26A0 ' + (hard === 1 ? 'One part has stopped' : hard + ' parts have stopped') : 'Terapeak opens again at about 08:00 UK') + '</summary><div>' + list.map(function (s) { return '<div>' + esc(s.msg) + (s.act === 'tpcheck' ? '<div style="margin-top:6px"><button type="button" class="hi-box" data-tpcheck="1">I have signed in</button> <span class="hi-tpsaid">' + esc(HI_TP_SAID) + '</span></div>' : '') + '</div>'; }).join('') + '</div></details>';
   }
   function hiPaintFolds() {
     if (!$('hiFolds') || $('hiStatusFold')) return;   /* drawn once: an open box is not redrawn under the reader */
@@ -30134,7 +30144,7 @@ VIEWS.dashboard = {
         '<button class="hi-box' + (HI.view === 'win' ? ' on' : '') + '" data-view="win" title="30 sold in 15 days or 60 in 30, or young and on that pace \u00b7 sellers under ' + hiInt(big) + ' feedback">Drop-ship winners' + (wn != null ? ' <b>' + hiInt(wn) + '</b>' : '') + '</button>' +
         '<button class="hi-box' + (all ? ' on' : '') + '" data-view="all" title="every UK listing with ' + bs + '+ sold that is not ours: the proven ones first, then by how they sell">All selling products <b id="hiAllN">' + (has ? hiInt((d.rows || []).filter(notRisk).length) : '\u2026') + '</b></button>' +
         '<input class="hi-in" id="hiQ" placeholder="' + (all ? 'search all ' + hiInt((d.counts || {}).n) + ' UK listings, or type a new keyword' : 'find in this list, or type a new keyword') + '" value="' + hiA(f.q) + '" style="margin-left:auto;min-width:260px;flex:0 1 340px"></div>' + hiDayBar() + hiRejLine() +
-      (fin && HI.done && Number(ds.waiting) > 0 ? '<div class="hi-hint" style="margin:0 0 8px"><b style="color:var(--text)">' + hiInt(ds.waiting) + '</b> more have a proven supplier and a profit and wait for their market data' + (HI.day ? '. Press \u201cAll days\u201d to see them at the end of the list.' : '; they stand under the finished ones, as \u201cNext in line\u201d.') + ((dn.tp || {}).until ? ' New Terapeak readings start again at about 08:00 UK.' : '') + '</div>' : '') +
+      (fin && HI.done && Number(ds.waiting) > 0 ? '<div class="hi-hint" style="margin:0 0 8px"><b style="color:var(--text)">' + hiInt(ds.waiting) + '</b> more have a proven supplier and a profit and wait for their market data' + (HI.day ? '. Press \u201cAll days\u201d to see them at the end of the list.' : '; they stand under the finished ones, as \u201cNext in line\u201d.') + ((dn.tp || {}).until ? (dn.tp.why === 'limit' ? ' New Terapeak readings start again at about 08:00 UK.' : ' New Terapeak readings are on hold.') : '') + '</div>' : '') +
       '<div class="hi-row"><span class="lab">Status</span>' + hiBoxes([
         ['all', 'All', rows.length], ['open', 'Undecided', cnt(function (r) { return r.status !== 'skip' && r.status !== 'hunted'; })],
         ['shortlist', 'Shortlisted', cnt(function (r) { return r.status === 'shortlist'; })],
@@ -32001,9 +32011,21 @@ VIEWS.dashboard = {
   var HU_OPTIONAL_ALWAYS = ['Temu Link', 'CPC Selling Chance', 'Comment'];
   function huRequiredCols() {
     if (HU_DEPT === 'Duplicated') { return HU_REQUIRED.slice(); }
+    var away = huTpAway();
     return HU_FLAT.map(function (f) { return f.col; })
-      .filter(function (c) { return HU_OPTIONAL_ALWAYS.indexOf(c) < 0; });
+      .filter(function (c) { return HU_OPTIONAL_ALWAYS.indexOf(c) < 0 && !(away && HU_TP_ONLY.indexOf(c) >= 0); });
   }
+  /* 1 Jan 2027 (owner: "put a mechanism in place so that my employees don't get this issue again and again"): the five boxes only
+     Terapeak can fill. While it cannot be read (or has not come 5 minutes after the press) they hold nobody up: the hunt
+     is submitted without them, and each says so in the sheet. */
+  var HU_TP_ONLY = ['Terapeak overview', 'Terapeak Second Page', 'Image Link of avg sold price', 'Sell Through', 'Sold Unit ANALYSIS'];
+  var HU_TP_NOTE = 'Not read yet (Terapeak on hold)';
+  function huTpAway() {
+    var L = (HU_LANES || {}).tp, a = HU_AF;
+    if (a && a.tpShown) { return false; }
+    return !!(L && (L.off || L.busy)) || !!(a && a.tpJob && a.tpJob.status === 'error') || !!(a && a.t0 && Date.now() - a.t0 > 300000);
+  }
+  function huMgmt() { return !!(STATE.user && (STATE.user.super || ['Management', 'Ops Head'].indexOf(STATE.user.role) >= 0)); }
   function huDeptDef() {
     for (var i = 0; i < HU_DEPTS.length; i++) { if (HU_DEPTS[i].key === HU_DEPT) { return HU_DEPTS[i]; } }
     return HU_DEPTS[0];
@@ -32098,7 +32120,7 @@ VIEWS.dashboard = {
     '.hu-track-r .t{color:var(--text-2);white-space:nowrap;font-variant-numeric:tabular-nums}' +
     '.hu-track-r.done .t{color:#2fbf71}.hu-track-r.run .t{color:#7fb2ff}.hu-track-r.fail .t,.hu-track-r.fail .d{color:#e86a6a}.hu-track-r.fail .st{border-color:#e86a6a}' +
     '.hu-track-r .d{font-size:11px;color:var(--text-3,#8a93a6)}' +
-    '.hu-lanes{margin:0 0 10px}.hu-lane{border:1px solid #e86a6a;border-left-width:4px;border-radius:10px;padding:8px 12px;margin-top:6px;font-size:12.5px;line-height:1.45;color:var(--text)}.hu-lane b{color:#e86a6a}' +
+    '.hu-lanes{margin:0 0 10px}.hu-lane{border:1px solid #e86a6a;border-left-width:4px;border-radius:10px;padding:8px 12px;margin-top:6px;font-size:12.5px;line-height:1.45;color:var(--text)}.hu-lane b{color:#e86a6a}.hu-lane.soft{border-color:rgba(125,160,200,.45)}.hu-lane.soft b{color:var(--text)}.hu-lane .minibtn{margin:8px 8px 0 0}' +
     '.hu-tp-read{display:grid;gap:3px;font-size:12px;margin-bottom:8px;padding:8px 10px;border-radius:8px;background:rgba(56,132,255,.07)}' +
     '.hu-tp-read b{display:inline-block;min-width:120px;color:var(--text)}' +
     '.hb{--hb-s1:#338ced;--hb-s2:#e76624;--hb-mute:#7a8597;--hb-grid:rgba(150,162,184,.2);display:grid;gap:12px}' +
@@ -32677,6 +32699,11 @@ VIEWS.dashboard = {
     if (kind === 'tp') {
       /* which Chrome it is comes from the engine (HA_TP_WHERE), so the page never names a computer of its own */
       var where = L.where ? ' on ' + L.where : '';
+      if (L.why === 'signedout' || L.why === 'check' || L.why === 'limit') {
+        return { t: 'later \u00b7 not needed to submit', d: 'Terapeak is on hold' + since + '; this keyword is read by itself when it is back',
+          s: L.why === 'limit' ? '<b>Terapeak is closed for today.</b> eBay\u2019s own number of reads a day is used up; it opens again at about 08:00 UK.'
+            : '<b>eBay has signed the Terapeak Chrome out' + since + (L.why === 'check' ? ' and asks for its security check' : '') + '.</b> To do once: open ' + esc(L.where || 'its computer') + ', open eBay Seller Hub in Chrome, ' + (L.why === 'check' ? 'pass the check and ' : '') + 'sign in with \u201cStay signed in\u201d ticked, then press the box below. Until then nothing opens eBay there' + (L.until ? '; the reader looks by itself at ' + esc(huUkClock(L.until)) + ' UK' : '') + '.', sign: L.why !== 'limit' };
+      }
       return L.why === 'browser'
         ? { t: 'stopped · Terapeak Chrome not connected', d: 'the Terapeak Chrome' + where + ' is not connected' + since + ' — open Chrome there and this read lands by itself', s: '<b>Terapeak is not available.</b> The Terapeak Chrome is not connected' + since + '.' + (L.where ? ' It is the Chrome on ' + esc(L.where) + ': open Chrome there.' : ' Open Chrome on its computer.') + ' Until then a hunt comes without Terapeak and without Demand Insights; everything else fills as usual.' }
         : { t: 'stopped · Terapeak reader not answering', d: 'the Terapeak reader on the office PC has not answered' + since, s: '<b>Terapeak is not available.</b> The Terapeak reader on the office PC has not answered' + since + ': the PC may be asleep, or the reader stopped. Until then a hunt comes without Terapeak and without Demand Insights.' };
@@ -32687,16 +32714,46 @@ VIEWS.dashboard = {
   }
   function huLanesRender() {
     var host = huEl('huAfLanes'); if (!host) { return; }
-    var L = HU_LANES, out = [];
+    var L = HU_LANES, out = [], soft = [];
+    if (huEl('huTpSigned') && huEl('huTpSigned').disabled) { return; }          /* the reader is looking right now: its answer draws the strip */
     if (L) {
       var a = huLaneWord('tp', L.tp), b = huLaneWord('ali', L.ali);
-      if (a) { out.push(a.s); }
+      /* what to do about Terapeak is Management's; a hunter reads one calm line and carries on */
+      if (a && huMgmt()) { out.push(a.s + ' Hunts can be submitted meanwhile.' + (a.sign ? '<div><button type="button" class="minibtn" id="huTpSigned">I have signed in</button><span id="huTpSaid">' + esc(HU_TP_SAID) + '</span></div>' : '')); }
+      else if (a) { soft.push('<b>Terapeak is on hold.</b> Carry on as usual: its five boxes are not needed to submit.'); }
       if (b) { out.push(b.s); }
       else if (L.ali && L.ali.robot) { out.push('<b>AliExpress is asking for a robot check</b> in the office PC\u2019s Chrome since ' + esc(huUkClock(L.ali.robot)) + ' UK. Slide it in the tab called \u201cCAPTCHA Verification\u201d. A hunt\u2019s supplier page is still tried; if AliExpress refuses it too, the hunt waits for the slide.'); }
     }
-    host.style.display = out.length ? '' : 'none';
-    host.innerHTML = out.map(function (x) { return '<div class="hu-lane">' + x + '</div>'; }).join('');
+    host.style.display = out.length || soft.length ? '' : 'none';
+    host.innerHTML = out.map(function (x) { return '<div class="hu-lane">' + x + '</div>'; }).join('') + soft.map(function (x) { return '<div class="hu-lane soft">' + x + '</div>'; }).join('');
+    var sb = huEl('huTpSigned');
+    if (sb) { sb.onclick = function () { window.m98mTpCheck(sb, huEl('huTpSaid'), function (lanes, said) { HU_TP_SAID = said; HU_LANES = lanes || HU_LANES; sb.disabled = false; huLanesRender(); }); }; }
+    huReqMarks();
   }
+  var HU_TP_SAID = '';
+  /* "I have signed in": the reader opens Terapeak once, now. Its answer comes within two minutes or so. Also used by the
+     Hunting dashboard's line (view-huntIntel.js) */
+  window.m98mTpCheck = function (btn, say, done) {
+    var t0 = Date.now(), put = function (x) { if (say) { say.textContent = x; } };
+    btn.disabled = true; put('The reader is looking\u2026 up to three minutes.');
+    api('huntTpCheck', {}).then(function (d) {
+      var L0 = ((d && d.lanes) || {}).tp || {}, n0 = Number(L0.tries) || 0;
+      if (!d.out) { done(d.lanes, ''); return; }
+      var look = function () {
+        setTimeout(function () {
+          api('huntLanes', {}).then(function (r) {
+            var lanes = (r && r.lanes) || {}, L = lanes.tp || {};
+            if (L.why === 'browser') { done(lanes, 'Chrome on that computer is not connected to Claude: open it there, then press again.'); }
+            else if (L.why !== 'signedout' && L.why !== 'check') { toast('Terapeak reads again.'); done(lanes, ''); }
+            else if ((Number(L.tries) || 0) > n0) { done(lanes, L.why === 'check' ? 'eBay still shows its security check on that Chrome.' : 'eBay still shows its sign-in page on that Chrome.'); }
+            else if (Date.now() - t0 > 240000) { done(lanes, 'No answer yet; the reader looks as soon as it is free.'); }
+            else { look(); }
+          }).catch(look);
+        }, 6000);
+      };
+      look();
+    }).catch(function (e) { btn.disabled = false; put(String((e && e.message) || e)); });
+  };
   function huLanesAsk() { api('huntLanes', {}).then(function (d) { HU_LANES = (d && d.lanes) || null; huLanesRender(); }).catch(function () {}); }
   /* the stage tracker: what is done, what is running, what is queued — with the time each took or usually takes */
   var HU_AF_TICK = 0, HU_AF_LASTAUTO = '';   /* the last pair of links whose run started by itself */
@@ -32722,7 +32779,7 @@ VIEWS.dashboard = {
     var ebayMs = a.ebayMs || 0, base = ebayMs;   /* stage times from the engine count from the job's creation = the press + the eBay read */
     var rows = [
       { k: 'ebay', label: 'eBay market read', d: (a.ebayBoxes || 0) + ' boxes · ' + (a.read || 0) + ' listings' + (a.cached ? ' · saved research' : ''), done: true, ms: ebayMs },
-      { k: 'tp', label: 'Terapeak 30 days · 90 days · 2 years + graphs', d: st.tp && st.tp.cached ? 'from the last 6 hours' : (a.tpJob && a.tpJob.status === 'error') ? 'Terapeak signed out — open Seller Hub in the Terapeak Chrome again' : (done && !st.tp) ? 'late — still reading in the Terapeak Chrome; it lands here by itself' : 'read in the Terapeak Chrome', done: !!st.tp, ms: st.tp ? base + st.tp.ms : 0, run: !st.tp && !err && !(a.tpJob && a.tpJob.status === 'error'), fail: !st.tp && a.tpJob && a.tpJob.status === 'error' },
+      { k: 'tp', label: 'Terapeak 30 days · 90 days · 2 years + graphs', d: st.tp && st.tp.cached ? 'from a saved reading' : (a.tpJob && a.tpJob.status === 'error') ? 'this keyword could not be read \u00b7 its boxes are not needed to submit' : (done && !st.tp) ? 'late — still reading in the Terapeak Chrome; it lands here by itself' : 'read in the Terapeak Chrome', done: !!st.tp, ms: st.tp ? base + st.tp.ms : 0, run: !st.tp && !err && !(a.tpJob && a.tpJob.status === 'error'), fail: !st.tp && a.tpJob && a.tpJob.status === 'error' },
       /* 27 Dec: a main stage that met a robot check is not "done" (it showed "done" with empty boxes once the job was taken again) */
       { k: 'main', label: 'Main supplier · source price · image', d: a.api ? 'read from AliExpress' : 'read in Hasib\u2019s Chrome', done: (!!st.main && !st.main.robot) || done, ms: st.main ? base + st.main.ms : 0, run: (!st.main || !!st.main.robot) && !done && !err },
       !a.api ? null : { k: 'backups', label: 'Links 2 and 3 · the same photo on AliExpress', d: 'picture search, each supplier read live', done: !!st.backups || done, ms: st.backups ? base + st.backups.ms : 0, run: !st.backups && !done && !err },
@@ -32735,9 +32792,10 @@ VIEWS.dashboard = {
     var stopOf = function (r) { return r.done ? null : r.k === 'tp' ? offTp : (r.k === 'main' && a.api) || r.k === 'backups' ? null : (r.k === 'main' || r.k === 'write') ? offAli : null; };
     var robotOf = function (r) { return !r.done && r.k === 'main' && ((st.main && st.main.robot && a.status === 'pending') || !!a.robotHold); };
     var waits = rows.filter(function (r) { return !r.done && r.k !== 'ebay'; });
+    var tpOnly = waits.length > 0 && waits.every(function (r) { return r.k === 'tp' && (stopOf(r) || r.fail); });
     var held = waits.length > 0 && waits.every(function (r) { return stopOf(r) || robotOf(r) || (r.k === 'write' && robotOf(rows[2])) || (r.k === 'tp' && r.fail); });
     var remain = 0; rows.forEach(function (r) { if (!r.done && !stopOf(r) && typ[r.k]) { remain = Math.max(remain, base + typ[r.k] - el); } });
-    var eta = done ? 'finished in ' + huFmtS(a.doneMs || el) : err ? 'stopped — see the note' : held ? 'stopped — see the red lines' : remain > 0 ? 'about ' + huFmtS(remain) + ' to go' : (Object.keys(typ).length ? (el > 90000 ? 'taking longer than usual' : 'finishing') : 'usually under 2 minutes');
+    var eta = done ? 'finished in ' + huFmtS(a.doneMs || el) : err ? 'stopped — see the note' : tpOnly ? 'ready · Terapeak comes later' : held ? 'stopped — see the red lines' : remain > 0 ? 'about ' + huFmtS(remain) + ' to go' : (Object.keys(typ).length ? (el > 90000 ? 'taking longer than usual' : 'finishing') : 'usually under 2 minutes');
     host.style.display = '';
     host.innerHTML = '<div class="hu-track-h"><span>Auto-fill progress · ' + filled + ' of ' + HU_FLAT.length + ' boxes filled · ' + huFmtS(el) + (a.pre ? ' since the links were pasted' : ' since the press') + '</span><span class="hu-track-eta">' + esc(eta) + '</span></div>' +
       '<div class="hu-bar"><i style="width:' + pct + '%"></i></div>' +
@@ -32748,8 +32806,8 @@ VIEWS.dashboard = {
         if (rb && r.k === 'main' && a.status === 'pending') { cls = 'fail'; t = 'waiting · robot check'; r.d = 'AliExpress asks for a human check — tick it in Hasib\u2019s Chrome; this hunt runs again by itself'; }
         else if (rb && r.k === 'backups') { cls = 'fail'; t = 'stopped · robot check'; r.d = 'AliExpress asked for a human check — tick it in Hasib\u2019s Chrome; add links 2 and 3 by hand for this hunt'; }
         else if (r.done) { t = r.ms ? 'done · ' + huFmtS(r.ms) : (r.k === 'ebay' ? 'done' : 'done · ' + huFmtS(el)); }
-        else if (r.fail) { cls = 'fail'; t = 'not available'; }
-        else if (stopOf(r)) { cls = 'fail'; t = stopOf(r).t; r.d = stopOf(r).d; }
+        else if (r.fail) { cls = ''; t = 'later \u00b7 not needed to submit'; }
+        else if (stopOf(r)) { cls = r.k === 'tp' ? '' : 'fail'; t = stopOf(r).t; r.d = stopOf(r).d; }
         else if (r.k === 'write' && robotOf(rows[2])) { cls = 'fail'; t = 'waiting · robot check'; r.d = 'written once the supplier page can be read'; }
         else if (r.run && a.robotHold && (r.k === 'main' || r.k === 'backups')) { cls = 'fail'; t = 'waiting · robot check'; r.d = 'AliExpress asks for a human check — tick it in Hasib\u2019s Chrome; the reader carries on by itself'; }
         else if (r.run && a.status === 'pending' && r.k === 'main') { cls = ''; t = 'queued · ' + huFmtS(el); r.d = 'the AliExpress reader is finishing another hunt — one at a time'; }
@@ -33472,9 +33530,9 @@ VIEWS.dashboard = {
       var mainIn = !!(st.main && !st.main.robot);
       var noTp = !HU_AF.tpShown && !!huLaneWord('tp', (HU_LANES || {}).tp);
       var noAli = !mainIn && (!!huLaneWord('ali', (HU_LANES || {}).ali) || !!(st.main && st.main.robot) || !!HU_AF.robotHold);
-      if (noTp && noAli) { huAfMsg('eBay research filled. Terapeak and the supplier page cannot be read now — the red lines say why and what to do. Nothing more arrives until they are back.'); }
+      if (noTp && noAli) { huAfMsg('eBay research filled. The supplier page cannot be read now — the red line says why and what to do. Terapeak is on hold; its boxes are not needed to submit.'); }
       else if (noAli) { huAfMsg('eBay research filled' + (HU_AF.tpShown ? ' and Terapeak is in' : '; Terapeak is being read') + '. The supplier page cannot be read now — the red line says why and what to do.'); }
-      else if (noTp) { huAfMsg((mainIn ? 'Main supplier, source price and image are in.' : 'eBay research filled; the main supplier is being read.') + ' Terapeak cannot be read now — the red line says why and what to do.'); }
+      else if (noTp) { huAfMsg((mainIn ? 'Main supplier, source price and image are in.' : 'eBay research filled; the main supplier is being read.') + ' Terapeak is on hold and comes later; its five boxes are not needed to submit.'); }
       else if (mainIn) { huAfMsg('Main supplier, source price and image are in' + (st.tp ? '; Terapeak is in' : '; Terapeak still reading') + ' — the title and description are being written. ' + (HU_AF.api ? 'The suppliers found by picture are listed below.' : 'Links 2 and 3 are for the team to add.')); }
       else if (HU_AF.tpShown && !hadTp) { huAfMsg('Terapeak arrived — 30 days, 90 days and 2 years with graphs (below, and under the Terapeak boxes). The main supplier is being read in Hasib\u2019s Chrome.'); }
       else if (!HU_AF.tpShown) { huAfMsg('eBay research filled. Terapeak and the main supplier are being read now — watch the progress below.'); }
@@ -33624,6 +33682,13 @@ VIEWS.dashboard = {
   }
 
   /* the department choice repaints the compulsory marks and the header line — nothing else moves */
+  function huReqMarks() {
+    var need = {};
+    huRequiredCols().forEach(function (c) { need[c] = true; });
+    document.querySelectorAll('[data-reqmark]').forEach(function (s) {
+      s.style.display = need[s.getAttribute('data-reqmark')] ? '' : 'none';
+    });
+  }
   function huApplyDept() {
     var box = huEl('huDeptBox');
     if (box) {
@@ -33632,11 +33697,7 @@ VIEWS.dashboard = {
       });
     }
     var now = huEl('huDeptNow'); if (now) { now.textContent = huDeptDef().label; }
-    var need = {};
-    huRequiredCols().forEach(function (c) { need[c] = true; });
-    document.querySelectorAll('[data-reqmark]').forEach(function (s) {
-      s.style.display = need[s.getAttribute('data-reqmark')] ? '' : 'none';
-    });
+    huReqMarks();
     var hint = huEl('huReqHint');
     if (hint) {
       hint.textContent = HU_DEPT === 'Duplicated'
@@ -33843,6 +33904,9 @@ VIEWS.dashboard = {
     if (lsn) { payload.columns['Comment'] = (payload.columns['Comment'] ? payload.columns['Comment'] + '\n\n' : '') + HU_LS_MARK + lsn; }
     if (HU_SYS) { payload.columns['Comment'] = (payload.columns['Comment'] ? payload.columns['Comment'] + '\n\n' : '') + HU_SYS_MARK + HU_SYS; }
     payload.columns['Seasonal'] = HU_DEPT;   // the department rides the existing column
+    /* 1 Jan 2027: the sheet's own rule still asks for the five Terapeak boxes of a New or Seasonal item; while Terapeak is on hold
+       an empty one says so, in words, so the approver sees what was not read */
+    if (HU_DEPT !== 'Duplicated' && huTpAway()) { HU_TP_ONLY.forEach(function (c) { if (!payload.columns[c]) { payload.columns[c] = HU_TP_NOTE; } }); }
     /* 19 Dec 2026 (owner): Zik Analytics is retired from the system. The live Apps Script still lists it in the New/Seasonal
        full set until its next deploy, so the column carries this note instead of a link — never shown, never asked for. */
     payload.columns['Image Link of Zik analytics'] = 'Not used — Zik retired 19 Dec 2026';
@@ -38499,8 +38563,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         { k: 'auto', t: 'AliExpress is searched by picture, every minute', d: 'Through the company\u2019s AliExpress connection, 6 listings a minute, two at a time, every minute of the hour but :43 (28 December, evening; 4 a minute that afternoon, 4 every 10 minutes that morning). The order is worked out once in ten minutes and kept; a listing AliExpress did not answer for goes back and steps aside after three tries in a day. A hunter\u2019s own Auto-fill goes first: the round waits. Order (28 December, evening): shortlisted, Deep-research keywords, then <b>the rows the Opportunities list shows, in that list\u2019s own order</b> (a winner before a rising one, then by what it sold in 30 days), then every other listing by what a search is worth (room for profit at our price, pace, proven or locked sellers ahead, big stores behind). Before that evening the whole queue went by what a search is worth, so a best seller under \u00a33 waited behind dearer listings for days. While no account is connected the office Chrome does it: one every 10 minutes.' },
         { k: 'auto', t: 'A row that was never searched is searched when it is opened', d: 'Opening a row whose photo has not been through AliExpress\u2019s picture search starts that search at once, as a person\u2019s own search: it goes ahead of the round, takes about half a minute (29 seconds when first measured) and the row redraws itself with what was found. Once a day a listing; never into a pause by AliExpress (the page then says until when).' },
         { k: 'auto', t: 'Products are finished, day and night', d: 'Every five minutes (30 December) the Engine looks at the products with a proven supplier and a profit. One that has its links and its market data is marked finished and stands on the page. One that lacks links is searched for more (up to five a round); one that lacks Terapeak or the listing\u2019s sales gets that one read in the queue, at most six waiting. It stops at the day\u2019s number (450 unless Management clicks another). A Terapeak read of a keyword is used for every product with that keyword. The products that still wait stand at the end of the finished list as <b>Next in line</b>, in the order they are taken (30 December).' },
-        { k: 'auto', t: 'Market data is read ahead by night', d: 'From 00:10 to 06:50 UK, every five minutes, Terapeak and the listing\u2019s own sales history are read for the products on the page and kept 45 days: two Opportunities rows, then one competitor of a listing of ours (where the Market data box already found one), then one other selling product, round and round; a listing read or researched in the last 3 days is skipped. 150 a night unless Management clicks another count (Research status: Off, 60, 150, 300, 600). It stands back while products wait to be finished. No eBay call is made; the reads run on the office PC\u2019s Claude plan, so they need that PC awake and the Terapeak reader on. The day\u2019s 40 background reads keep their own allowance.' },
-        { k: 'auto', t: 'Terapeak is read in the background', d: 'Up to 40 a day, 3 waiting at once, a hunter\u2019s paste always first: Deep-research keywords, this month\u2019s and the next two months\u2019 season keywords, the best keywords. The night\u2019s reads (above) are counted apart. Every read is kept 45 days under its keyword and its listing, for the Market data card.' },
+        { k: 'auto', t: 'Market data is read ahead by night', d: 'From 00:10 to 06:50 UK, every five minutes, Terapeak and the listing\u2019s own sales history are read for the products on the page and kept 45 days: two Opportunities rows, then one competitor of a listing of ours (where the Market data box already found one), then one other selling product, round and round; a listing read or researched in the last 3 days is skipped. 150 a night unless Management clicks another count (Research status: Off, 60, 150, 300, 600), and since 1 January never more than the portal\u2019s own share of Terapeak: 6 reads an hour, 100 a day. It stands back while products wait to be finished. No eBay call is made; the reads run on the office PC\u2019s Claude plan, so they need that PC awake and the Terapeak reader on. The day\u2019s 40 background reads keep their own allowance.' },
+        { k: 'auto', t: 'Terapeak is read in the background', d: 'Up to 40 a day, 3 waiting at once, inside the portal\u2019s own 100 reads a day and 6 an hour (1 January), a hunter\u2019s paste always first: Deep-research keywords, this month\u2019s and the next two months\u2019 season keywords, the best keywords. The night\u2019s reads (above) are counted apart. Every read is kept 45 days under its keyword and its listing, for the Market data card.' },
         { k: 'person', t: 'A hunter sorts, narrows, opens the detail, shortlists or presses Finalise & hunt', d: 'Finalise & hunt opens the Product Hunt Page filled in and starts its research; only the links of identical suppliers travel with it. The hunt submits itself once every required box is full; otherwise it says which boxes are still empty.' },
         { k: 'person', t: 'Management reads My desk and sets the Criteria', d: 'Every hunter at once; the big-seller ceiling and the minimum profit are Criteria fields. The sales bar is the owner\u2019s.' }
       ],
@@ -38528,6 +38592,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           '<b>Who used the calls</b>: Research status, first line, \u24d8 Who used them: every page and every job with its calls since eBay\u2019s day began, and the day before beside it (since 28 December).',
           '<b>No double reading</b>: a listing with options that we hold is asked for once, not twice; Auto-fill does not read a seller again whose sold count was read in the last two days (price, postage and title come from the search made now); a keyword\u2019s number of listings is kept three days. The prime listing itself is always read fresh.',
           '<b>Terapeak has its own daily limit</b> at eBay, about 2,000 requests a sign-in, counted from 08:00 UK. On 29 December the night reading used it up and every hunter was without Terapeak from 00:51. Since 30 December a read asks for all its parts together, the background stops at <b>1,500</b> requests so the hunters always have the rest, a closed Terapeak is named as the daily limit with the time it opens, and the owner gets one WhatsApp message on his own number.',
+          '<b>Why eBay kept signing the Terapeak Chrome out (1 January)</b>: one sign-in lasted a whole week at 20 to 220 reads a day. Then the portal\u2019s own background reading grew to 700 to 1,000 a day, and every sign-in since ended within hours. So since 1 January the portal\u2019s own reads stop at <b>6 an hour and 100 a day</b>, everybody together at <b>30 an hour</b>, a person\u2019s read always goes first, and a reading of the last 7 days serves again instead of a new one. Fewer products a day can therefore be finished with new Terapeak figures; the waiting ones stand in line.',
           'More than this needs eBay\u2019s Application Growth Check \u2014 the owner\u2019s decision \u2014 never a second application.',
           'Since 28 December the picture search runs through the AliExpress connection at 6 listings a minute (about 360 an hour; 4 a minute until that evening); the office Chrome\u2019s one every 10 minutes was the limit before. Most eBay photos are edited, so most finds are look-alikes, and how fast those become proofs is set by the photo check (three runs an hour, 40 listings a run since 30 December; it runs on the Claude plan signed in on the office PC).',
           'Selling speed is the change between two readings of eBay\u2019s sold count, <b>not a nightly figure</b>; before the second reading it is counted (a listing younger than the window) or an average since listing.' ] }
@@ -38674,6 +38739,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['How fast (26 December)', 'The aim is everything on the page inside 25 to 30 seconds of the press. <b>Measured on the live page that evening</b>, on a listing never read before: eBay boxes at 5 seconds, Terapeak with Demand Insights and the two answers at 20, the supplier\u2019s price and image at 20, the listing title and description at 29. The Terapeak reader and the supplier reader are handed their jobs the moment the eBay research knows the keyword (about 3 seconds after the press), the engine writes a finished read into its job first and tidies up after answering, the page looks for a missing part every 2 seconds in the first 45 seconds, and a read that has just landed is never queued a second time.'],
           ['What makes a run slower', 'Two other runs the same evening took 1:11 and 1:28. The causes, in the order they cost: <b>the reader was between two polls</b> (a reader is a Claude session on the office PC; between two polls it needs a turn of its own, and a job that arrives in that gap waits for it: up to 30 seconds; since 26 December a reader polls for 9 minutes at a time instead of 80 seconds, so the gap comes far less often); <b>a reader was restarting</b> (each reader restarts every 2 hours and is deaf for about 45 seconds); <b>the office PC is short of memory</b> (8 GB, and more than twice that in use), which makes every step of a reader wait on the disk; an AliExpress robot check on the supplier page (a person slides it); a tab that Chrome has put to sleep (two extra steps).'],
           ['When a reader has stopped (27 December)', 'On 26 December at 23:30 an Auto-fill said \u201crunning 7:03\u201d on Terapeak and on the supplier. Both readers had stopped before the press: the Terapeak Chrome had dropped off the Claude link at 22:55 (as it had for 7 hours on 23 December and 4 hours on 25 December), and an AliExpress robot check had waited in the office Chrome since 22:40. Nothing told anyone. <b>Now the page says it.</b> The engine keeps each reader\u2019s last sign of life (a reader asks its queue every 2 seconds) and the reader\u2019s own word when it cannot work. A reader silent for 150 seconds, or one that says its Chrome is not connected, is <b>stopped</b>: a red line at the top of the Auto-fill box names it before any press, with the UK time it began and what to do, and its stage in the progress list reads \u201cstopped\u201d with the same reason instead of \u201crunning\u201d. A robot check is named from the moment the reader first meets it. Everything the other reader and the eBay research can fill is still filled.'],
+          ['When eBay signs the Terapeak Chrome out (1 January)', '<b>Hunters carry on.</b> The Auto-fill box says calmly that Terapeak is on hold, and the five boxes only Terapeak can fill (main page, second page, average sold price picture, Sell Through, Sold Unit Analysis) are not needed to submit; an empty one is saved as \u201cNot read yet (Terapeak on hold)\u201d. The same holds when a reading has not come 5 minutes after the press. A reading kept from before is shown with its date. <b>The reader leaves eBay alone</b>: it opens nothing there until a person has signed in, and looks by itself once an hour (every 3 hours when eBay asks for its security check). Before, it opened the closed page again and again, and eBay answered with a robot check. <b>Management sees what to do</b>: on that remote desktop open eBay Seller Hub, sign in with \u201cStay signed in\u201d ticked, then press <b>I have signed in</b> (here, or under the small line on the Hunting dashboard). The reader looks at once and the page says whether it reads again. The owner gets one WhatsApp message when it has lasted five minutes.'],
           ['Which Chrome reads Terapeak (27 December)', 'One Chrome only, named in the Terapeak reader\u2019s instruction file on the office PC: <b>since 27 December 00:32 UK, the Chrome on the remote desktop where eBay is signed in as Hafiza</b> (the owner chose it; it carries the Claude in Chrome extension, signed in to his Claude account). Terapeak is product research inside Seller Hub: any seller account shows the same market, and nothing on that account is changed. Until that night it was a Chrome signed in as Imtiaz, on a computer the owner does not open himself, and it was wrongly written down as \u201cthe remote desktop\u201d: on the night of the outage that sent him to the Azhar remote desktop, whose Chrome has no Claude extension. The red line and the alert now name the computer in words (the engine\u2019s one line <code>HA_TP_WHERE</code>); when the Terapeak Chrome moves, that line and the reader\u2019s instruction file change together.'],
           ['Who is told', '<b>Management is alerted</b> (the portal bell and the alerts centre), once in 6 hours for each reader: at once, at any hour, when a hunter is waiting on the stopped reader; between 08:00 and 22:00 UK when the reader itself says it cannot work; and from the hourly pulse once a reader has been away an hour (the small line under the Hunting dashboard\u2019s tiles then names it too, for Management). A robot check rings when it has waited 10 minutes. The first sign of life from the reader ends the outage by itself: no button to press.'],
           ['A robot check and the hunter\u2019s own supplier page', 'A check that came from a background picture search no longer costs a hunt its supplier: the reader opens the supplier page in a new tab and reads it, because AliExpress usually still serves a product page while its search page asks for the slide. Only when that page is refused too does the hunt wait (\u201cwaiting \u00b7 robot check\u201d), and it runs again by itself after the slide. A reader that wrote the listing text from the eBay title because of a check has that hunt\u2019s main supplier marked \u201crobot check\u201d by the engine, never \u201cdone\u201d and never \u201crunning\u201d.'],

@@ -7212,7 +7212,7 @@ function run(argv) {
       nightB.indexOf("FROM hi_candidates WHERE location = 'GB' AND sold >= ?1 AND +status IN ('', 'shortlist') AND our_match = ''") >= 0 &&
       nightB.indexOf("SELECT comp_id, json_extract(data, '$.keyword') AS kw FROM mk_comp WHERE comp_id <> '' ORDER BY rowid DESC LIMIT 200") >= 0 &&
       nightB.indexOf('SELECT comp_id, data FROM mk_comp') < 0 && nightB.indexOf("AND kind = 'tp'") < 0 && nightB.indexOf('.run().catch(() => null);') >= 0 &&
-      (src.match(/email = 'auto' AND prime_desc <> 'night'/g) || []).length === 2 &&
+      (src.match(/email = 'auto' AND prime_desc = '' AND/g) || []).length === 2 &&
       src.indexOf('if (!opt) { try { await hiMktNight(env); } catch (e) { /* the round still runs */ } }') >= 0 &&
       src.indexOf("  hiNightSet: {\n    auth: 'any', fn: async (p, ctx) => {\n      if (!ctx.user.super && ['Management', 'Ops Head'].indexOf(ctx.user.role) < 0) throw new AuthError('auth');") >= 0 &&
       trkN.indexOf('tHot = tHot.slice(0, Math.ceil(room * 0.5));') >= 0 && trkN.indexOf('const un = tHot.concat(young, safe(main).filter(c => !inHot[c.item_id]).slice(0, Math.max(0, room - tHot.length - young.length)));') >= 0 &&
@@ -7455,7 +7455,7 @@ function run(argv) {
       fillB.indexOf('const p = await haItemRead(env, id, run);') >= 0 && fillB.indexOf("const s1 = await hiBrowse(env, 'item_summary/search', params, run);") >= 0 &&
       fillB.indexOf('const s2p = hiKwTotal(env, kw, run).catch(() => 0);') >= 0 && fillB.split('hiBrowse(env, ').length === 2 &&
       fillA.indexOf('r = await haEbayFill(ctx.env, p.ebay_url, start);') >= 0 && fillA.indexOf('if (!started) await start(r.item_id, r.keyword, r.prime);') >= 0 &&
-      fillA.indexOf('const kw = typedFor(kw0) ? kwTyped : kw0;') >= 0 && fillA.indexOf('try { tp = await haTpQueue(ctx.env, who, itemId, kw, prime.title); } catch (e) { tp = null; }') >= 0 &&
+      fillA.indexOf('const kw = typedFor(kw0) ? kwTyped : kw0;') >= 0 && fillA.indexOf('try { tp = await haTpQueue(ctx.env, await haTpWho(ctx.env, who), itemId, kw, prime.title); } catch (e) { tp = null; }') >= 0 &&
       fillA.indexOf('haDraftTitle(prime.title, kw), now,') >= 0 && fillA.split('INSERT INTO ha_jobs').length === 2 &&
       tpFields.indexOf('stored.push(env.HOT.put(\'ha:img:\' + key, svg).then(') >= 0 && tpFields.indexOf('if (stored.length) await Promise.all(stored);') >= 0 &&
       ingest.indexOf("await env.DB.prepare('UPDATE ha_jobs SET status = ?2, done_at = ?3, result_json = ?4, note = ?5 WHERE id = ?1')") > 0 &&
@@ -7496,7 +7496,7 @@ function run(argv) {
       laneB.indexOf("if (was && was.at && Date.now() - Date.parse(was.at) < 6 * 3600000) return false;") >= 0 &&
       laneB.indexOf("await hiMetaSet(env, 'lane:ali:robot', live ? was.v : now);") >= 0 &&
       src.indexOf("if (p.claim) await haLaneBeat(ctx.env, kind || 'ali');") >= 0 &&
-      src.indexOf("AND (email = 'auto' OR created_at > ?4)\" + (tpr && !tpr.bg_ok ? \" AND (email != 'auto' OR draft_title = 'h')\" : '') + \" ORDER BY CASE WHEN email = 'auto' THEN 1 ELSE 0 END, id DESC LIMIT ?1") >= 0 &&
+      src.indexOf("AND (email = 'auto' OR created_at > ?4)\" + (tpr && !tpr.bg_ok ? ' AND ' + HA_TP_PERSON : '') + \" ORDER BY CASE WHEN email LIKE '%@%' OR email = 'hunter' THEN 0 WHEN email = 'auto' AND prime_desc = 'asked' THEN 1 WHEN") >= 0 &&
       src.indexOf("robot_hold: robotHold, lanes };") >= 0 &&
       src.indexOf("if (fresh && lanes.tp.off && !tp && row.keyword) await haLaneRing(ctx.env, 'tp', lanes.tp);") >= 0 &&
       src.indexOf("if (p.partial && p.status !== 'robot' && /robot|captcha|human check/i.test(String(p.note || ''))) {") >= 0 &&
@@ -7510,7 +7510,7 @@ function run(argv) {
       pageH.indexOf("function huLanesAsk() { api('huntLanes', {}).then(function (d) { HU_LANES = (d && d.lanes) || null; huLanesRender(); }).catch(function () {}); }") >= 0 &&
       pageH.indexOf("? { t: 'stopped \u00b7 Terapeak Chrome not connected',") >= 0 &&
       pageH.indexOf("var stopOf = function (r) { return r.done ? null : r.k === 'tp' ? offTp : (r.k === 'main' && a.api) || r.k === 'backups' ? null : (r.k === 'main' || r.k === 'write') ? offAli : null; };") >= 0 &&
-      pageH.indexOf("else if (stopOf(r)) { cls = 'fail'; t = stopOf(r).t; r.d = stopOf(r).d; }") >= 0 &&
+      pageH.indexOf("else if (stopOf(r)) { cls = r.k === 'tp' ? '' : 'fail'; t = stopOf(r).t; r.d = stopOf(r).d; }") >= 0 &&
       pageH.indexOf("done: (!!st.main && !st.main.robot) || done,") >= 0 && pageH.indexOf("run: (!st.main || !!st.main.robot) && !done && !err },") >= 0 &&
       pageH.indexOf("held ? 'stopped \u2014 see the red lines'") >= 0 &&
       pageH.indexOf("if (d.lanes) { HU_LANES = d.lanes; huLanesRender(); }") >= 0 &&
@@ -10844,7 +10844,7 @@ function run(argv) {
     return /user && user\.super|user\.super/.test(f) && (src.match(/hiNoGraphs\(/g) || []).length >= 3;
   })(), null);
   t('Terapeak: the background stops at 1,500 requests of eBay\'s day, no job is handed out while eBay has it closed, and the closed state is named as the daily limit (real source)', (() => {
-    return /const HI_TP_BG = 1500;/.test(src) && src.indexOf('if (tpr && tpr.until) return { jobs: [], limit: tpr.until };') > 0 && src.indexOf("if (state === 'limit') {") > 0 && src.indexOf('its number of reads a day is used up') > 0;
+    return /const HI_TP_BG = 1500;/.test(src) && src.indexOf('if (tpr && tpr.until) return { jobs: [], limit: tpr.until, why: tpr.why };') > 0 && src.indexOf("if (state === 'limit') {") > 0 && src.indexOf('its number of reads a day is used up') > 0;
   })(), null);
   t('photo check queue: the pairs the checker holds as undecided are left out before the count (real source)',
     /const held = r => skipK\[r\.item_id \+ '\|' \+ r\.pid\] === 1, hiRows = rows\.filter\(r => !held\(r\) && \(!p\.pay_only \|\| r\.cls <= 1\)\);/.test(src) &&

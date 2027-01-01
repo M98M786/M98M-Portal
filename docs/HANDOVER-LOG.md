@@ -4834,3 +4834,21 @@ group picked; rows carry `age`, `born`, `born_src`; map points are now [id, acco
 The page repeats the edges in `ageKey` (the test holds both). `profitAds` is in `PIN_GROUPS` after `dashboard`.
 **Later the same evening: the owner's word, "Make it default".** `LS_SKIN_FROM` (1 Jan 2027, 20:45 UTC): `lsDraftOf` answers
 `tpl: 'auto'` for a file made from that moment with no layout pressed; earlier files keep the plain layout. No DDL. Two tests added.
+
+## 2027-01-01 21:20 UTC · WINDOWS · Terapeak: why eBay kept signing the Chrome out, and the mechanism that stops it
+Owner: "every little while it gets logged out; find a permanent fix; put a mechanism in place so that my employees don't get this issue
+again and again". Cause, from the reader's own records: a sign-in lasted 23 to 30 Dec at 20 to 220 reads a day; 995 reads on 30 Dec, 724 in
+15 hours on 31 Dec, 103 in 70 minutes and 135 in 96 minutes on 1 Jan each ended with a sign-out. About nine in ten reads were the
+machine's own (finished products, studio, advertising). While signed out the reader opened the page 217 times in 4 hours; eBay then
+asked for its security check. That the volume is the cause is read off these dates, not stated by eBay.
+Engine: `HI_TP_HOUR` 30 (everybody), `HI_TP_BG_HOUR` 6 and `HI_TP_BG_DAY` 100 (the portal's own), counted in hi_meta `tp:n` when a job is
+handed out (`haTpGiven`); `haTpRoom` answers `bg_ok`, `full`, `until`, `why`. Queue order: a person, a person's job kept for later
+(`email` auto + `prime_desc` asked), then finished products and the rest in turns. hi_meta `tp:out` = signed out / check
+(`haTpOut`, set by `huntAutofillLane` state `out` or a report whose note says so; cleared by the first read that lands, `haTpBack`):
+nothing is handed out for 1 hour (check: 3), then one job as a look. `huntTpCheck` (Management, Ops Head) = "I have signed in", looks now.
+`haTpKept`: a reading of the last 7 days serves again; while the reader is away the last one kept (45 days) serves. No DDL.
+Pages: Product Hunt (`huTpAway`, `HU_TP_ONLY`, `m98mTpCheck`): the five Terapeak boxes hold nobody up while Terapeak is away and are saved as
+"Not read yet (Terapeak on hold)", because the sheet's `HUNT_FULL_SET` still wants them filled; Hunting dashboard: the same click box.
+Office PC (not in this repo): `af_next.py` (`data/af-tp-hold` = a hand switch), `af_lane.py tp out`, `wa_alert.py` check, `af_tp_resident.md`.
+Consequence to know: at most 100 background reads a day, so far fewer than the 450 finished products a day that rule asks Terapeak for.
+New: `node scripts/terapeak-test.js` (20 checks on the real source, in-memory database).

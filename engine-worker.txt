@@ -41564,7 +41564,7 @@ function haLaneOf(by, kind, now) {
 async function haLanes(env) {
   const m = HOTMEM.get('ha:lanes');
   if (m && Date.now() - m.at < 4000) return m.v;
-  const rs = await env.DB.prepare("SELECT k, v, at FROM hi_meta WHERE k IN ('lane:tp:seen', 'lane:tp:down', 'lane:ali:seen', 'lane:ali:down', 'lane:ali:robot', 'tp:limit')").all().catch(() => ({ results: [] }));
+  const rs = await env.DB.prepare("SELECT k, v, at FROM hi_meta WHERE k IN ('lane:tp:seen', 'lane:tp:down', 'lane:ali:seen', 'lane:ali:down', 'lane:ali:robot', 'tp:limit', 'tp:out')").all().catch(() => ({ results: [] }));
   const by = {}; for (const r of (rs.results || [])) by[r.k] = r;
   const now = Date.now(), out = { at: new Date(now).toISOString() };
   for (const kind of HA_LANE_KINDS) out[kind] = haLaneOf(by, kind, now);
@@ -41572,6 +41572,11 @@ async function haLanes(env) {
   /* 30 Dec 2026: eBay's own daily limit on Terapeak reads. The reader is well; it is given no job until the time kept here */
   const lm = by['tp:limit'];
   if (lm && (Date.parse(lm.v) || 0) > now) Object.assign(out.tp, { off: true, why: 'limit', since: lm.at, until: lm.v });
+  /* 1 Jan 2027: eBay has signed the Terapeak Chrome out, or asks it for its own check: a person has to act once. A Chrome that is
+     not connected at all is the nearer trouble and keeps its own words */
+  const so = haTpOutOf(by['tp:out']);
+  if (so && !(out.tp.off && out.tp.why === 'browser')) Object.assign(out.tp, { off: true, why: so.why, since: so.since, until: so.next, tries: so.n });
+  if (!out.tp.off) { try { if ((await haTpRoom(env)).full) out.tp.busy = 1; } catch (e) { /* the page waits for the read */ } }   /* this hour's reads are used up: the next come with the next hour */
   const rb = by['lane:ali:robot'];
   out.ali.robot = (rb && rb.v && now - Date.parse(rb.at) < HA_LANE_ROBOT_S * 1000) ? String(rb.v) : '';
   HOTMEM.set('ha:lanes', { at: now, v: out });
@@ -41583,6 +41588,10 @@ function haLaneText(kind, L) {
   const since = L && L.since ? ' since ' + haUkClock(L.since) + ' UK' : '';
   if (kind === 'robot') return 'AliExpress has been asking for a robot check in the office PC\u2019s Chrome' + (L && L.robot ? ' since ' + haUkClock(L.robot) + ' UK' : '') + '. Slide it in the tab called \u201cCAPTCHA Verification\u201d. Until then no picture search runs, and a hunt\u2019s supplier page is read only if AliExpress still serves it.';
   if (kind === 'tp' && L && L.why === 'limit') return 'eBay has closed Terapeak for this sign-in' + since + ': its number of reads a day is used up. It opens again at about 08:00 UK; the reader tries by itself at ' + haUkClock(L.until) + ' UK. Until then a new hunt comes without Terapeak; what was read before still shows.';
+  if (kind === 'tp' && L && (L.why === 'signedout' || L.why === 'check')) return (L.why === 'check'
+    ? 'eBay has signed the Terapeak Chrome out and asks for its own security check' + since + '. To do once: open ' + HA_TP_WHERE + ', open eBay Seller Hub in Chrome, pass the check and sign in'
+    : 'eBay has signed the Terapeak Chrome out' + since + '. To do once: open ' + HA_TP_WHERE + ', open eBay Seller Hub in Chrome and sign in') +
+    ' with \u201cStay signed in\u201d ticked, then press \u201cI have signed in\u201d. Until then the reader leaves eBay alone and looks by itself at ' + haUkClock(L.until) + ' UK. Hunts can be submitted without the Terapeak boxes meanwhile.';
   if (kind === 'tp') return (L && L.why === 'browser')
     ? 'Terapeak cannot be read' + since + ': the Terapeak Chrome is not connected to Claude. It is the Chrome on ' + HA_TP_WHERE + '. Open Chrome there (Seller Hub signed in); the reader carries on by itself within 5 minutes. Until then every hunt comes without Terapeak and without Demand Insights.'
     : 'The Terapeak reader on the office PC has not answered' + since + '. The PC may be asleep, or the reader stopped. Until it is back every hunt comes without Terapeak and without Demand Insights.';
@@ -41605,8 +41614,9 @@ async function hiStallsNow(env, list) {
   for (const s of (Array.isArray(list) ? list : [])) {
     const k = s && /^lane-(tp|ali)$/.exec(String(s.k || '')), L = k && LN ? LN[k[1]] : null;
     if (!k || !L) { if (s && s.msg) out.push({ k: s.k, msg: s.msg }); continue; }
-    if (L.off) out.push({ k: s.k, msg: haLaneText(k[1], L), wait: L.why === 'limit' ? 1 : 0 });
+    if (L.off) out.push({ k: s.k, msg: haLaneText(k[1], L), wait: L.why === 'limit' ? 1 : 0, act: L.why === 'signedout' || L.why === 'check' ? 'tpcheck' : '' });
   }
+  if (LN && LN.tp && LN.tp.off && (LN.tp.why === 'signedout' || LN.tp.why === 'check') && !out.some(s => s.k === 'lane-tp')) out.push({ k: 'lane-tp', msg: haLaneText('tp', LN.tp), wait: 0, act: 'tpcheck' });
   if (LN && LN.tp && LN.tp.off && LN.tp.why === 'limit' && !out.some(s => s.k === 'lane-tp')) out.push({ k: 'lane-tp', msg: haLaneText('tp', LN.tp), wait: 1 });
   return out;
 }
@@ -41635,13 +41645,74 @@ async function haTpCount(env, n) {
   await env.DB.prepare('INSERT INTO hi_meta (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + CAST(?2 AS INTEGER) AS TEXT), at = ?3').bind('tp:req:' + haTpDay(Date.now()), String(n), new Date().toISOString()).run().catch(() => {});
   HOTMEM.delete('ha:tproom');
 }
-/* used = Terapeak requests of eBay's day; until = no Terapeak read before this time ('' = open) */
+/* ---- 1 Jan 2027 (owner: "every little while it gets logged out; find a permanent fix so that it stays logged in"): HOW MUCH THE
+   SIGNED-IN CHROME READS ----
+   What the reader's own records show: one sign-in lasted a whole week (23 to 30 Dec) at 20 to 220 reads a day; then 995 reads on
+   30 Dec, 724 in 15 hours on 31 Dec, 103 in 70 minutes and 135 in 96 minutes on 1 Jan each ended with eBay signing that Chrome out.
+   Nine in ten of those reads were the machine's own. So the reading stays at the size that lasted: a person's read always goes
+   first; the machine's own (night, finished products, studio, advertising, seasons) get HI_TP_BG_HOUR an hour and
+   HI_TP_BG_DAY a day; HI_TP_HOUR an hour is the most for everybody together, what is above it waits for the next hour.
+   Counted in one hi_meta line (tp:n) when a job is handed out.
+   And once eBay has signed the Chrome out (or asks it for a check) nothing opens eBay again until a person has signed in and says so
+   (huntTpCheck), or HI_TP_OUT_H hours have passed: on 1 Jan the reader had opened the closed page 217 times in four hours, and eBay
+   answered with a robot check. The state is hi_meta tp:out; the first read that lands clears it. */
+const HI_TP_HOUR = 30, HI_TP_BG_HOUR = 6, HI_TP_BG_DAY = 100;
+const HI_TP_OUT_H = { signedout: 1, check: 3 };
+/* a job a person asked for: their own address, or filed for later while the reader was away ('asked', see haTpWho) */
+const HA_TP_PERSON = "(email LIKE '%@%' OR email = 'hunter' OR (email = 'auto' AND prime_desc = 'asked'))";
+function haTpPerson(j) { const e = String((j && j.email) || ''); return e.indexOf('@') > 0 || e === 'hunter' || (e === 'auto' && j.prime_desc === 'asked'); }
+function haTpOutOf(r) { let o = null; try { o = JSON.parse((r && r.v) || 'null'); } catch (e) { o = null; } return o && o.why ? { why: String(o.why), since: String(o.since || ''), next: String(o.next || ''), n: Number(o.n) || 0 } : null; }
+/* the counters, as they stand in this hour and this eBay day */
+function haTpN(v, now) {
+  let o = null; try { o = JSON.parse(v || 'null'); } catch (e) { o = null; } o = o || {};
+  const d = haTpDay(now), h = new Date(now).toISOString().slice(0, 13);
+  return { d, h, all: o.h === h ? Number(o.all) || 0 : 0, bh: o.h === h ? Number(o.bh) || 0 : 0, bd: o.d === d ? Number(o.bd) || 0 : 0, td: o.d === d ? Number(o.td) || 0 : 0 };
+}
+/* used = Terapeak requests of eBay's day; until = no Terapeak read before this time ('' = open), why = limit, signedout or check;
+   bg_ok = the machine's own reads may go on; full = this hour's reads are used up for everybody */
 async function haTpRoom(env) {
   const m = HOTMEM.get('ha:tproom'), now = Date.now(); if (m && now - m.at < 15000) return m.v;
-  const by = {}; for (const r of ((await env.DB.prepare("SELECT k, v FROM hi_meta WHERE k IN ('tp:limit', ?1)").bind('tp:req:' + haTpDay(now)).all().catch(() => ({ results: [] }))).results || [])) by[r.k] = r.v;
-  const used = Number(by['tp:req:' + haTpDay(now)]) || 0, v = { used, bg: HI_TP_BG, bg_ok: used < HI_TP_BG, until: (Date.parse(by['tp:limit'] || '') || 0) > now ? by['tp:limit'] : '' };
+  const by = {}; for (const r of ((await env.DB.prepare("SELECT k, v FROM hi_meta WHERE k IN ('tp:limit', 'tp:out', 'tp:n', ?1)").bind('tp:req:' + haTpDay(now)).all().catch(() => ({ results: [] }))).results || [])) by[r.k] = r.v;
+  const used = Number(by['tp:req:' + haTpDay(now)]) || 0, n = haTpN(by['tp:n'], now), out = haTpOutOf({ v: by['tp:out'] });
+  const lim = (Date.parse(by['tp:limit'] || '') || 0) > now ? by['tp:limit'] : '', shut = out && (Date.parse(out.next) || 0) > now ? out.next : '';
+  const v = { used, bg: HI_TP_BG, bg_ok: used < HI_TP_BG && n.bh < HI_TP_BG_HOUR && n.bd < HI_TP_BG_DAY && n.all < HI_TP_HOUR, full: n.all >= HI_TP_HOUR, until: shut || lim, why: shut ? out.why : lim ? 'limit' : '', out,
+    n, max: { hour: HI_TP_HOUR, bg_hour: HI_TP_BG_HOUR, bg_day: HI_TP_BG_DAY } };
   HOTMEM.set('ha:tproom', { at: now, v });
   return v;
+}
+/* jobs handed to the reader are counted here; while the Chrome is signed out the one handed out is a look, and the next look waits */
+async function haTpGiven(env, jobs, room) {
+  const now = Date.now(), n = haTpN(((await hiMetaGet(env, 'tp:n')) || {}).v, now);
+  for (const j of jobs) { n.all++; n.td++; if (!haTpPerson(j)) { n.bh++; n.bd++; } }
+  await hiMetaSet(env, 'tp:n', JSON.stringify(n));
+  if (room && room.out) await hiMetaSet(env, 'tp:out', JSON.stringify(Object.assign({}, room.out, { next: new Date(now + 1800000).toISOString() })));
+  HOTMEM.delete('ha:tproom');
+}
+/* eBay has signed the Chrome out, or asks for its check: the job in hand goes back (a person's is kept for later), and nobody opens eBay before `next` */
+async function haTpOut(env, why, id) {
+  why = why === 'check' ? 'check' : 'signedout';
+  const now = Date.now(), was = haTpOutOf(await hiMetaGet(env, 'tp:out')), next = new Date(now + HI_TP_OUT_H[why] * 3600000).toISOString();
+  if (id) await env.DB.prepare("UPDATE ha_jobs SET status = 'pending', done_at = '', prime_desc = CASE WHEN " + HA_TP_PERSON + " THEN 'asked' ELSE prime_desc END, email = CASE WHEN " + HA_TP_PERSON + " THEN 'auto' ELSE email END WHERE id = ?1 AND kind = 'tp' AND status <> 'done'").bind(id).run().catch(() => {});
+  await hiMetaSet(env, 'tp:out', JSON.stringify({ why, since: was ? was.since : new Date(now).toISOString(), next, n: (was ? was.n : 0) + 1 }));
+  HOTMEM.delete('ha:lanes'); HOTMEM.delete('ha:tproom');
+  const h = ukHourAt(now); if (h >= 8 && h < 22) { try { await haLaneRing(env, 'tp', (await haLanes(env)).tp); } catch (e) { /* the page says it */ } }
+  return { job_id: id || 0, status: why, kind: 'tp', until: next };
+}
+async function haTpBack(env) {
+  await env.DB.prepare("UPDATE hi_meta SET v = '', at = ?1 WHERE k = 'tp:out' AND v <> ''").bind(new Date().toISOString()).run().catch(() => {});
+  HOTMEM.delete('ha:lanes'); HOTMEM.delete('ha:tproom');
+}
+/* "I have signed in": the reader looks now, with one read (the last one still waiting, or the last keyword again) */
+async function haTpCheck(env) {
+  await haSchema(env); await ensureHiSchema(env);
+  const now = new Date().toISOString(), o = haTpOutOf(await hiMetaGet(env, 'tp:out'));
+  if (!o) return { out: false, lanes: await haLanes(env) };
+  const w = await env.DB.prepare("SELECT id FROM ha_jobs WHERE kind = 'tp' AND status IN ('pending', 'error') AND id > (SELECT MAX(id) FROM ha_jobs) - 400 ORDER BY CASE WHEN " + HA_TP_PERSON + " THEN 0 ELSE 1 END, id DESC LIMIT 1").first().catch(() => null);
+  if (w) await env.DB.prepare("UPDATE ha_jobs SET status = 'pending', done_at = '', email = 'auto', prime_desc = 'asked', draft_title = '' WHERE id = ?1").bind(w.id).run();
+  else await env.DB.prepare("INSERT INTO ha_jobs (email, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, status, created_at, done_at, result_json, note, kind) SELECT 'auto', '', '', keyword, '', 0, 'asked', '', 'pending', ?1, '', '', '', 'tp' FROM ha_jobs WHERE kind = 'tp' AND keyword <> '' ORDER BY id DESC LIMIT 1").bind(now).run();
+  await hiMetaSet(env, 'tp:out', JSON.stringify(Object.assign({}, o, { next: now })));
+  HOTMEM.delete('ha:lanes'); HOTMEM.delete('ha:tproom');
+  return { out: true, lanes: await haLanes(env) };
 }
 async function haTpLimited(env, id) {
   const now = Date.now(), turn = hiEbStart(now, '') + 86400000 + 300000, until = new Date(Math.min(turn, now + 5400000)).toISOString();
@@ -41660,6 +41731,8 @@ async function haLaneSay(env, p) {
   if (state === 'ask') { const rm = await haTpRoom(env); return { ok: true, kind, state, limit: kind === 'tp' ? rm.until : '', used: rm.used }; }
   /* 30 Dec: Terapeak itself answered "Daily limit exceeded" when the reader opened it: the job it held goes back, and nobody opens it again before the next try */
   if (state === 'limit') { if (kind !== 'tp') throw new Error('SAY: only Terapeak has a daily limit'); return Object.assign({ ok: true, kind, state }, await haTpLimited(env, Number(p.id) || 0)); }
+  /* 1 Jan 2027: the reader met eBay's sign-in page, or its security check, instead of Terapeak */
+  if (state === 'out') { if (kind !== 'tp') throw new Error('SAY: only Terapeak is signed in'); return Object.assign({ ok: true, state }, await haTpOut(env, String(p.why || ''), Number(p.id) || 0), { kind }); }
   if (state === 'down') {
     const why = String(p.why || '').replace(/[^a-z_]/gi, '').slice(0, 24).toLowerCase() || 'unknown';
     const L0 = (await haLanes(env))[kind];
@@ -41683,7 +41756,7 @@ async function haLaneSay(env, p) {
     if (live && Date.now() - Date.parse(was.v) > 600000 && ukH >= 8 && ukH < 22) rang = await haLaneRing(env, 'robot', L);
     return { ok: true, kind, state, since: L.robot, alerted: rang };
   }
-  throw new Error('SAY: state must be down, limit, robot, clear or ask');
+  throw new Error('SAY: state must be down, limit, out, robot, clear or ask');
 }
 const HA_STAGES = ['tp', 'main', 'backups', 'write'];   /* write = the reader's listing title + description, filed last (20 Dec) */
 function haTpKey(kw) { return 'ha:tp:' + String(kw || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 80); }
@@ -41708,7 +41781,18 @@ async function haTypicalNote(env, stage, ms) {
 /* queue a Terapeak read for this keyword unless one is cached or already on its way */
 /* 30 Dec 2026: who a read asked for by opening a product is filed under. A person's job lapses after 30 minutes; while the lane is
    shut it would never be read although the page says it waits, so it is filed as the machine's own and stays until the lane is back. */
-async function haTpWho(env, who) { try { const L = (await haLanes(env)).tp; return L && L.off ? 'auto' : who; } catch (e) { return who; } }
+/* 1 Jan 2027: the same when this hour's reads are used up: the job stays and is read in the next hour */
+async function haTpWho(env, who) { try { const L = (await haLanes(env)).tp; return (L && L.off) || (await haTpRoom(env)).full ? 'auto' : who; } catch (e) { return who; } }
+/* 1 Jan 2027, fewer reads on eBay: a reading of the last seven days serves again wherever a fresh one would have been asked for, and
+   while the reader is away the last one kept (45 days) serves whatever its age; the page shows its date. null = none to use */
+const HA_KEPT_MS = 7 * 86400000;
+async function haTpKept(env, key, atOf) {
+  try {
+    const o = JSON.parse((await env.HOT.get(key)) || 'null'); if (!o || typeof o !== 'object') return null;
+    const young = Date.now() - (Date.parse(atOf(o) || '') || 0) < HA_KEPT_MS;
+    return young || (await haLanes(env)).tp.off ? { o, young } : null;
+  } catch (e) { return null; }
+}
 async function haTpQueue(env, email, itemId, kw, primeTitle) {
   if (!kw) return null;
   let cached = null;
@@ -41730,16 +41814,19 @@ async function haTpQueue(env, email, itemId, kw, primeTitle) {
     if (!cached && j.tp) cached = j.tp;
     if (j.rec) histHave = true;
   }
+  let old = false;
+  if (!cached) { const k = await haTpKept(env, haTpKeep(kw), o => o.at); if (k) { cached = k.o; old = !k.young; if (!old) { try { await env.HOT.put(haTpKey(kw), JSON.stringify(cached), { expirationTtl: 6 * 3600 }); } catch (e) { /* the kept copy still has it */ } } } }
+  if (cached && histAsked && !histHave) { const k = await haTpKept(env, 'ha:hik:' + item, o => o.seen); if (k && k.young && k.o.hist) { histHave = true; try { await env.HOT.put('ha:hist:' + item, JSON.stringify(k.o), { expirationTtl: 6 * 3600 }); } catch (e) { /* the kept copy still has it */ } } }
   if (cached && histAsked && !histHave) needHist = true;
   /* ... and when it arrived without its 30-day totals or, for a keyword that sells, without the price ladder (Terapeak now
      and then answers a part hollow; the reader asks again, and this covers the read where it still stayed hollow) */
   if (cached && (!cached.s730 || !cached.s90 || !cached.r30 || (cached.r30.sold > 0 && !(cached.ladder && cached.ladder.length)))) needHist = true;
-  if (cached && !needHist) return cached;
+  if (cached && !needHist && !old) return cached;
   const recent = new Date(Date.now() - (email === 'auto' ? 24 * 60 : 10) * 60000).toISOString();   /* the machine's own job waits as long as it must: one is enough */
   const open = await env.DB.prepare("SELECT id FROM ha_jobs WHERE kind = 'tp' AND keyword = ?1 AND created_at > ?2 AND ((status IN ('pending','running') AND (?3 = '' OR ebay_item = ?3)) OR (?4 = 1 AND ebay_item = ?3)) LIMIT 1").bind(kw, recent, item, needHist ? 1 : 0).first();
   if (!open) {
-    const ins = await env.DB.prepare("INSERT INTO ha_jobs (email, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, status, created_at, done_at, result_json, note, kind) VALUES (?1,?2,'',?3,?4,0,'','','pending',?5,'','','','tp')")
-      .bind(String(email || '').slice(0, 80), String(itemId || ''), kw, String(primeTitle || '').slice(0, 200), new Date().toISOString()).run();
+    const ins = await env.DB.prepare("INSERT INTO ha_jobs (email, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, status, created_at, done_at, result_json, note, kind) VALUES (?1,?2,'',?3,?4,0,?6,'','pending',?5,'','','','tp')")
+      .bind(String(email || '').slice(0, 80), String(itemId || ''), kw, String(primeTitle || '').slice(0, 200), new Date().toISOString(), email === 'auto' ? 'asked' : '').run();   /* 'auto' comes here only through haTpWho: a person's read, kept for later */
     /* 20 Dec: the Terapeak tab hands its numbers straight to the engine (GET /hi/tp, see haTpIngest) with this one-off
        token, so the reader never has to copy 5 KB of figures by hand — the read lands in seconds */
     const jid = ins && ins.meta && ins.meta.last_row_id;
@@ -41755,8 +41842,8 @@ async function haTpQueue(env, email, itemId, kw, primeTitle) {
 async function hiTpAuto(env) {
   await haSchema(env); await ensureHiSchema(env);
   const now = Date.now(), iso = d => new Date(now - d * 86400000).toISOString();
-  const open = await env.DB.prepare("SELECT COUNT(*) AS n FROM ha_jobs WHERE kind = 'tp' AND email = 'auto' AND prime_desc <> 'night' AND status IN ('pending','running') AND created_at > ?1").bind(iso(0.25)).first().catch(() => null);
-  const today = await env.DB.prepare("SELECT COUNT(*) AS n FROM ha_jobs WHERE kind = 'tp' AND email = 'auto' AND prime_desc <> 'night' AND created_at > ?1").bind(iso(1)).first().catch(() => null);
+  const open = await env.DB.prepare("SELECT COUNT(*) AS n FROM ha_jobs WHERE kind = 'tp' AND email = 'auto' AND prime_desc = '' AND status IN ('pending','running') AND created_at > ?1").bind(iso(0.25)).first().catch(() => null);
+  const today = await env.DB.prepare("SELECT COUNT(*) AS n FROM ha_jobs WHERE kind = 'tp' AND email = 'auto' AND prime_desc = '' AND created_at > ?1").bind(iso(1)).first().catch(() => null);
   const room = Math.min(HI_TP_PENDING - (open ? Number(open.n) || 0 : 0), HI_TP_DAILY - (today ? Number(today.n) || 0 : 0));
   if (room <= 0) return 0;
   const have = {}; for (const r of ((await env.DB.prepare('SELECT kw, at FROM hi_tp').all().catch(() => ({ results: [] }))).results || [])) have[r.kw] = Date.parse(r.at) || 0;
@@ -41960,6 +42047,7 @@ async function haTpIngest(env, id, tpIn, note, later) {
   const prev = await env.DB.prepare("SELECT status, kind, keyword, ebay_item, created_at, done_at FROM ha_jobs WHERE id = ?1 AND kind = 'tp'").bind(id).first();
   if (!prev) throw new Error('SAY: Terapeak job not found');
   await haLaneBeat(env, 'tp');
+  if (!tpIn && /signed out|security (?:measure|check)|captcha/i.test(String(note || ''))) return await haTpOut(env, /signed out/i.test(String(note)) ? 'signedout' : 'check', id);
   /* 26 Dec 2026: the prime listing's purchase-history tables ride with the Terapeak read; kept 6 hours by listing */
   const jobItem = String(prev.ebay_item || '').replace(/\D/g, '');
   /* the same record is also filed in the job's own row: the cache at a Cloudflare location remembers "not there" for
@@ -41993,6 +42081,7 @@ async function haTpIngest(env, id, tpIn, note, later) {
   const tpMs = nowMs - (claimMs > Date.parse(prev.created_at) ? claimMs : Date.parse(prev.created_at));
   await env.DB.prepare('UPDATE ha_jobs SET status = ?2, done_at = ?3, result_json = ?4, note = ?5 WHERE id = ?1')
     .bind(id, fine ? 'done' : 'error', nowIso, JSON.stringify({ fields: {}, src: {}, tp, rec: histRec || undefined }), String(note || '').slice(0, 300)).run();
+  if (fine) await haTpBack(env);   /* eBay answers this Chrome: it is signed in */
   if (tp) {
     const recent = new Date(nowMs - 30 * 60000).toISOString();
     const sib = await env.DB.prepare("SELECT id, result_json, created_at FROM ha_jobs WHERE kind = 'ali' AND keyword = ?1 AND created_at > ?2").bind(prev.keyword, recent).all();
@@ -44125,6 +44214,8 @@ async function haBrief(env, p, user, kept) {
     if (!tp && j.tp) tp = j.tp;
     if (j.rec && (!rec || String(j.rec.seen || '') > String(rec.seen || ''))) rec = j.rec;
   }
+  if (!kept && kw && !tp) { const k = await haTpKept(env, haTpKeep(kw), o => o.at); if (k) tp = k.o; }
+  if (!kept && okItem && !rec) { const k = await haTpKept(env, 'ha:hik:' + item, o => o.seen); if (k) rec = k.o; }
   /* 28 Dec: a page that shows a day-old reading at once hands in the copies kept 45 days; a fresher read always wins */
   if (kept) { if (!tp && kept.tp) tp = kept.tp; if (kept.rec && (!rec || (!rec.hist && kept.rec.hist))) rec = kept.rec; }
   const rules = (await hiRules(env)).general, feeView = hiFeeView(user);
@@ -62299,7 +62390,7 @@ const ROUTES = {
       const scan = fresh ? null : await hiScan(ctx.env, { kw });
       const track = await hiTrack(ctx.env, { kw, deep });
       let tp = null;
-      try { await haSchema(ctx.env); const c = await haTpQueue(ctx.env, String(ctx.email || ctx.user.email || 'hunter').slice(0, 80), '', kw, ''); tp = (await hiTpFor(ctx.env, [kw]))[kw] || c || null; } catch (e) { tp = null; }
+      try { await haSchema(ctx.env); const c = await haTpQueue(ctx.env, await haTpWho(ctx.env, String(ctx.email || ctx.user.email || 'hunter').slice(0, 80)), '', kw, ''); tp = (await hiTpFor(ctx.env, [kw]))[kw] || c || null; } catch (e) { tp = null; }
       /* the search answer reads the candidates straight from D1, so the cached board base stays; the new keyword
          joins the keyword list at the next 3-minute refresh */
       const board = await hiBoard(ctx.env, { preset: p.preset, kw, mode: 'deep' }, ctx);
@@ -62337,7 +62428,7 @@ const ROUTES = {
       }
       const [b, state] = await Promise.all([hiBoard(ctx.env, { preset: p.preset, mode: 'done', day: p.day, q: p.q }, ctx), hiDoneState(ctx.env)]);
       const room = await haTpRoom(ctx.env);
-      return { rows: b.rows, brief: b.brief, rules: b.rules, preset: b.preset, ctx: b.ctx, at: b.at, took: b.took, fee_view: b.fee_view, day: b.day, days: b.days, state, tp: { until: room.until, used: room.used } };
+      return { rows: b.rows, brief: b.brief, rules: b.rules, preset: b.preset, ctx: b.ctx, at: b.at, took: b.took, fee_view: b.fee_view, day: b.day, days: b.days, state, tp: { until: room.until, why: room.why, used: room.used } };
     },
   },
   /* 25 Dec 2026 (owner: "confirm the information is absolutely perfect"): a look at the two photos, filed on the
@@ -62448,7 +62539,7 @@ const ROUTES = {
       const kws = (Array.isArray(p.kws) ? p.kws : [p.kw]).map(k => String(k || '').toLowerCase().trim()).filter(Boolean).slice(0, 40);
       const tp = await hiTpFor(ctx.env, kws);
       /* a keyword with no read yet and none on its way gets one queued now (a hunter is looking at it) */
-      if (p.queue) { await haSchema(ctx.env); for (const kw of kws.filter(k => !tp[k]).slice(0, 12)) { try { await haTpQueue(ctx.env, String(ctx.email || ctx.user.email || 'hunter').slice(0, 80), '', kw, ''); } catch (e) { /* next time */ } } }
+      if (p.queue) { await haSchema(ctx.env); for (const kw of kws.filter(k => !tp[k]).slice(0, 12)) { try { await haTpQueue(ctx.env, await haTpWho(ctx.env, String(ctx.email || ctx.user.email || 'hunter').slice(0, 80)), '', kw, ''); } catch (e) { /* next time */ } } }
       return { tp, at: new Date().toISOString() };
     },
   },
@@ -62695,7 +62786,7 @@ const ROUTES = {
       const start = async (itemId, kw0, prime) => {
         started = true;
         const kw = typedFor(kw0) ? kwTyped : kw0;
-        try { tp = await haTpQueue(ctx.env, who, itemId, kw, prime.title); } catch (e) { tp = null; }
+        try { tp = await haTpQueue(ctx.env, await haTpWho(ctx.env, who), itemId, kw, prime.title); } catch (e) { tp = null; }
         if (!pid) return;
         const aliUrl = 'https://www.aliexpress.com/item/' + pid + '.html';
         try {
@@ -62943,8 +63034,9 @@ const ROUTES = {
       /* 30 Dec: Terapeak closed by eBay for the day = no job; the background's share used up = only what needs no Terapeak
          request (a listing's own sales history) and what a person asked for */
       const tpr = kind === 'tp' ? await haTpRoom(ctx.env) : null;
-      if (tpr && tpr.until) return { jobs: [], limit: tpr.until };
-      const rs = await ctx.env.DB.prepare("SELECT id, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, created_at, kind, result_json FROM ha_jobs WHERE (status = 'pending' OR (status = 'api' AND created_at < ?5) OR (status = 'running' AND done_at < ?2)) AND COALESCE(kind, 'ali') = CASE WHEN ?3 = '' THEN 'ali' ELSE ?3 END AND (email = 'auto' OR created_at > ?4)" + (tpr && !tpr.bg_ok ? " AND (email != 'auto' OR draft_title = 'h')" : '') + " ORDER BY CASE WHEN email = 'auto' THEN 1 ELSE 0 END, id DESC LIMIT ?1").bind(Math.max(1, Math.min(6, Number(p.limit) || 3)), stale, kind, old, new Date(Date.now() - 60000).toISOString()).all();
+      if (tpr && tpr.until) return { jobs: [], limit: tpr.until, why: tpr.why };
+      if (tpr && tpr.full) return { jobs: [] };
+      const rs = await ctx.env.DB.prepare("SELECT id, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, created_at, kind, email, result_json FROM ha_jobs WHERE (status = 'pending' OR (status = 'api' AND created_at < ?5) OR (status = 'running' AND done_at < ?2)) AND COALESCE(kind, 'ali') = CASE WHEN ?3 = '' THEN 'ali' ELSE ?3 END AND (email = 'auto' OR created_at > ?4)" + (tpr && !tpr.bg_ok ? ' AND ' + HA_TP_PERSON : '') + " ORDER BY CASE WHEN email LIKE '%@%' OR email = 'hunter' THEN 0 WHEN email = 'auto' AND prime_desc = 'asked' THEN 1 WHEN (email = 'auto') = " + (tpr && tpr.n.bh % 2 ? '0' : '1') + " THEN 2 ELSE 3 END, id DESC LIMIT ?1").bind(Math.max(1, Math.min(6, Number(p.limit) || 3)), stale, kind, old, new Date(Date.now() - 60000).toISOString()).all();
       const jobs = rs.results || [];
       /* 28 Dec: the supplier side of this job came from AliExpress itself: the reader opens no AliExpress page for it and
          writes the title and description from these facts */
@@ -62962,7 +63054,8 @@ const ROUTES = {
            numbers over and the job would be claimed again every 15 minutes (jobs 24/25, 20 Dec) */
         if (!j.token) { j.token = haRandKey(); try { await ctx.env.HOT.put('ha:tpt:' + j.id, j.token, { expirationTtl: 3600 }); } catch (e) { /* none */ } }
       }
-      if (p.claim && jobs.length) { const now = new Date().toISOString(); await ctx.env.DB.batch(jobs.map(j => ctx.env.DB.prepare("UPDATE ha_jobs SET status = 'running', done_at = ?2 WHERE id = ?1").bind(j.id, now))); await haLaneBeat(ctx.env, kind || 'ali', true); }
+      if (p.claim && jobs.length) { const now = new Date().toISOString(); await ctx.env.DB.batch(jobs.map(j => ctx.env.DB.prepare("UPDATE ha_jobs SET status = 'running', done_at = ?2 WHERE id = ?1").bind(j.id, now))); await haLaneBeat(ctx.env, kind || 'ali', true); if (kind === 'tp') await haTpGiven(ctx.env, jobs, tpr); }
+      for (const j of jobs) delete j.email;
       return { jobs };
     },
   },
@@ -62984,6 +63077,13 @@ const ROUTES = {
     auth: 'any', fn: async (p, ctx) => {
       if (!ctx.user.super && HI_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
       return { lanes: await haLanes(ctx.env) };
+    },
+  },
+  /* 1 Jan 2027: a person has signed eBay in again on the Terapeak Chrome: the reader looks now instead of at the next hour */
+  huntTpCheck: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!ctx.user.super && ['Management', 'Ops Head'].indexOf(ctx.user.role) < 0) throw new AuthError('auth');
+      return await haTpCheck(ctx.env);
     },
   },
   /* the office-PC reader: which candidates to search on AliExpress, and what it found */
