@@ -4825,3 +4825,7 @@ drawings made for one product, any revision of a live listing, and the listers' 
 **Checks.** 452 checks of the designs against the originals and for 5 picture counts each; page dry run in both views with the
 Description step (21 new); 5 new engine tests; the earlier 55 / 31 / 42 / 49 still pass.
 **Files.** frontend/listing-skins.js (new), frontend/view-listStudio.js, frontend/view-instructions.js, engine/worker.js, build outputs.
+**Same evening, before the owner saw it.** The first map gave phone accessories Obsidian (black and gold), against his own words
+("a tech product in a dark luxurious theme makes no sense ... a home and decor item should come in luxury"). `TOPCAT` / `HOME` in
+`listing-skins.js` now send technology to Porcelain (games to Monolith), jewellery, watches and home decor to Obsidian; a technology
+product whose colour clashes moves only between Porcelain and Monolith.

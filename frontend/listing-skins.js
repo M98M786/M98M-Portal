@@ -189,21 +189,24 @@
     return '<div vocab="https://schema.org/" typeof="Product" style="display:none"><span property="description">' + (o.short || E(ttl)) + '</span></div>\n<style>' + css + '</style>\n<div' + C('wrap') + '>' + out + '</div>';
   }
 
+  /* The owner's own words set the two ends (1 Jan 2027): "a tech product in a dark luxurious theme makes no sense, it wants
+     something crisp with crisp colours; a home and decor item should come in luxury". So technology takes Porcelain (white,
+     glass, teal), and the home takes the three luxury designs: decor Obsidian, lighting Candlelight, the rest Cashmere. */
   /* ---- which design, by itself: the category decides, the audience decides where the category says nothing, and the product's
      colour moves the choice off a design whose own colour it would sit on. Every line of the reason is kept with the choice. ---- */
-  var TOPCAT = [[/pet supplies/i, 't6', 'Pet supplies'], [/mobile phones/i, 't1', 'Mobile phone accessories'], [/clothes, shoes|jewellery|watches/i, 't3', 'Clothing and accessories'], [/sporting goods/i, 't4', 'Camping, cycling and sport'],
-    [/vehicle parts|business, office/i, 't5', 'Vehicle parts, electrical and tools'], [/health & beauty|health and beauty/i, 't7', 'Health, beauty and care'], [/computers|sound & vision|video games|cameras/i, 't8', 'Computers, audio and gaming']];
-  var HOME = [[/lighting|lamps|fairy lights|candle|d[e\u00e9]cor|celebration|christmas|ornament/i, 't2', 'Home lighting and decor'], [/diy tools|power tools|hand tools|diy materials|electrical|workshop|smart home/i, 't5', 'Vehicle parts, electrical and tools'], [/bath|personal care/i, 't7', 'Health, beauty and care'], [/camping|bbq|barbecue|outdoor/i, 't4', 'Camping, cycling and sport']];
+  var TOPCAT = [[/pet supplies/i, 't6', 'Pet supplies'], [/mobile phones|computers|sound & vision|cameras/i, 't7', 'Technology products'], [/video games/i, 't8', 'Gaming products'], [/jewellery|watches/i, 't1', 'Jewellery and watches'], [/clothes, shoes/i, 't3', 'Clothing and accessories'], [/sporting goods/i, 't4', 'Camping, cycling and sport'],
+    [/vehicle parts|business, office/i, 't5', 'Vehicle parts, electrical and tools'], [/health & beauty|health and beauty/i, 't7', 'Health, beauty and care']];
+  var HOME = [[/lighting|lamps|fairy lights|candle|celebration|christmas/i, 't2', 'Home lighting and celebration'], [/d[e\u00e9]cor|ornament|mirrors|clocks|vases|wall art|picture frames/i, 't1', 'Home decor'], [/smart home|home automation/i, 't7', 'Technology products'], [/diy tools|power tools|hand tools|diy materials|electrical|workshop/i, 't5', 'Vehicle parts, electrical and tools'], [/bath|personal care/i, 't7', 'Health, beauty and care'], [/camping|bbq|barbecue|outdoor/i, 't4', 'Camping, cycling and sport']];
   var WHO = [[/\b(dog|dogs|cat|cats|pet|pets|puppy|kitten)\b/i, 'pet owners', 't6'], [/\b(car|cars|van|vehicle|motorbike|motorcycle|caravan|12 ?v)\b/i, 'drivers', 't5'], [/\b(baby|babies|kids?|children|child|toddler|boys?|girls?)\b/i, 'children and parents', 't3'],
     [/\b(women|womens|ladies|lady|bridal|make-?up|nail|jewellery|handbag)\b/i, 'women', 't3'], [/\b(men|mens|beard|shaving)\b/i, 'men', 't3'], [/\b(camping|hiking|fishing|cycling|bike|outdoor|garden|tent)\b/i, 'outdoor users', 't4'],
-    [/\b(usb|wireless|bluetooth|laptop|gaming|pc|hdmi|keyboard|mouse|headphones?)\b/i, 'technology users', 't8'], [/\b(drill|tool|tools|workshop|diy|wiring|fuse|garage)\b/i, 'tradespeople and home repairers', 't5'], [/\b(home|kitchen|bedroom|bathroom|living room|decor|gift|wedding|party)\b/i, 'the home', 't3']];
+    [/\b(usb|wireless|bluetooth|laptop|gaming|pc|hdmi|keyboard|mouse|headphones?)\b/i, 'technology users', 't7'], [/\b(drill|tool|tools|workshop|diy|wiring|fuse|garage)\b/i, 'tradespeople and home repairers', 't5'], [/\b(home|kitchen|bedroom|bathroom|living room|decor|gift|wedding|party)\b/i, 'the home', 't3']];
   /* [names, hue, saturation, lightness] */
   var COL = [[/\bblack\b/i, 'black', 0, 0, 8], [/\bwhite\b/i, 'white', 0, 0, 97], [/\b(grey|gray|silver|chrome)\b/i, 'grey', 0, 0, 60], [/\b(clear|transparent)\b/i, 'clear', 0, 0, 95], [/\b(rose gold)\b/i, 'rose gold', 15, 50, 70], [/\b(gold|golden|brass)\b/i, 'gold', 45, 70, 50],
     [/\b(red|burgundy|maroon|wine)\b/i, 'red', 355, 75, 42], [/\b(orange|copper)\b/i, 'orange', 25, 85, 55], [/\byellow\b/i, 'yellow', 52, 90, 55], [/\b(brown|tan|coffee|khaki)\b/i, 'brown', 28, 45, 32], [/\b(beige|cream|ivory)\b/i, 'cream', 40, 40, 86],
     [/\b(teal|turquoise|aqua|mint)\b/i, 'teal', 175, 55, 48], [/\b(green|olive)\b/i, 'green', 115, 45, 38], [/\b(navy)\b/i, 'navy', 225, 60, 24], [/\b(blue)\b/i, 'blue', 218, 70, 50], [/\b(purple|violet|lilac)\b/i, 'purple', 275, 50, 48], [/\b(pink|rose)\b/i, 'pink', 335, 70, 70]];
   /* the hues each design's own accent lives in, and the design to take instead */
   var CLASH = { t1: [[35, 58]], t2: [[30, 58]], t3: [[345, 360], [0, 30]], t4: [[35, 100]], t5: [[12, 35]], t6: [[15, 45]], t7: [[160, 195]], t8: [[210, 250]] };
-  var NEXT = { t1: 't8', t2: 't3', t3: 't6', t4: 't6', t5: 't8', t6: 't3', t7: 't3', t8: 't5' };
+  var NEXT = { t1: 't3', t2: 't3', t3: 't6', t4: 't6', t5: 't8', t6: 't3', t7: 't3', t8: 't5' };
   var ACC = { t1: 'gold', t2: 'amber', t3: 'terracotta and wine', t4: 'brass and olive', t5: 'copper', t6: 'leather brown', t7: 'teal', t8: 'blue' };
   function nameOf(h, s, l) { if (l < 20) { return 'black'; } if (l > 86 && s < 30) { return 'white'; } if (s < 14) { return 'grey'; } var best = '', gap = 999; COL.forEach(function (c) { if (c[3] < 14) { return; } var g = Math.min(Math.abs(c[2] - h), 360 - Math.abs(c[2] - h)) + Math.abs(c[4] - l) / 3; if (g < gap) { gap = g; best = c[1]; } }); return best; }
   /* the product's colour: one stated colour, else what the first picture measures, else a colour word of the title */
@@ -234,7 +237,7 @@
     if (!col) { why.push('Product colour: not stated and not measured.'); }
     else if (col.many) { why.push('Product colour: ' + col.many + ' colours are stated, so no single colour decides.'); }
     else {
-      var first = k, tries = [k, NEXT[k], 't7', 't8', 't3'], j; for (j = 0; j < tries.length; j++) { if (!clash(tries[j], col)) { k = tries[j]; break; } }
+      var first = k, tries = [k, /^(Technology|Gaming)/.test(fam) ? (k === 't8' ? 't7' : 't8') : NEXT[k], 't7', 't8', 't3'], j; for (j = 0; j < tries.length; j++) { if (!clash(tries[j], col)) { k = tries[j]; break; } }
       why.push('Product colour: ' + col.name + ', from ' + col.from + '. ' + (k === first ? 'It does not sit on ' + BY[k].n + '\u2019s ' + ACC[k] + '.' : 'It would sit on ' + BY[first].n + '\u2019s ' + ACC[first] + ', so ' + BY[k].n + ' is taken instead.'));
     }
     return { k: k, name: BY[k].n, why: why, by_category: byCat, audience: who ? who[1] : '', colour: col && !col.many ? col.name : '' };
