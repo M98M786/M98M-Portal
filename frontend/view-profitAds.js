@@ -47,7 +47,12 @@
     '.pag-sum{font-size:12.5px;color:var(--text-2);margin:0 0 10px}.pag-sum b{color:var(--text)}' +
     '.pag-q{padding:8px 11px;border:1px solid var(--gold-line);border-radius:10px;background:var(--panel);color:var(--text);font:inherit;font-size:12.5px;min-width:230px}' +
     '.pag-rules{border:1px solid var(--gold-line);border-radius:11px;background:var(--panel);padding:8px 13px;margin-bottom:12px;font-size:12.5px;color:var(--text-2)}' +
-    '.pag-rules summary{cursor:pointer;font-weight:800;color:var(--text)}.pag-rules ul{margin:8px 0 2px;padding-left:18px;line-height:1.6}'
+    '.pag-rules summary{cursor:pointer;font-weight:800;color:var(--text)}.pag-rules ul{margin:8px 0 2px;padding-left:18px;line-height:1.6}' +
+    /* 1 Jan 2027: the ads map */
+    '.pgm{position:relative;border:1px solid var(--gold-line);border-radius:12px;background:var(--panel);padding:12px 14px;margin:0 0 12px}.pgm h3{margin:0 0 6px;font-size:14px;font-weight:800;color:var(--text)}' +
+    '.pgm svg{display:block;width:100%;touch-action:pan-y}.pgm svg text{font-family:inherit;font-size:11px;fill:var(--text-3)}.pgm svg text.q{font-size:12px;font-weight:800;fill:var(--text);paint-order:stroke;stroke:var(--bg0);stroke-width:4px;stroke-linejoin:round}' +
+    '.pgm-l{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:12px;color:var(--text-2);margin-bottom:4px}.pgm-l b{color:var(--text);font-variant-numeric:tabular-nums}.pgm-l svg{display:inline-block;width:12px;height:12px;vertical-align:-2px;margin-right:6px}' +
+    '.pgm-tip{position:absolute;z-index:5;pointer-events:none;display:none;max-width:270px;padding:7px 10px;border:1px solid var(--gold-line-hi,var(--gold-line));border-radius:9px;background:linear-gradient(var(--panel),var(--panel)),var(--bg0);color:var(--text);font-size:12px;line-height:1.45}'
   );
   var TTL = 240000, ERR_TTL = 45000, CACHE = {}, FLY = {}, ERR = {}, SPAN = { from: '', to: '', at: '' };
   /* General keeps a blue of its own: the galaxy theme's --blue is a gold, and the two kinds of ad must not share a colour */
@@ -341,6 +346,71 @@
   /* ================= the page: every live listing, loss-makers first ================= */
   var GROUPS = [['all', 'All listings'], ['loss', 'Losing money after ads'], ['act', 'Click ads not paying'], ['thin', 'Under target'], ['ok', 'Worth running'], ['quiet', 'No sale in 30 days'], ['nocost', 'Cost missing']];
   var S = { group: 'loss', account: '', q: '', rows: [], total: 0, d: null, open: {}, busy: false, first: true };
+  /* THE ADS MAP (owner, 1 Jan 2027): one mark per live listing with ad spend. Across: what its ads cost in the 30 days. Up: what it
+     kept after them. Both axes are square-root scales, so many small listings and a few big ones are readable together. It follows
+     the account boxes; a click on a mark opens that listing's own graph. */
+  var MAP = null, MAPERR = '';
+  function mapLoad() {
+    api('profitAdsBoard', { map: 1, group: 'all', limit: 1 }).then(function (d) { MAP = d; MAPERR = ''; mapPaint(); })
+      ['catch'](function (e) { MAPERR = (e && e.message) || 'no answer'; mapPaint(); });
+  }
+  function mapPaint() {
+    var box = $('pagMap'); if (!box) { return; }
+    if (!MAP || !MAP.map) {
+      box.innerHTML = MAPERR ? '<div class="pgm">The ads map did not load: ' + esc(MAPERR) + ' <button type="button" class="minibtn" id="pgmAgain">Try again</button></div>' : '';
+      var ag = $('pgmAgain'); if (ag) { ag.onclick = function () { MAPERR = ''; mapPaint(); mapLoad(); }; }
+      return;
+    }
+    var M = MAP.map, pts = (M.pts || []).filter(function (p) { return !S.account || p[1] === S.account; }), un = { nocost: 0, nocost_spend: 0, noads: 0 };
+    Object.keys(M.left || {}).forEach(function (a) { if (!S.account || a === S.account) { Object.keys(un).forEach(function (k) { un[k] += num(M.left[a][k]); }); } });
+    var W = Math.max(320, Math.round(box.clientWidth || 1000) - 30), H = W < 620 ? 340 : 430, L = 54, R = 16, T = 20, B = 42, pw = W - L - R, ph = H - T - B;
+    var rt = function (v) { return v < 0 ? -Math.sqrt(-v) : Math.sqrt(v); }, hi = 1, lo = -1, xm = 1;
+    pts.forEach(function (p) { xm = Math.max(xm, p[3]); hi = Math.max(hi, p[4]); lo = Math.min(lo, p[4]); });
+    var x1 = rt(xm) * 1.03, y1 = rt(hi) * 1.05, y0 = rt(lo) * 1.05;
+    var X = function (v) { return L + rt(v) / x1 * pw; }, Y = function (v) { return T + (y1 - rt(v)) / (y1 - y0) * ph; };
+    var ST = [1, 5, 10, 25, 50, 100, 200, 400, 800, 1600, 3200], loss = 0, win = 0, lossSum = 0, winSum = 0, ring = 0, marks = '', rings = '', g = '', lastPx = -99;
+    pts.forEach(function (p) {
+      var x = X(p[3]), y = Y(p[4]);
+      if (p[4] < 0) { loss++; lossSum += p[4]; marks += '<path d="M' + x.toFixed(1) + ' ' + (y - 4.6).toFixed(1) + 'l4.6 8h-9.2z" fill="var(--bad)" fill-opacity=".72"/>'; }
+      else { win++; winSum += p[4]; marks += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.7" fill="var(--ok)" fill-opacity=".62"/>'; }
+      if (p[6]) { ring++; rings += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="8" fill="none" stroke="var(--warn)" stroke-width="2"/>'; }
+    });
+    var big = function (v) { return '\u00a3' + Math.abs(v).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    var wrd = function (v) { return (v < 0 ? '\u2212' : '') + '\u00a3' + Math.abs(v); };
+    [0].concat(ST).forEach(function (v) { if (v <= xm * 1.06 && X(v) - lastPx > 34) { lastPx = X(v); g += '<text x="' + X(v).toFixed(1) + '" y="' + (H - B + 16) + '" text-anchor="middle">' + wrd(v) + '</text>'; } });
+    [1, -1].forEach(function (sg) {
+      var last = Y(0);
+      ST.forEach(function (v) { v = v * sg; if (v > hi * 1.06 || v < lo * 1.06) { return; } var y = Y(v); if (Math.abs(y - last) < 22) { return; } last = y; g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="var(--gold-line)"/><text x="' + (L - 7) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end">' + wrd(v) + '</text>'; });
+    });
+    g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" stroke="var(--text-2)" stroke-width="1.5"/><text x="' + (L - 7) + '" y="' + (Y(0) + 4).toFixed(1) + '" text-anchor="end" style="fill:var(--text);font-weight:800">\u00a30</text>' +
+      '<text x="' + (L + pw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">Ad spend in the 30 days</text><text x="' + L + '" y="' + (T - 7) + '">Left after ads</text>';
+    var key = function (s) { return '<svg viewBox="0 0 12 12" aria-hidden="true">' + s + '</svg>'; };
+    box.innerHTML = '<div class="pgm"><h3>Ads map</h3><div class="pgm-l"><span>' + key('<path d="M6 1l5 9H1z" fill="var(--bad)"/>') + '<b>' + loss + '</b> lose <b>' + big(lossSum) + '</b></span><span>' + key('<circle cx="6" cy="6" r="4.5" fill="var(--ok)"/>') + '<b>' + win + '</b> keep <b>' + big(winSum) + '</b></span>' +
+      (M.refunds_read ? '<span>' + key('<circle cx="6" cy="6" r="4.6" fill="none" stroke="var(--warn)" stroke-width="2"/>') + '<b>' + ring + '</b> with high refunds</span>' : '<span>Refund marks could not be read just now</span>') +
+      '<span>Not on the map, cost missing: <b>' + un.nocost + '</b>' + (un.nocost_spend > 0.004 ? ' (' + big(un.nocost_spend) + ' of ads)' : '') + '</span></div>' +
+      (pts.length ? '<svg id="pgmSvg" viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '" role="img" aria-label="Ad spend against money left after ads: ' + loss + ' listings lose, ' + win + ' keep">' + g + marks + rings + '<text class="q" x="' + (W - R - 4) + '" y="' + (T + 10) + '" text-anchor="end">Spends and keeps money</text><text class="q" x="' + (W - R - 4) + '" y="' + (H - B - 8) + '" text-anchor="end">Spends and loses money</text>' + '<circle id="pgmOn" r="7" fill="none" stroke="var(--text)" stroke-width="2" visibility="hidden"/></svg>' : '<div class="empty">No listing with ad spend and a known cost here.</div>') + '<div class="pgm-tip" id="pgmTip"></div></div>';
+    var s = $('pgmSvg'), tip = $('pgmTip'), on = $('pgmOn'); if (!s) { return; }
+    var near = function (e) {
+      var r = s.getBoundingClientRect(), mx = (e.clientX - r.left) / r.width * W, my = (e.clientY - r.top) / r.height * H, best = null, bd = 18 * 18;
+      pts.forEach(function (p) { var dx = X(p[3]) - mx, dy = Y(p[4]) - my, q = dx * dx + dy * dy; if (q < bd) { bd = q; best = p; } });
+      return best;
+    };
+    var hide = function () { tip.style.display = 'none'; on.setAttribute('visibility', 'hidden'); s.style.cursor = ''; };
+    s.onpointermove = function (e) {
+      var p = near(e); if (!p) { hide(); return; }
+      var x = X(p[3]), y = Y(p[4]);
+      on.setAttribute('cx', x); on.setAttribute('cy', y); on.setAttribute('visibility', 'visible'); s.style.cursor = 'pointer';
+      tip.innerHTML = '<b>' + esc(p[2] || p[0]) + '</b><br>' + esc(p[1]) + '<br>Ads ' + gbp(p[3]) + ', ' + keeps(p[4]) + (p[6] ? '<br>Refunds: ' + p[5] + ' of ' + p[6] + ' orders' : '');
+      tip.style.display = 'block';
+      var k = s.getBoundingClientRect().width / W, px = 14 + x * k, top = s.getBoundingClientRect().top - s.parentNode.getBoundingClientRect().top + y * k;
+      tip.style.left = Math.max(6, x > W / 2 ? px - tip.offsetWidth - 14 : px + 14) + 'px'; tip.style.top = Math.max(6, top - tip.offsetHeight / 2) + 'px';
+    };
+    s.onpointerleave = hide;
+    s.onclick = function (e) { var p = near(e); if (p) { hide(); openOver(p[0]); } };
+  }
+  var mapTimer = null;
+  window.addEventListener('resize', function () { if (!$('pagMap')) { return; } clearTimeout(mapTimer); mapTimer = setTimeout(mapPaint, 200); });
+
   function load(more) {
     if (S.busy) { return; }
     S.busy = true;
@@ -381,7 +451,7 @@
     box.innerHTML = h;
     var st = $('pagStamp'); if (st) { st.textContent = 'every live listing \u00b7 the 30 days to ' + dayWords(d.to) + ' \u00b7 read ' + (d.at ? new Date(d.at).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' }) + ' UK' : ''); }
     box.querySelectorAll('[data-pag-group]').forEach(function (b) { b.onclick = function () { S.group = b.getAttribute('data-pag-group'); S.open = {}; load(false); }; });
-    box.querySelectorAll('[data-pag-acct]').forEach(function (b) { b.onclick = function () { S.account = b.getAttribute('data-pag-acct'); S.open = {}; load(false); }; });
+    box.querySelectorAll('[data-pag-acct]').forEach(function (b) { b.onclick = function () { S.account = b.getAttribute('data-pag-acct'); S.open = {}; load(false); mapPaint(); }; });
     box.querySelectorAll('[data-pag-row]').forEach(function (b) { b.onclick = function (e) { if (e.target.closest('a,button')) { return; } var k = b.getAttribute('data-pag-row'); S.open[k] = !S.open[k]; paint(); }; });
     var q = $('pagQ'); if (q) { q.onkeydown = function (e) { if (e.key === 'Enter') { S.q = q.value.trim(); S.open = {}; load(false); } }; q.onsearch = function () { if (q.value.trim() !== S.q) { S.q = q.value.trim(); load(false); } }; }
     var m = $('pagMore'); if (m) { m.onclick = function () { load(true); }; }
@@ -401,10 +471,12 @@
         '<li>The marks are 30 finished days ending on the last day eBay\u2019s ad report has published: click ads (CPC) by the orders eBay credits to them, General ads by their fee, and all orders together.</li>' +
         '<li>Losing money after ads comes first, the biggest loss over the 30 days leading. Then click ads that are not paying, listings under the calculator\u2019s target, those worth running, those with no sale, and those with no cost.</li>' +
         '<li>Beside the graph is one ROAS box and nothing else: break-even ROAS, target ROAS, current ROAS (the 30 days), all time, the last 7 days and the last 3. Red is under break-even, amber is between break-even and target, green is at or above target.</li>' +
+        '<li>The ads map shows every live listing that spent on ads: ad spend across, what it kept or lost after ads up. The axes are stretched at the small end. An amber ring is a product with 20 or more orders and 10% or more of them refunded over 90 days, as on Product Returns. Listings with no cost on record are counted beside the map, never drawn at \u00a30.</li>' +
         '<li>The sentence on each listing is advice. Nothing on this page pauses, moves or prices anything; the ad rules and the people who run them do that.</li>' +
         '<li>The same box opens by itself on Product history, the Ads command centre, the Peak pages and the Price revision card, and as a small line beside products on the other advertising pages.</li></ul></details>' +
+        '<div id="pagMap" class="enter d2"></div>' +
         '<div id="pagBody" class="enter d2"><div class="spinner"></div></div>';
     },
-    init: function () { S.first = true; S.open = {}; S.rows = []; load(false); }
+    init: function () { S.first = true; S.open = {}; S.rows = []; mapPaint(); load(false); mapLoad(); }
   };
 })();

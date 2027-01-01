@@ -582,7 +582,7 @@ export default {
          same answer for every viewer, so one computation serves the office for its TTL. The
          caller's ROLE is part of the key: a cached management answer can never leak to a role
          the gate would refuse (per-USER feeds — inbox, keyword board, my-tasks — stay uncached). */
-      const ROUTE_CACHE_MS = { itemPnl: 90000, dailyReport: 45000, itemRisk: 120000,
+      const ROUTE_CACHE_MS = { itemPnl: 90000, dailyReport: 45000, itemRisk: 120000, refundRateBoard: 600000,
         marketingBoard: 120000, feedbackBoard: 90000, adsBoard: 20000, trafficBoard: 300000,
         deliveryCheckpoints: 300000, accountDay: 60000, campaignWatch: 0, mgmtOverview: 0,
         pageMetrics: 30000, adsTruth: 45000, truthBoard: 30000, deptPendingEngine: 30000, sheetItems: 60000,
@@ -789,7 +789,7 @@ const ORDER_DAYS_SQL = "created_at >= date(?1, '-1 day') AND created_at < date(?
 /* the read-only routes the request handler re-runs once when D1 reports "overloaded" (4 Nov) */
 const D1_RETRY_READS = new Set(['pageMetrics', 'itemPnl', 'dailyReport', 'mgmtOverview', 'accountHealth', 'bizExtras',
   'truthBoard', 'adsTruth', 'vatBoard', 'profitBoard', 'ordersPulse', 'mgmtPulse', 'csDesk', 'activeListings',
-  'ordersBoard', 'adsBoard', 'trafficBoard', 'accountDay', 'itemRisk', 'sheetItems', 'teamPerformanceEngine', 'campaignWatch', 'trackingBoard',
+  'ordersBoard', 'adsBoard', 'trafficBoard', 'accountDay', 'itemRisk', 'refundRateBoard', 'sheetItems', 'teamPerformanceEngine', 'campaignWatch', 'trackingBoard',
   /* 24 Dec (owner: a screen of Product history boxes read "request failed" in one D1 overload window): the advertising reads a page fires row after row */
   'adtoolListing', 'adtoolCpcListings', 'adtoolLiveSplit', 'adtoolRevisionBoard', 'adtoolItemCampaigns', 'adtoolPeak', 'adtoolProduct', 'adtoolPpcDayReport', 'adtoolListingRevisions']);
 /* 21 Dec 2026 (owner: "the whole portal is pathetically slow today"): a page opening fires the same read several
@@ -813,7 +813,7 @@ async function memo(key, ttlMs, fn) {
 /* 21 Dec 2026: the in-isolate memo misses on every fresh isolate, so the heaviest shared reads (4-9 s of D1 each)
    also keep their answer in KV for the same TTL: whichever isolate answers, a repeat inside the TTL is one KV read.
    Never older than the TTL — no stale answer is handed out. Keyed by action + role + payload like the memo. */
-const PORTAL_KV_ROUTES = { pageMetrics: 1, itemRisk: 1 };
+const PORTAL_KV_ROUTES = { pageMetrics: 1, itemRisk: 1, refundRateBoard: 1 };
 async function portalKvMemo(env, key, ttlMs, fn, waitUntil) {
   try {
     const hit = await env.HOT.get(key, 'json');
@@ -35954,6 +35954,96 @@ function pagOut(row, B) {
   const j = pagJudge(Object.assign({}, row, { span: 'the ' + B.days + ' days to ' + pagDayWords(B.to) }), { general_pct: ADTOOL_PPC.general_bid_pct, split: ADTOOL_PPC.price_split_gbp });
   return Object.assign({ item_id: row.item_id, account: row.account, title: row.title, image: row.image, band: row.band, band_rate: row.band_rate, where: row.where, from: B.from, to: B.to }, j);
 }
+/* eBay's OWN reason wording, the way his Returns Summary workbook prints it —
+   "Doesn't match description or photos (9); Item defective (7)" */
+function returnReasonWords(reason) {
+  const r = String(reason || '');
+  if (/NOT_AS_DESCRIBED|not as described|match description/i.test(r)) return "Doesn't match description or photos";
+  if (/ARRIVED_DAMAGED|damaged/i.test(r)) return 'Arrived damaged';
+  if (/DEFECTIVE|faulty/i.test(r)) return 'Item defective';
+  if (/DOESNT_FIT|doesn.?t fit|WRONG_SIZE/i.test(r)) return "Doesn't fit";
+  if (/ORDERED_BY_MISTAKE|by mistake/i.test(r)) return 'Ordered by mistake';
+  if (/WRONG_ITEM|wrong item|ORDERED_WRONG/i.test(r)) return 'Ordered the wrong item';
+  if (/NO_LONGER|no longer|changed.*mind/i.test(r)) return 'No longer needed';
+  if (/not received|NOT_RECEIVED|item not received/i.test(r)) return 'Item not received';
+  const clean = r.replace(/_/g, ' ').toLowerCase().trim();
+  return clean ? clean.charAt(0).toUpperCase() + clean.slice(1, 40) : 'Other';
+}
+/* every supplier link of the listings asked, in chunks of 90 sent together. 1 Jan 2027: the hunt behind each listing is looked
+   up for the chunk's own listings only; it used to add up the whole provenance table once per chunk. */
+async function itemSupplierLinks(env, list) {
+  const ids = Array.from(new Set((list || []).map(String))).filter(id => /^\d{9,13}$/.test(id)), links = {}, jobs = [];
+  for (let i = 0; i < ids.length; i += 90) {
+    const chunk = ids.slice(i, i + 90), ph = chunk.map((x, n) => '?' + (n + 1)).join(',');
+    jobs.push(env.DB.prepare(
+      "SELECT a.item_id, COALESCE(f.current_sup,'') AS current_sup, " +
+      "COALESCE(NULLIF(s.s1,''), NULLIF(f.sup1_link,''), NULLIF(g.ali_link,''), NULLIF(json_extract(h.vals, '$.\"Product Link 1 Main supplier\"'),''), '') AS sup1_link, " +
+      "COALESCE(NULLIF(s.s2,''), NULLIF(f.sup2_link,''), NULLIF(json_extract(h.vals, '$.\"Product Link 2\"'),''), '') AS sup2_link, " +
+      "COALESCE(NULLIF(s.s3,''), NULLIF(f.sup3_link,''), NULLIF(json_extract(h.vals, '$.\"Product Link 3\"'),''), '') AS sup3_link " +
+      'FROM items_api a LEFT JOIN items_facts f ON f.item_id = a.item_id LEFT JOIN sourcing s ON s.item_id = a.item_id LEFT JOIN golive g ON g.item_id = a.item_id ' +
+      'LEFT JOIN (SELECT item_id, MIN(hunt_id) AS hunt_id FROM provenance WHERE item_id IN (' + ph + ') GROUP BY item_id) pv ON pv.item_id = a.item_id LEFT JOIN hunt_rows h ON h.hunt_id = pv.hunt_id ' +
+      'WHERE a.item_id IN (' + ph + ')').bind(...chunk).all()
+      .catch(() => env.DB.prepare('SELECT item_id, current_sup, sup1_link, sup2_link, sup3_link FROM items_facts WHERE item_id IN (' + ph + ')').bind(...chunk).all())
+      .catch(() => ({ results: [] })));   /* links are a courtesy: the board stands without them */
+  }
+  for (const rs of await Promise.all(jobs)) for (const f of (rs.results || [])) links[String(f.item_id)] = { cur: String(f.current_sup || ''), s1: String(f.sup1_link || ''), s2: String(f.sup2_link || ''), s3: String(f.sup3_link || '') };
+  return links;
+}
+/* the ads map's points: [item id, account, title, ad spend, left after ads, refunded, orders]; the last two only on a product whose
+   refund rate over 90 days is high (the same reading as Product Returns). Listings with no ad spend or no cost are counted. */
+function pagMapPoints(all, high) {
+  const pts = [], none = {};
+  for (const r of all) {
+    const spend = pagN((r.nums || {}).ad_all), a = (none[r.account] = none[r.account] || { nocost: 0, nocost_spend: 0, noads: 0 });
+    if (r.p0 === null || r.p0 === undefined) { a.nocost++; a.nocost_spend = pagR2(a.nocost_spend + spend); continue; }
+    if (spend < 0.005) { a.noads++; continue; }
+    const h = (high || {})[r.item_id], p = [r.item_id, r.account, String(r.title || '').slice(0, 70), pagR2(spend), pagR2(r.nums.month)];
+    if (h) p.push(h[0], h[1]);
+    pts.push(p);
+  }
+  return { pts, left: none };
+}
+async function pagMap(env, all, at) {
+  const high = await memo('pag:refhigh', 600000, async () => {
+    const out = {};
+    for (const g of rrFold(await rrRows(env, adtAddDays(ukDate(''), -89), '')).list) if (g.rate >= RR_HIGH) for (const id of g.item_ids) out[id] = [g.refunded, g.orders];
+    return out;
+  }).catch(() => null);
+  return Object.assign(pagMapPoints(all, high), { refunds_read: !!high, high_rate: RR_HIGH, at });
+}
+/* REFUND RATE BY PRODUCT (owner, 1 Jan 2027: "build both"): refunded orders / orders x 100, by the day the order was PLACED, so a
+   refund is always counted against its own order. Products fold across accounts by title, as the rest of Product Returns does.
+   Cancelled orders are on neither side. Under RR_MIN orders a rate says nothing, so those products are counted, not ranked. */
+/* REFRATE-PURE-BEGIN */
+const RR_MIN = 20, RR_HIGH = 10;
+function rrFold(rows, reasons) {
+  const by = {}, n = (v) => { const x = Number(v); return isFinite(x) ? x : 0; }, t = { orders: 0, refunded: 0, amount: 0 };
+  for (const r of (rows || [])) {
+    const title = String(r.title || '').trim(), key = title || String(r.item_id || '?');
+    const g = (by[key] = by[key] || { key, title, orders: 0, refunded: 0, amount: 0, items: {}, accounts: {}, why: {} });
+    g.orders += n(r.orders); g.refunded += n(r.refunded); g.amount += n(r.amount);
+    t.orders += n(r.orders); t.refunded += n(r.refunded); t.amount += n(r.amount);
+    const id = String(r.item_id || ''), ac = String(r.account || '');
+    if (id) g.items[id] = (g.items[id] || 0) + n(r.refunded);
+    if (ac) { const q = (g.accounts[ac] = g.accounts[ac] || { orders: 0, refunded: 0 }); q.orders += n(r.orders); q.refunded += n(r.refunded); }
+    for (const w of ((reasons || {})[id + '|' + ac] || [])) g.why[w] = (g.why[w] || 0) + 1;
+  }
+  const rate = (a, b) => b > 0 ? Math.round(a / b * 1000) / 10 : 0, all = Object.values(by);
+  const list = all.filter(g => g.orders >= RR_MIN && g.refunded > 0).map(g => ({ key: g.key, title: g.title, orders: g.orders, refunded: g.refunded, rate: rate(g.refunded, g.orders),
+    amount: Math.round(g.amount * 100) / 100, accounts: g.accounts, item_ids: Object.keys(g.items).sort((a, b) => g.items[b] - g.items[a]),
+    reasons: Object.entries(g.why).sort((a, b) => b[1] - a[1]) })).sort((a, b) => b.refunded / b.orders - a.refunded / a.orders || b.refunded - a.refunded);
+  const small = all.filter(g => g.orders < RR_MIN);
+  return { list, totals: { orders: t.orders, refunded: t.refunded, amount: Math.round(t.amount * 100) / 100, rate: rate(t.refunded, t.orders) },
+    judged: all.length - small.length, high: list.filter(g => g.rate >= RR_HIGH).length,
+    small: { products: small.length, refunded: small.reduce((s, g) => s + g.refunded, 0) } };
+}
+/* REFRATE-PURE-END */
+function rrRows(env, from, acct) {
+  return env.DB.prepare("SELECT o.item_id, o.account, COALESCE(MAX(i.title), '') AS title, COUNT(*) AS orders, SUM(CASE WHEN o.refunded > 0 THEN 1 ELSE 0 END) AS refunded, " +
+    "ROUND(SUM(CASE WHEN o.refunded > 0 THEN o.refunded ELSE 0 END), 2) AS amount FROM orders o LEFT JOIN items_api i ON i.item_id = o.item_id " +
+    "WHERE o.created_at >= ?1 AND COALESCE(o.status, '') NOT IN ('CANCELLED', 'NOT_FOUND')" + (acct ? ' AND o.account = ?2' : '') + ' GROUP BY o.item_id, o.account')
+    .bind(...(acct ? [ukDayStartIsoFor(from), acct] : [ukDayStartIsoFor(from)])).all().then(r => r.results || []);
+}
 /* the days' own figures for every listing that sold or spent. THE SALES SIDE IS THE ORDER BOOK ITSELF (owner, 31 Dec 2026:
    "pick the paid cost; no gap in this data"): every order of the UK days, with what the buyer paid, the fee eBay charged on
    it and the AliExpress cost typed when it was bought (orderCostsFast carries that cell here every two minutes). The ad side
@@ -52388,6 +52478,26 @@ const ROUTES = {
     },
   },
 
+  refundRateBoard: {
+    auth: 'any', fn: async (p, ctx) => {
+      /* the same people as the rest of Product Returns */
+      if (['Management', 'Ops Head', 'CS', 'Team Lead', 'Product Hunter', 'Order Processor'].indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
+      const days = [30, 90, 180].indexOf(Number(p.days)) >= 0 ? Number(p.days) : 90, acct = String(p.account || '').trim();
+      const to = ukDate(''), from = adtAddDays(to, -(days - 1));
+      const whyQ = ctx.env.DB.prepare("SELECT o.order_id, o.item_id, o.account, c.kind, c.reason FROM orders o JOIN cases c ON c.order_id = o.order_id AND c.kind IN ('RETURN', 'INR') " +
+        "WHERE o.created_at >= ?1 AND o.refunded > 0 AND COALESCE(o.status, '') NOT IN ('CANCELLED', 'NOT_FOUND')" + (acct ? ' AND o.account = ?2' : ''))
+        .bind(...(acct ? [ukDayStartIsoFor(from), acct] : [ukDayStartIsoFor(from)])).all().catch(() => null);
+      const [rows, whyRs] = await Promise.all([rrRows(ctx.env, from, acct), whyQ]);
+      /* one reason an order: its return, else its not-received case */
+      const one = {}, reasons = {};
+      for (const r of ((whyRs || {}).results || [])) { const o = one[r.order_id]; if (!o || (o.kind !== 'RETURN' && r.kind === 'RETURN')) one[r.order_id] = r; }
+      for (const r of Object.values(one)) { const k = String(r.item_id || '') + '|' + String(r.account || ''); (reasons[k] = reasons[k] || []).push(r.kind === 'INR' ? 'Item not received' : returnReasonWords(r.reason)); }
+      const f = rrFold(rows, reasons), list = f.list.slice(0, 80);
+      const links = await itemSupplierLinks(ctx.env, [].concat(...list.map(g => g.item_ids.slice(0, 4))));
+      return { from, to, days, account: acct, at: new Date().toISOString(), rows: list, more: f.list.length - list.length, totals: f.totals, judged: f.judged, high: f.high,
+        small: f.small, min_orders: RR_MIN, high_rate: RR_HIGH, reasons_read: !!whyRs, links };
+    },
+  },
   itemRisk: {
     auth: 'any', fn: async (p, ctx) => {
       /* Owner (5 Sept): the risk board (returns · item-not-received · late-tracking) opens to
@@ -52398,21 +52508,7 @@ const ROUTES = {
       const today = ukDate('');
       const shiftD = (n) => { const d = new Date(today + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
       const d1 = shiftD(1), d7 = shiftD(6), d30 = shiftD(29);
-      /* eBay's OWN reason wording, the way his Returns Summary workbook prints it —
-         "Doesn't match description or photos (9); Item defective (7)" */
-      const why = (reason) => {
-        const r = String(reason || '');
-        if (/NOT_AS_DESCRIBED|not as described|match description/i.test(r)) return "Doesn't match description or photos";
-        if (/ARRIVED_DAMAGED|damaged/i.test(r)) return 'Arrived damaged';
-        if (/DEFECTIVE|faulty/i.test(r)) return 'Item defective';
-        if (/DOESNT_FIT|doesn.?t fit|WRONG_SIZE/i.test(r)) return "Doesn't fit";
-        if (/ORDERED_BY_MISTAKE|by mistake/i.test(r)) return 'Ordered by mistake';
-        if (/WRONG_ITEM|wrong item|ORDERED_WRONG/i.test(r)) return 'Ordered the wrong item';
-        if (/NO_LONGER|no longer|changed.*mind/i.test(r)) return 'No longer needed';
-        if (/not received|NOT_RECEIVED|item not received/i.test(r)) return 'Item not received';
-        const clean = r.replace(/_/g, ' ').toLowerCase().trim();
-        return clean ? clean.charAt(0).toUpperCase() + clean.slice(1, 40) : 'Other';
-      };
+      const why = returnReasonWords;
       const fold = (rows, dateOf, withReasons) => {
         const by = {};
         let total = 0;
@@ -52446,18 +52542,30 @@ const ROUTES = {
       };
       /* refund £ rides in via the order the case sits on — Finances writes the amount there */
       const acctF = String(p.account || '');
+      const spdRead = () => ctx.env.DB.prepare(
+          "SELECT o.item_id, o.account, i.title, o.created_at, o.status, " +
+          "(SELECT MIN(t.pushed_at) FROM trackings t WHERE t.order_id = o.order_id AND t.tracking != '') AS tracked_at " +
+          "FROM orders o LEFT JOIN items_api i ON i.item_id = o.item_id " +
+          /* 14 Oct: the cap was 9,000 and the fleet now takes ~250-300 orders a day, so a
+             30-day window was weeks away from quietly losing its tail — and a tracking board
+             that silently drops orders is worse than one that says it did. Raised well clear,
+             and whether it bit is reported rather than hidden. */
+          "WHERE o.created_at >= datetime('now', '-30 day') AND o.status NOT IN ('CANCELLED', 'NOT_FOUND')" + (acctF ? ' AND o.account = ?1' : '') + ' LIMIT 25000'
+        ).bind(...(acctF ? [acctF] : [])).all().catch(() => null);
       const kindRows = async (kind) => (await ctx.env.DB.prepare(
         'SELECT c.item_id, c.account, c.reason, c.opened_at, i.title, o.refunded FROM cases c ' +
         'LEFT JOIN items_api i ON i.item_id = c.item_id ' +
         'LEFT JOIN orders o ON o.order_id = c.order_id ' +
         'WHERE c.kind = ?1' + (acctF ? ' AND c.account = ?2' : '') + ' ORDER BY c.opened_at DESC LIMIT 4000'
       ).bind(...(acctF ? [kind, acctF] : [kind])).all()).results || [];
-      const retRows = await kindRows('RETURN');
-      const inrRows = await kindRows('INR');
-      const lateRows = (await ctx.env.DB.prepare(
+      /* 1 Jan 2027: the reads went out one after another and the page gave up waiting; now they go together */
+      const spdQ = spdRead();
+      const lateQ = ctx.env.DB.prepare(
         'SELECT lm.item_id, lm.account, lm.marked_at, i.title, 0 AS refunded FROM late_marks lm ' +
         'LEFT JOIN items_api i ON i.item_id = lm.item_id' + (acctF ? ' WHERE lm.account = ?1' : '') + ' ORDER BY lm.marked_at DESC LIMIT 4000'
-      ).bind(...(acctF ? [acctF] : [])).all()).results || [];
+      ).bind(...(acctF ? [acctF] : [])).all();
+      const [retRows, inrRows, lateRs] = await Promise.all([kindRows('RETURN'), kindRows('INR'), lateQ]);
+      const lateRows = lateRs.results || [];
       const returns = fold(retRows, r => String(r.opened_at || '').slice(0, 10), true);
       const inr = fold(inrRows, r => String(r.opened_at || '').slice(0, 10), true);
       const late = fold(lateRows, r => String(r.marked_at || '').slice(0, 10), false);
@@ -52468,16 +52576,7 @@ const ROUTES = {
       let track_speed = [];
       let trackTruncated = false;
       try {
-        const spdRows = (await ctx.env.DB.prepare(
-          "SELECT o.item_id, o.account, i.title, o.created_at, o.status, " +
-          "(SELECT MIN(t.pushed_at) FROM trackings t WHERE t.order_id = o.order_id AND t.tracking != '') AS tracked_at " +
-          "FROM orders o LEFT JOIN items_api i ON i.item_id = o.item_id " +
-          /* 14 Oct: the cap was 9,000 and the fleet now takes ~250-300 orders a day, so a
-             30-day window was weeks away from quietly losing its tail — and a tracking board
-             that silently drops orders is worse than one that says it did. Raised well clear,
-             and whether it bit is reported rather than hidden. */
-          "WHERE o.created_at >= datetime('now', '-30 day') AND o.status NOT IN ('CANCELLED', 'NOT_FOUND')" + (acctF ? ' AND o.account = ?1' : '') + ' LIMIT 25000'
-        ).bind(...(acctF ? [acctF] : [])).all()).results || [];
+        const spdRows = ((await spdQ) || {}).results || [];
         trackTruncated = spdRows.length >= 25000;
         const spd = {};
         let spdTotal = 0;
@@ -52509,30 +52608,9 @@ const ROUTES = {
       /* 26 Nov (owner): under each listing, the eBay link, the Product history and every supplier
          link — the supplier links are the item facts' three AliExpress links; read in chunks of 90,
          never one query per row */
-      const links = {};
-      try {
-        const idSet = {};
-        for (const list of [returns, inr, late, track_speed]) for (const g of list) for (const id of (g.item_ids || [])) if (/^\d{9,13}$/.test(String(id))) idSet[String(id)] = 1;
-        const ids = Object.keys(idSet).slice(0, 540);
-        for (let i = 0; i < ids.length; i += 90) {
-          const chunk = ids.slice(i, i + 90);
-          const ph = chunk.map(() => '?').join(',');
-          let rs;
-          try {
-            rs = (await ctx.env.DB.prepare(
-              "SELECT a.item_id, COALESCE(f.current_sup,'') AS current_sup, " +
-              "COALESCE(NULLIF(s.s1,''), NULLIF(f.sup1_link,''), NULLIF(g.ali_link,''), NULLIF(json_extract(h.vals, '$.\"Product Link 1 Main supplier\"'),''), '') AS sup1_link, " +
-              "COALESCE(NULLIF(s.s2,''), NULLIF(f.sup2_link,''), NULLIF(json_extract(h.vals, '$.\"Product Link 2\"'),''), '') AS sup2_link, " +
-              "COALESCE(NULLIF(s.s3,''), NULLIF(f.sup3_link,''), NULLIF(json_extract(h.vals, '$.\"Product Link 3\"'),''), '') AS sup3_link " +
-              'FROM items_api a LEFT JOIN items_facts f ON f.item_id = a.item_id LEFT JOIN sourcing s ON s.item_id = a.item_id LEFT JOIN golive g ON g.item_id = a.item_id ' +
-              'LEFT JOIN (SELECT item_id, MIN(hunt_id) AS hunt_id FROM provenance GROUP BY item_id) pv ON pv.item_id = a.item_id LEFT JOIN hunt_rows h ON h.hunt_id = pv.hunt_id ' +
-              'WHERE a.item_id IN (' + ph + ')').bind(...chunk).all()).results || [];
-          } catch (e) {
-            rs = (await ctx.env.DB.prepare('SELECT item_id, current_sup, sup1_link, sup2_link, sup3_link FROM items_facts WHERE item_id IN (' + ph + ')').bind(...chunk).all()).results || [];
-          }
-          for (const f of rs) links[String(f.item_id)] = { cur: String(f.current_sup || ''), s1: String(f.sup1_link || ''), s2: String(f.sup2_link || ''), s3: String(f.sup3_link || '') };
-        }
-      } catch (e) { /* links are a courtesy — the board stands without them */ }
+      const idSet = {};
+      for (const list of [returns, inr, late, track_speed]) for (const g of list) for (const id of (g.item_ids || [])) idSet[String(id)] = 1;
+      const links = await itemSupplierLinks(ctx.env, Object.keys(idSet).slice(0, 540));
       /* 26 Nov (owner): an acknowledgement box on every listing — who looked, when, and what they
          said; kept by the engine per board and product key */
       let acks = {};
@@ -55304,12 +55382,16 @@ const ROUTES = {
         if (r.group === 'ok' || r.group === 'thin' || r.group === 'act') okMonth += Math.max(0, pagN(r.nums.month));
       }
       const picked = group && group !== 'all' ? inAcct.filter(r => r.group === group) : inAcct;
+      /* THE ADS MAP (owner, 1 Jan 2027): every listing with ad spend as one point, spend across and what was left after ads up. A
+         listing with no cost on record has no height, so it is counted beside the map, never drawn at £0. */
+      let map;
+      if (p.map) map = await pagMap(ctx.env, all, B.at);
       const offset = Math.max(0, Math.floor(pagN(p.offset))), limit = Math.max(1, Math.min(60, Math.floor(pagN(p.limit)) || 30));
       const accounts = {};
       for (const r of all) accounts[r.account] = 1;
       return { rows: picked.slice(offset, offset + limit), total: picked.length, offset, limit, counts,
         loss_month: pagR2(lossMonth), kept_month: pagR2(okMonth), accounts: Object.keys(accounts).filter(Boolean).sort(),
-        from: B.from, to: B.to, days: B.days, at: B.at, general_pct: ADTOOL_PPC.general_bid_pct, split: ADTOOL_PPC.price_split_gbp, gen_keep: PAG_GEN_KEEP };
+        from: B.from, to: B.to, days: B.days, at: B.at, general_pct: ADTOOL_PPC.general_bid_pct, split: ADTOOL_PPC.price_split_gbp, gen_keep: PAG_GEN_KEEP, map };
     },
   },
   profitAdsItems: {

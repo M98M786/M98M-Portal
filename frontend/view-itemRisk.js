@@ -42,11 +42,20 @@
     '.ir-ack{color:var(--ok);font-weight:800;font-size:11px;white-space:nowrap}.ir-acknote{font-size:10.5px;color:var(--text-2);white-space:normal;max-width:240px;line-height:1.4}' +
     '.ir-ackb{margin-top:4px;padding:3px 8px;font-size:10.5px}' +
     '.ir-ackrow td{background:var(--panel-2)}' +
-    '.ir-ta{width:100%;box-sizing:border-box;min-height:46px;border:1px solid var(--gold-line);border-radius:8px;background:var(--panel);color:var(--text);padding:6px 8px;font:inherit;font-size:12px}'
+    '.ir-ta{width:100%;box-sizing:border-box;min-height:46px;border:1px solid var(--gold-line);border-radius:8px;background:var(--panel);color:var(--text);padding:6px 8px;font:inherit;font-size:12px}' +
+    /* 1 Jan 2027: refund rate by product */
+    '.rr-top{display:flex;flex-wrap:wrap;gap:8px 26px;align-items:flex-end;margin-bottom:12px}.rr-top span{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);font-weight:800}.rr-top b{font-size:22px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}.rr-top b.bad{color:var(--bad)}' +
+    '.rr-row{display:grid;grid-template-columns:minmax(150px,34%) 1fr 62px 150px;gap:12px;align-items:center;width:100%;padding:6px 4px;border:0;border-bottom:1px solid var(--gold-line);background:transparent;color:var(--text);font:inherit;font-size:12.5px;text-align:left;cursor:pointer}' +
+    '.rr-row:hover,.rr-row.on{background:var(--panel-2)}.rr-row .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}' +
+    '.rr-track{height:16px;border-radius:4px;background:rgba(127,127,127,.12)}.rr-track i{display:block;height:100%;min-width:3px;border-radius:4px;background:var(--gold-a)}.rr-track i.bad{background:var(--bad)}' +
+    '.rr-row .p{font-weight:800;font-size:13.5px;text-align:right;font-variant-numeric:tabular-nums}.rr-row .n{color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap}' +
+    '.rr-det{padding:10px 12px;background:var(--panel-2);border-bottom:1px solid var(--gold-line);font-size:12.5px;color:var(--text-2)}.rr-det b{color:var(--text)}.rr-det>div{margin-bottom:5px}' +
+    '.rr-rules{margin-top:10px;font-size:12px;color:var(--text-2)}.rr-rules summary{cursor:pointer;font-weight:800;color:var(--text-3)}.rr-rules ul{margin:6px 0 0;padding-left:18px;line-height:1.6}' +
+    '@media(max-width:700px){.rr-row{grid-template-columns:1fr 62px;gap:4px 10px}.rr-row .t{white-space:normal}.rr-row .t{grid-column:1/-1}.rr-row .n{grid-column:1/-1}}'
   );
   /* under each listing: its number, eBay, its Product history, and every supplier link the item facts hold */
-  function irLinks(ids) {
-    var L = (IR.data && IR.data.links) || {}, all = ids || [], show = all.slice(0, 4);
+  function irLinks(ids, own) {
+    var L = own || (IR.data && IR.data.links) || {}, all = ids || [], show = all.slice(0, 4);
     if (!show.length) { return ''; }
     var sup = function (u, lab) { u = String(u || ''); var s = u && typeof safeUrl === 'function' ? safeUrl(u) : ''; return s ? '<a href="' + esc(s) + '" target="_blank" rel="noopener noreferrer" title="' + esc(lab + ' \u00b7 ' + u) + '">' + lab + ' \u2197</a>' : ''; };
     return show.map(function (id) {
@@ -98,6 +107,61 @@
       '<p style="font-size:11px;color:var(--text-3);font-weight:600;margin-top:8px">Days = from the order to its FIRST tracking number in the tracking ledger. ' +
       '“Still waiting” = no tracking yet; its average is how long those orders have waited so far. Late share = orders not tracked within 2 days. The 2-day marks tab is the permanent ledger of orders that crossed 2 business days untracked.</p>';
   }
+
+  /* REFUND RATE BY PRODUCT (owner, 1 Jan 2027): refunded orders / orders, highest first. It loads on its own, so the boards below
+     never hold it up. A click on a bar opens its reasons, accounts and supplier links. */
+  var RR = { days: 90, account: '', d: null, open: '', all: false, seq: 0, names: [] };
+  function rrLoad() {
+    var box = $('irRate'); if (!box) { return; }
+    var seq = ++RR.seq;
+    box.style.opacity = RR.d ? '.55' : '';
+    if (!RR.d) { box.innerHTML = '<div class="spinner"></div>'; }
+    api('refundRateBoard', { days: RR.days, account: RR.account }).then(function (d) {
+      if (seq !== RR.seq) { return; }
+      RR.d = d || {}; rrPaint();
+    })['catch'](function (e) {
+      var b = $('irRate'); if (!b || seq !== RR.seq) { return; }
+      b.style.opacity = '';
+      b.innerHTML = '<div class="empty">The refund rates did not load: ' + esc((e && e.message) || 'no answer') + ' <button class="minibtn" id="rrAgain">Try again</button></div>';
+      var g = $('rrAgain'); if (g) { g.onclick = rrLoad; }
+    });
+  }
+  function rrPaint() {
+    var box = $('irRate'), d = RR.d; if (!box || !d) { return; }
+    box.style.opacity = '';
+    var T = d.totals || {}, rows = d.rows || [], high = Number(d.high_rate) || 10, show = RR.all ? rows : rows.slice(0, 12);
+    var q = function (s) { return esc(String(s)).replace(/"/g, '&quot;'); }, gbp = function (v) { return '\u00a3' + Number(v || 0).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    var mx = rows.reduce(function (m, r) { return Math.max(m, r.rate); }, 1);
+    /* the account names come from the unfiltered answer, so picking one never hides the others */
+    if (!d.account) { var seen = {}; rows.forEach(function (r) { Object.keys(r.accounts || {}).forEach(function (a) { seen[a] = 1; }); }); RR.names = Object.keys(seen).sort(); }
+    var h = '<div class="ir-chips"><span class="k">Orders of</span>' + [[30, '30 days'], [90, '90 days'], [180, '6 months']].map(function (x) { return '<button type="button" data-rr-d="' + x[0] + '"' + (RR.days === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="ir-chips"><span class="k">Account</span>' + [''].concat(RR.names).map(function (a) { return '<button type="button" data-rr-a="' + q(a) + '"' + (RR.account === a ? ' class="on"' : '') + '>' + (a ? esc(a) : 'All accounts') + '</button>'; }).join('') + '</div>' +
+      '<div class="rr-top"><div><span>All orders refunded</span><b>' + (T.rate || 0) + '%</b></div><div><span>Refunded orders</span><b>' + (T.refunded || 0) + '</b> of ' + Number(T.orders || 0).toLocaleString('en-GB') + '</div><div><span>Refunded</span><b>' + gbp(T.amount) + '</b></div>' +
+      '<div><span>Products at ' + high + '% or more</span><b' + (d.high ? ' class="bad"' : '') + '>' + (d.high || 0) + '</b> of ' + (d.judged || 0) + '</div></div>';
+    if (!rows.length) { h += '<div class="empty">No product with ' + d.min_orders + ' or more orders has a refund in these days.</div>'; }
+    show.forEach(function (r) {
+      var on = RR.open === r.key, bad = r.rate >= high;
+      h += '<button type="button" class="rr-row' + (on ? ' on' : '') + '" data-rr-k="' + q(r.key) + '" aria-expanded="' + on + '" title="' + q(r.title || r.key) + '"><span class="t">' + esc(r.title || r.key) + '</span>' +
+        '<span class="rr-track"><i' + (bad ? ' class="bad"' : '') + ' style="width:' + (r.rate / mx * 100).toFixed(1) + '%"></i></span><span class="p">' + r.rate.toFixed(1) + '%</span><span class="n">' + r.refunded + ' of ' + r.orders + ' orders</span></button>';
+      if (on) {
+        var known = (r.reasons || []).reduce(function (s, x) { return s + x[1]; }, 0), rest = r.refunded - known;
+        h += '<div class="rr-det"><div><b>Refunded ' + gbp(r.amount) + '</b></div><div><b>Reasons:</b> ' + (d.reasons_read === false ? 'could not be read just now' :
+          (r.reasons || []).map(function (x) { return esc(x[0]) + ' (' + x[1] + ')'; }).concat(rest > 0 ? ['no return or not-received case opened (' + rest + ')'] : []).join(' \u00b7 ')) + '</div>' +
+          '<div><b>Accounts:</b> ' + Object.keys(r.accounts || {}).map(function (a) { var x = r.accounts[a]; return esc(a) + ' ' + x.refunded + ' of ' + x.orders; }).join(' \u00b7 ') + '</div>' + irLinks(r.item_ids, d.links || {}) + '</div>';
+      }
+    });
+    if (rows.length > 12) { h += '<button type="button" class="minibtn" id="rrAll" style="margin-top:10px">' + (RR.all ? 'Show the first 12' : 'Show all ' + rows.length) + '</button>'; }
+    h += '<details class="rr-rules"><summary>\u24d8 How this is counted</summary><ul><li>Refund rate = refunded orders \u00f7 orders, by the day the order was placed. Part refunds count as refunded.</li>' +
+      '<li>Cancelled orders are left out of both sides.</li><li>Only products with ' + d.min_orders + ' or more orders are ranked. ' + ((d.small || {}).products || 0) + ' smaller products are left out; they hold ' + ((d.small || {}).refunded || 0) + ' refunds.</li>' +
+      '<li>Refunds often come weeks after the sale, so the newest orders still read low.</li><li>The same product in several accounts is one bar, matched by title.</li>' +
+      (d.more > 0 ? '<li>' + d.more + ' more products with lower rates are not listed.</li>' : '') + '</ul></details>';
+    box.innerHTML = h;
+    box.querySelectorAll('[data-rr-d]').forEach(function (b) { b.onclick = function () { RR.days = Number(b.getAttribute('data-rr-d')); rrLoad(); }; });
+    box.querySelectorAll('[data-rr-a]').forEach(function (b) { b.onclick = function () { RR.account = b.getAttribute('data-rr-a'); rrLoad(); }; });
+    box.querySelectorAll('[data-rr-k]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-rr-k'); RR.open = RR.open === k ? '' : k; rrPaint(); }; });
+    var al = $('rrAll'); if (al) { al.onclick = function () { RR.all = !RR.all; rrPaint(); }; }
+  }
+  function rrShow() { var c = $('irRateCard'); if (c) { c.style.display = IR.tab === 'returns' ? '' : 'none'; } }
 
   function irLoad() {
     var box = $('irBody');
@@ -270,6 +334,7 @@
         }).join('') +
         '<select id="irAcct" class="minibtn" style="padding:6px 8px"><option value="">All accounts</option></select>' +
         '<button class="minibtn" id="irRefresh">Refresh</button></span></div>' +
+        '<div class="card enter d2" id="irRateCard" style="margin-bottom:14px"><div class="hd">Refund rate by product</div><div class="bd" id="irRate"><div class="spinner"></div></div></div>' +
         '<div class="card enter d2"><div class="bd" id="irBody"><div class="spinner"></div></div></div>';
     },
     init: function () {
@@ -278,6 +343,7 @@
           document.querySelectorAll('[data-ir-t]').forEach(function (x) { x.classList.remove('on'); });
           this.classList.add('on');
           IR.tab = this.getAttribute('data-ir-t');
+          rrShow();
           irPaint();
         };
       });
@@ -286,7 +352,8 @@
         fillAccountSelect(sa, IR.acct, function () { IR.acct = sa.value; IR.data = null; irLoad(); });
       }
       var rf = $('irRefresh');
-      if (rf) { rf.onclick = irLoad; }
+      if (rf) { rf.onclick = function () { rrLoad(); irLoad(); }; }
+      rrShow(); rrLoad();
       irLoad();
     }
   };

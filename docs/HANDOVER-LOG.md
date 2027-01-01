@@ -4797,6 +4797,15 @@ row and the hunter's note while the task is read.
 added to the hunt after the first pass is picked up (`lsRead`, and `lsHealTick` puts such a file back in the line). The bank's
 "Listings competing" shows a main keyword's own count.
 
+## 1 Jan 2027 — Refund rate by product (Product Returns) and the ads map (Profit after ads)
+**Asked.** Owner: four graphs assessed against the portal; "build both" = refund rate by product and ad spend against profit after ads.
+**Engine.** `refundRateBoard {days: 30|90|180, account}` (roles as `itemRisk`; 10-minute memo and KV): `rrRows` + `rrFold` (pure, tested),
+reasons from `cases` (RETURN before INR, one an order). `profitAdsBoard {map: 1}` adds `map` (`pagMap`, `pagMapPoints`), Management only as
+the page. `itemRisk`: reads in parallel; `itemSupplierLinks` reads provenance for the chunk's listings only; `returnReasonWords` is shared.
+**Page.** `view-itemRisk.js` (`rrLoad`, `rrPaint`), `view-profitAds.js` (`mapLoad`, `mapPaint`); both reads are on `ENGINE_PATIENT` (25 s).
+**Starting values, the owner's to change.** `RR_MIN` 20 orders, `RR_HIGH` 10%.
+**Checks.** `node scripts/refundrate-test.js`, `node scripts/profitads-test.js`, `scripts/adtool-check.sh`.
+
 ## 1 Jan 2027 (evening): Listing studio, Fix A of the owner's note "Things to be fixed in listing department": description designs
 **Asked.** Premium fonts and colours by category, the listing's eBay pictures as live slides with transitions (the page must never
 hang), supplier pictures allowed where they explain, questions and answers in every description, and the design picked from the
