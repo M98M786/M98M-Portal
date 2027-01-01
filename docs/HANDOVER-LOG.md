@@ -4832,3 +4832,5 @@ product whose colour clashes moves only between Porcelain and Monolith.
 **Same day, launch ages (owner).** `PAG_AGES`, `pagAgeKey`, `pagAgeSum`, `pagBorn`; `profitAdsBoard` takes `age` and returns `ages` for the
 group picked; rows carry `age`, `born`, `born_src`; map points are now [id, account, title, spend, left, group, age, refunded, orders].
 The page repeats the edges in `ageKey` (the test holds both). `profitAds` is in `PIN_GROUPS` after `dashboard`.
+**Later the same evening: the owner's word, "Make it default".** `LS_SKIN_FROM` (1 Jan 2027, 20:45 UTC): `lsDraftOf` answers
+`tpl: 'auto'` for a file made from that moment with no layout pressed; earlier files keep the plain layout. No DDL. Two tests added.

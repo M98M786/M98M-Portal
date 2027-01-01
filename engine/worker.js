@@ -44723,6 +44723,10 @@ const LS_BUILD = { on: false };
 const LS_PIC_SEE = 16;          /* photos the writer is shown (24 until 31 Dec 2026): the primary supplier's 12 come first */
 const LS_PIC_ON = 10;           /* pictures the first gallery holds */
 const LS_PIC_TOP = 15;          /* and the most a person can put on */
+/* Owner, 1 Jan 2027, after seeing ten real listings in their chosen design: "Make it default". A file made from this moment
+   opens with the studio design chosen by itself ('auto') until a person presses another; a file made before keeps the plain
+   layout it was opened with, so nothing changes under a lister who is in the middle of one. */
+const LS_SKIN_FROM = '2027-01-01T20:45:00.000Z';
 const LS_TICK_N = 3;           /* files a background turn (every ten minutes) reads when no PC's read lane has taken them */
 const LS_WRITE_STALE_MS = 15 * 60000;
 async function lsSchema(env) {
@@ -45229,7 +45233,7 @@ function lsDraftOf(F) {
   const country = x => lsIsCountry(x.n) ? Object.assign({}, x, { v: '', from: '', hint: '', vals: undefined, sel: undefined }) : x;
   return { title: d.title != null ? d.title : ((good(cl) || cl[0] || good(w.titles || []) || (w.titles || [])[0] || {}).t || ''), title_by: d.title != null ? 'you' : '', desc: d.desc ? lsDescClean(d.desc) : (w.desc ? lsDescClean(w.desc) : null), desc_by: d.desc ? 'you' : w.desc ? 'claude' : '',
     spec: lsSpecFace(F, (w.spec || []).map(country), d.spec), pics: Array.isArray(d.pics) ? d.pics.slice(0, LS_PIC_TOP) : auto.map(p => p.u).slice(0, LS_PIC_ON),
-    price: d.price != null ? d.price : ((F.facts.hunt || {}).price || 0), account: d.account || '', tpl: d.tpl || '', theme: d.theme || '', cards: Array.isArray(d.cards) ? d.cards : null, claims: d.claims ? 1 : 0, perm: d.perm || '', note: d.note || '',
+    price: d.price != null ? d.price : ((F.facts.hunt || {}).price || 0), account: d.account || '', tpl: d.tpl || (String((F.row || {}).created_at || '') >= LS_SKIN_FROM ? 'auto' : ''), theme: d.theme || '', cards: Array.isArray(d.cards) ? d.cards : null, claims: d.claims ? 1 : 0, perm: d.perm || '', note: d.note || '',
     epics: Array.isArray(d.epics) ? d.epics : [], plates: Array.isArray(d.plates) ? d.plates : [], skin: d.skin || '' };
 }
 /* the specifics as the page and the checks get them. A file prepared before 1 Jan 2027 gets today's suggestions too: eBay's
