@@ -1,3 +1,9 @@
+## 1 Jan 2027 — Profit after ads: losing listings split by launch age; the page is pinned
+
+- Seven boxes split the group you pick by time since launch: 1, 2 and 3 weeks, 1, 2 and 3 months, and over 3 months. Each shows listings, money lost or kept, and ad spend; a click narrows the list and the ads map.
+- Every listing shows its launch date and age.
+- Profit after ads is pinned right under Sales analysis.
+
 ## 1 Jan 2027 — Refund rate by product, and the ads map
 
 - Product Returns opens with refund rate by product: refunded orders out of all orders, highest first, with reasons, accounts and supplier links behind each bar.

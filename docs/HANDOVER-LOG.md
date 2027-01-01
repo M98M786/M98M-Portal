@@ -4829,3 +4829,6 @@ Description step (21 new); 5 new engine tests; the earlier 55 / 31 / 42 / 49 sti
 ("a tech product in a dark luxurious theme makes no sense ... a home and decor item should come in luxury"). `TOPCAT` / `HOME` in
 `listing-skins.js` now send technology to Porcelain (games to Monolith), jewellery, watches and home decor to Obsidian; a technology
 product whose colour clashes moves only between Porcelain and Monolith.
+**Same day, launch ages (owner).** `PAG_AGES`, `pagAgeKey`, `pagAgeSum`, `pagBorn`; `profitAdsBoard` takes `age` and returns `ages` for the
+group picked; rows carry `age`, `born`, `born_src`; map points are now [id, account, title, spend, left, group, age, refunded, orders].
+The page repeats the edges in `ageKey` (the test holds both). `profitAds` is in `PIN_GROUPS` after `dashboard`.

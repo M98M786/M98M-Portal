@@ -903,6 +903,10 @@
 
     { key: 'profitAds', label: 'Profit after ads', checked: '1 Jan 2027',
       detail: [
+        { h: 'The launch boxes', rows: [
+          ['What they show', 'The group picked (it opens on Losing money after ads), split by days since launch: <b>1 week, 2 weeks, 3 weeks, 1 month, 2 months, 3 months, over 3 months</b>. Each has the number of listings, the money lost or kept, and the ad spend. They add up to the group.'],
+          ['A click', 'Shows only that box\u2019s listings, in the list and on the ads map. Every listing carries its launch date and age.'],
+          ['Launch date', 'eBay\u2019s own start date; \u201cFirst seen\u201d means eBay gave none and it is the day the portal first saw the listing.'] ] },
         { h: 'The ads map, at the top', rows: [
           ['One mark per listing', 'Every live listing that spent on ads in the 30 days: <b>ad spend</b> across, <b>what it kept or lost after ads</b> up. A red triangle loses money, a green dot keeps money. A click opens that listing\u2019s own graph.'],
           ['Amber ring', 'The product has 20 or more orders and <b>10% or more refunded</b> over 90 days, as on Product Returns.'],
