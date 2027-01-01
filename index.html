@@ -755,7 +755,7 @@ function apiRetrySingly(batch){
    When CONFIG serves an engine_url, the actions on this list go to the Engine (50–150ms edge
    reads) with a hard 2.5s abort; any failure falls straight back to Apps Script, so pulling the
    Engine's plug can never break a screen. Everything not listed keeps its old path untouched. */
-var ENGINE_ACTIONS = ['supplierLookup','huntListings','ordersProcessing','refundLedger','staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csRefundProbe', 'csRefundSheetDecide', 'csCaseRefundRetry', 'csReplacementRepaint', 'csReplacementVariation', 'csCancelRepaint', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct', 'csPostOrderDone','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingListingSpeed', 'supplierProblems', 'supplierLinkCheck', 'supplierEyesQueue', 'supplierEyesReport', 'supplierAltPick','supFillRun','supSwap', 'supplierReaderKeySet','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','profitAdsBoard','profitAdsItems','soldRoasBoard','soldRoasRefresh','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adtoolPpcDayReport','adtoolRevisionBoard','adtoolListingRevisions','adtoolApprovalBoard','adtoolApprovalDecide','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve',
+var ENGINE_ACTIONS = ['supplierLookup','huntListings','ordersProcessing','refundLedger','staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csRefundProbe', 'csRefundSheetDecide', 'csCaseRefundRetry', 'csReplacementRepaint', 'csReplacementVariation', 'csCancelRepaint', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct', 'csPostOrderDone','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingListingSpeed', 'supplierProblems', 'supplierLinkCheck', 'supplierEyesQueue', 'supplierEyesReport', 'supplierAltPick','supFillRun','supSwap', 'supplierReaderKeySet','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','profitAdsBoard','profitAdsItems','soldRoasBoard','soldRoasRefresh','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adtoolPpcDayReport','adtoolRevisionBoard','adtoolListingRevisions','adtoolApprovalBoard','adtoolApprovalDecide','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','refundRateBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve',
   /* 19 Dec 2026: Hunting intelligence */
   'hiBoard','hiDone','hiOwnLink','hiPicks','hiPickSet','hiDoneSet','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','hiApiPace','huntAutofill','huntAutofillJob','huntSuppliers','huntLanes','huntBrief','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote','hiMarket','hiSupNow','hiNightSet','hiWideGet','hiWideSet','hiTeamDesk',
   /* 26 Dec 2026: Local Hunting (UK suppliers) */
@@ -1000,7 +1000,7 @@ function engineCall(action, payload, timeoutMs){
    list for its first try; none of the three older names is Engine-only, so nothing else changes. */
 /* 27 Dec 2026: mkBoard reads every running promotion of an account from eBay on its first call (KV keeps it 15 minutes);
    mkMarket finds a listing's best competitor on its first call (about ten eBay reads). Both are reads and wait here. */
-var ENGINE_PATIENT = { myCheckpointsEngine: 12000, mySignalsEngine: 8000, myTasksEngine: 8000, lhBrief: 25000, mkBoard: 90000, mkMarket: 30000, hiMarket: 20000, aeTest: 60000, abbTest: 60000, huntSuppliers: 30000, aeLive: 30000, lsOpen: 30000, lsDesk: 20000, lsLive: 20000, lsLib: 20000, soldRoasBoard: 25000, profitAdsBoard: 25000, profitAdsItems: 25000 };   /* 28 Dec: aeTest asks AliExpress up to four things in turn */
+var ENGINE_PATIENT = { myCheckpointsEngine: 12000, mySignalsEngine: 8000, myTasksEngine: 8000, lhBrief: 25000, mkBoard: 90000, mkMarket: 30000, hiMarket: 20000, aeTest: 60000, abbTest: 60000, huntSuppliers: 30000, aeLive: 30000, lsOpen: 30000, lsDesk: 20000, lsLive: 20000, lsLib: 20000, soldRoasBoard: 25000, profitAdsBoard: 25000, profitAdsItems: 25000, itemRisk: 25000, refundRateBoard: 25000 };   /* 28 Dec: aeTest asks AliExpress up to four things in turn */
 function engineApi(action, payload, engineOnly){
   var isWrite = ENGINE_WRITE_ACTIONS.indexOf(action) >= 0;
   /* Engine-ONLY actions (the ENGINE_ACTIONS list) get a patient first try and NEVER detour
@@ -1133,7 +1133,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270101-1745';
+var BUILD = '20270101-1920';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -36660,8 +36660,12 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'eBay credits some ad sales late, so today\u2019s ROAS can rise tomorrow.'] }
       ] },
 
-    { key: 'profitAds', label: 'Profit after ads', checked: '31 Dec 2026',
+    { key: 'profitAds', label: 'Profit after ads', checked: '1 Jan 2027',
       detail: [
+        { h: 'The ads map, at the top', rows: [
+          ['One mark per listing', 'Every live listing that spent on ads in the 30 days: <b>ad spend</b> across, <b>what it kept or lost after ads</b> up. A red triangle loses money, a green dot keeps money. A click opens that listing\u2019s own graph.'],
+          ['Amber ring', 'The product has 20 or more orders and <b>10% or more refunded</b> over 90 days, as on Product Returns.'],
+          ['Cost missing', 'A listing with no cost on record is counted beside the map, never drawn at \u00a30.'] ] },
         { h: 'The graph, for one listing', rows: [
           ['The line', 'Starts at the listing\u2019s <b>profit for one order before ads</b> and falls <b>\u00a31 for every \u00a31 of ads</b> spent to win one order. Where it meets \u00a30 is break-even; past it the line is red.'],
           ['The rule', 'The most a listing can spend on ads for one order is the profit it makes before ads.'],
@@ -37212,8 +37216,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'The same law runs on the Business overview, Sales analysis and every account page \u2014 this page is where you watch it work.' ] }
       ] },
 
-    { key: 'itemRisk', label: 'Product Returns', checked: '22 Dec 2026',
+    { key: 'itemRisk', label: 'Product Returns', checked: '1 Jan 2027',
       detail: [
+        { h: 'Refund rate by product', rows: [
+          ['The rate', 'Refunded orders \u00f7 orders, by the day the order was placed: 30 days, 90 days or 6 months. Part refunds count; cancelled orders are on neither side.'],
+          ['Who is ranked', 'Products with <b>20 or more orders</b>, folded across accounts by title. 10% or more is red.'],
+          ['A click on a bar', 'Opens the reasons, the accounts and the supplier links. A refund with no return or not-received case has no reason on record.'],
+          ['Newest orders', 'Refunds often come weeks after the sale, so the newest orders still read low.'] ] },
         { h: 'What to do with a pinned product', items: [
           'More than 5 returns \u2192 read the reasons together. One fault repeating is a supplier problem; mixed reasons are usually a listing problem.',
           'More than 5 not-received \u2192 look at the courier and the route on <b>eBay Live Tracking</b> before refunding; a slow lane is not a lost parcel.',
@@ -39760,11 +39769,20 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     '.ir-ack{color:var(--ok);font-weight:800;font-size:11px;white-space:nowrap}.ir-acknote{font-size:10.5px;color:var(--text-2);white-space:normal;max-width:240px;line-height:1.4}' +
     '.ir-ackb{margin-top:4px;padding:3px 8px;font-size:10.5px}' +
     '.ir-ackrow td{background:var(--panel-2)}' +
-    '.ir-ta{width:100%;box-sizing:border-box;min-height:46px;border:1px solid var(--gold-line);border-radius:8px;background:var(--panel);color:var(--text);padding:6px 8px;font:inherit;font-size:12px}'
+    '.ir-ta{width:100%;box-sizing:border-box;min-height:46px;border:1px solid var(--gold-line);border-radius:8px;background:var(--panel);color:var(--text);padding:6px 8px;font:inherit;font-size:12px}' +
+    /* 1 Jan 2027: refund rate by product */
+    '.rr-top{display:flex;flex-wrap:wrap;gap:8px 26px;align-items:flex-end;margin-bottom:12px}.rr-top span{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);font-weight:800}.rr-top b{font-size:22px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}.rr-top b.bad{color:var(--bad)}' +
+    '.rr-row{display:grid;grid-template-columns:minmax(150px,34%) 1fr 62px 150px;gap:12px;align-items:center;width:100%;padding:6px 4px;border:0;border-bottom:1px solid var(--gold-line);background:transparent;color:var(--text);font:inherit;font-size:12.5px;text-align:left;cursor:pointer}' +
+    '.rr-row:hover,.rr-row.on{background:var(--panel-2)}.rr-row .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}' +
+    '.rr-track{height:16px;border-radius:4px;background:rgba(127,127,127,.12)}.rr-track i{display:block;height:100%;min-width:3px;border-radius:4px;background:var(--gold-a)}.rr-track i.bad{background:var(--bad)}' +
+    '.rr-row .p{font-weight:800;font-size:13.5px;text-align:right;font-variant-numeric:tabular-nums}.rr-row .n{color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap}' +
+    '.rr-det{padding:10px 12px;background:var(--panel-2);border-bottom:1px solid var(--gold-line);font-size:12.5px;color:var(--text-2)}.rr-det b{color:var(--text)}.rr-det>div{margin-bottom:5px}' +
+    '.rr-rules{margin-top:10px;font-size:12px;color:var(--text-2)}.rr-rules summary{cursor:pointer;font-weight:800;color:var(--text-3)}.rr-rules ul{margin:6px 0 0;padding-left:18px;line-height:1.6}' +
+    '@media(max-width:700px){.rr-row{grid-template-columns:1fr 62px;gap:4px 10px}.rr-row .t{white-space:normal}.rr-row .t{grid-column:1/-1}.rr-row .n{grid-column:1/-1}}'
   );
   /* under each listing: its number, eBay, its Product history, and every supplier link the item facts hold */
-  function irLinks(ids) {
-    var L = (IR.data && IR.data.links) || {}, all = ids || [], show = all.slice(0, 4);
+  function irLinks(ids, own) {
+    var L = own || (IR.data && IR.data.links) || {}, all = ids || [], show = all.slice(0, 4);
     if (!show.length) { return ''; }
     var sup = function (u, lab) { u = String(u || ''); var s = u && typeof safeUrl === 'function' ? safeUrl(u) : ''; return s ? '<a href="' + esc(s) + '" target="_blank" rel="noopener noreferrer" title="' + esc(lab + ' \u00b7 ' + u) + '">' + lab + ' \u2197</a>' : ''; };
     return show.map(function (id) {
@@ -39816,6 +39834,61 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       '<p style="font-size:11px;color:var(--text-3);font-weight:600;margin-top:8px">Days = from the order to its FIRST tracking number in the tracking ledger. ' +
       '“Still waiting” = no tracking yet; its average is how long those orders have waited so far. Late share = orders not tracked within 2 days. The 2-day marks tab is the permanent ledger of orders that crossed 2 business days untracked.</p>';
   }
+
+  /* REFUND RATE BY PRODUCT (owner, 1 Jan 2027): refunded orders / orders, highest first. It loads on its own, so the boards below
+     never hold it up. A click on a bar opens its reasons, accounts and supplier links. */
+  var RR = { days: 90, account: '', d: null, open: '', all: false, seq: 0, names: [] };
+  function rrLoad() {
+    var box = $('irRate'); if (!box) { return; }
+    var seq = ++RR.seq;
+    box.style.opacity = RR.d ? '.55' : '';
+    if (!RR.d) { box.innerHTML = '<div class="spinner"></div>'; }
+    api('refundRateBoard', { days: RR.days, account: RR.account }).then(function (d) {
+      if (seq !== RR.seq) { return; }
+      RR.d = d || {}; rrPaint();
+    })['catch'](function (e) {
+      var b = $('irRate'); if (!b || seq !== RR.seq) { return; }
+      b.style.opacity = '';
+      b.innerHTML = '<div class="empty">The refund rates did not load: ' + esc((e && e.message) || 'no answer') + ' <button class="minibtn" id="rrAgain">Try again</button></div>';
+      var g = $('rrAgain'); if (g) { g.onclick = rrLoad; }
+    });
+  }
+  function rrPaint() {
+    var box = $('irRate'), d = RR.d; if (!box || !d) { return; }
+    box.style.opacity = '';
+    var T = d.totals || {}, rows = d.rows || [], high = Number(d.high_rate) || 10, show = RR.all ? rows : rows.slice(0, 12);
+    var q = function (s) { return esc(String(s)).replace(/"/g, '&quot;'); }, gbp = function (v) { return '\u00a3' + Number(v || 0).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    var mx = rows.reduce(function (m, r) { return Math.max(m, r.rate); }, 1);
+    /* the account names come from the unfiltered answer, so picking one never hides the others */
+    if (!d.account) { var seen = {}; rows.forEach(function (r) { Object.keys(r.accounts || {}).forEach(function (a) { seen[a] = 1; }); }); RR.names = Object.keys(seen).sort(); }
+    var h = '<div class="ir-chips"><span class="k">Orders of</span>' + [[30, '30 days'], [90, '90 days'], [180, '6 months']].map(function (x) { return '<button type="button" data-rr-d="' + x[0] + '"' + (RR.days === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="ir-chips"><span class="k">Account</span>' + [''].concat(RR.names).map(function (a) { return '<button type="button" data-rr-a="' + q(a) + '"' + (RR.account === a ? ' class="on"' : '') + '>' + (a ? esc(a) : 'All accounts') + '</button>'; }).join('') + '</div>' +
+      '<div class="rr-top"><div><span>All orders refunded</span><b>' + (T.rate || 0) + '%</b></div><div><span>Refunded orders</span><b>' + (T.refunded || 0) + '</b> of ' + Number(T.orders || 0).toLocaleString('en-GB') + '</div><div><span>Refunded</span><b>' + gbp(T.amount) + '</b></div>' +
+      '<div><span>Products at ' + high + '% or more</span><b' + (d.high ? ' class="bad"' : '') + '>' + (d.high || 0) + '</b> of ' + (d.judged || 0) + '</div></div>';
+    if (!rows.length) { h += '<div class="empty">No product with ' + d.min_orders + ' or more orders has a refund in these days.</div>'; }
+    show.forEach(function (r) {
+      var on = RR.open === r.key, bad = r.rate >= high;
+      h += '<button type="button" class="rr-row' + (on ? ' on' : '') + '" data-rr-k="' + q(r.key) + '" aria-expanded="' + on + '" title="' + q(r.title || r.key) + '"><span class="t">' + esc(r.title || r.key) + '</span>' +
+        '<span class="rr-track"><i' + (bad ? ' class="bad"' : '') + ' style="width:' + (r.rate / mx * 100).toFixed(1) + '%"></i></span><span class="p">' + r.rate.toFixed(1) + '%</span><span class="n">' + r.refunded + ' of ' + r.orders + ' orders</span></button>';
+      if (on) {
+        var known = (r.reasons || []).reduce(function (s, x) { return s + x[1]; }, 0), rest = r.refunded - known;
+        h += '<div class="rr-det"><div><b>Refunded ' + gbp(r.amount) + '</b></div><div><b>Reasons:</b> ' + (d.reasons_read === false ? 'could not be read just now' :
+          (r.reasons || []).map(function (x) { return esc(x[0]) + ' (' + x[1] + ')'; }).concat(rest > 0 ? ['no return or not-received case opened (' + rest + ')'] : []).join(' \u00b7 ')) + '</div>' +
+          '<div><b>Accounts:</b> ' + Object.keys(r.accounts || {}).map(function (a) { var x = r.accounts[a]; return esc(a) + ' ' + x.refunded + ' of ' + x.orders; }).join(' \u00b7 ') + '</div>' + irLinks(r.item_ids, d.links || {}) + '</div>';
+      }
+    });
+    if (rows.length > 12) { h += '<button type="button" class="minibtn" id="rrAll" style="margin-top:10px">' + (RR.all ? 'Show the first 12' : 'Show all ' + rows.length) + '</button>'; }
+    h += '<details class="rr-rules"><summary>\u24d8 How this is counted</summary><ul><li>Refund rate = refunded orders \u00f7 orders, by the day the order was placed. Part refunds count as refunded.</li>' +
+      '<li>Cancelled orders are left out of both sides.</li><li>Only products with ' + d.min_orders + ' or more orders are ranked. ' + ((d.small || {}).products || 0) + ' smaller products are left out; they hold ' + ((d.small || {}).refunded || 0) + ' refunds.</li>' +
+      '<li>Refunds often come weeks after the sale, so the newest orders still read low.</li><li>The same product in several accounts is one bar, matched by title.</li>' +
+      (d.more > 0 ? '<li>' + d.more + ' more products with lower rates are not listed.</li>' : '') + '</ul></details>';
+    box.innerHTML = h;
+    box.querySelectorAll('[data-rr-d]').forEach(function (b) { b.onclick = function () { RR.days = Number(b.getAttribute('data-rr-d')); rrLoad(); }; });
+    box.querySelectorAll('[data-rr-a]').forEach(function (b) { b.onclick = function () { RR.account = b.getAttribute('data-rr-a'); rrLoad(); }; });
+    box.querySelectorAll('[data-rr-k]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-rr-k'); RR.open = RR.open === k ? '' : k; rrPaint(); }; });
+    var al = $('rrAll'); if (al) { al.onclick = function () { RR.all = !RR.all; rrPaint(); }; }
+  }
+  function rrShow() { var c = $('irRateCard'); if (c) { c.style.display = IR.tab === 'returns' ? '' : 'none'; } }
 
   function irLoad() {
     var box = $('irBody');
@@ -39988,6 +40061,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         }).join('') +
         '<select id="irAcct" class="minibtn" style="padding:6px 8px"><option value="">All accounts</option></select>' +
         '<button class="minibtn" id="irRefresh">Refresh</button></span></div>' +
+        '<div class="card enter d2" id="irRateCard" style="margin-bottom:14px"><div class="hd">Refund rate by product</div><div class="bd" id="irRate"><div class="spinner"></div></div></div>' +
         '<div class="card enter d2"><div class="bd" id="irBody"><div class="spinner"></div></div></div>';
     },
     init: function () {
@@ -39996,6 +40070,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           document.querySelectorAll('[data-ir-t]').forEach(function (x) { x.classList.remove('on'); });
           this.classList.add('on');
           IR.tab = this.getAttribute('data-ir-t');
+          rrShow();
           irPaint();
         };
       });
@@ -40004,7 +40079,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         fillAccountSelect(sa, IR.acct, function () { IR.acct = sa.value; IR.data = null; irLoad(); });
       }
       var rf = $('irRefresh');
-      if (rf) { rf.onclick = irLoad; }
+      if (rf) { rf.onclick = function () { rrLoad(); irLoad(); }; }
+      rrShow(); rrLoad();
       irLoad();
     }
   };
@@ -51433,7 +51509,12 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     '.pag-sum{font-size:12.5px;color:var(--text-2);margin:0 0 10px}.pag-sum b{color:var(--text)}' +
     '.pag-q{padding:8px 11px;border:1px solid var(--gold-line);border-radius:10px;background:var(--panel);color:var(--text);font:inherit;font-size:12.5px;min-width:230px}' +
     '.pag-rules{border:1px solid var(--gold-line);border-radius:11px;background:var(--panel);padding:8px 13px;margin-bottom:12px;font-size:12.5px;color:var(--text-2)}' +
-    '.pag-rules summary{cursor:pointer;font-weight:800;color:var(--text)}.pag-rules ul{margin:8px 0 2px;padding-left:18px;line-height:1.6}'
+    '.pag-rules summary{cursor:pointer;font-weight:800;color:var(--text)}.pag-rules ul{margin:8px 0 2px;padding-left:18px;line-height:1.6}' +
+    /* 1 Jan 2027: the ads map */
+    '.pgm{position:relative;border:1px solid var(--gold-line);border-radius:12px;background:var(--panel);padding:12px 14px;margin:0 0 12px}.pgm h3{margin:0 0 6px;font-size:14px;font-weight:800;color:var(--text)}' +
+    '.pgm svg{display:block;width:100%;touch-action:pan-y}.pgm svg text{font-family:inherit;font-size:11px;fill:var(--text-3)}.pgm svg text.q{font-size:12px;font-weight:800;fill:var(--text);paint-order:stroke;stroke:var(--bg0);stroke-width:4px;stroke-linejoin:round}' +
+    '.pgm-l{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:12px;color:var(--text-2);margin-bottom:4px}.pgm-l b{color:var(--text);font-variant-numeric:tabular-nums}.pgm-l svg{display:inline-block;width:12px;height:12px;vertical-align:-2px;margin-right:6px}' +
+    '.pgm-tip{position:absolute;z-index:5;pointer-events:none;display:none;max-width:270px;padding:7px 10px;border:1px solid var(--gold-line-hi,var(--gold-line));border-radius:9px;background:linear-gradient(var(--panel),var(--panel)),var(--bg0);color:var(--text);font-size:12px;line-height:1.45}'
   );
   var TTL = 240000, ERR_TTL = 45000, CACHE = {}, FLY = {}, ERR = {}, SPAN = { from: '', to: '', at: '' };
   /* General keeps a blue of its own: the galaxy theme's --blue is a gold, and the two kinds of ad must not share a colour */
@@ -51727,6 +51808,71 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
   /* ================= the page: every live listing, loss-makers first ================= */
   var GROUPS = [['all', 'All listings'], ['loss', 'Losing money after ads'], ['act', 'Click ads not paying'], ['thin', 'Under target'], ['ok', 'Worth running'], ['quiet', 'No sale in 30 days'], ['nocost', 'Cost missing']];
   var S = { group: 'loss', account: '', q: '', rows: [], total: 0, d: null, open: {}, busy: false, first: true };
+  /* THE ADS MAP (owner, 1 Jan 2027): one mark per live listing with ad spend. Across: what its ads cost in the 30 days. Up: what it
+     kept after them. Both axes are square-root scales, so many small listings and a few big ones are readable together. It follows
+     the account boxes; a click on a mark opens that listing's own graph. */
+  var MAP = null, MAPERR = '';
+  function mapLoad() {
+    api('profitAdsBoard', { map: 1, group: 'all', limit: 1 }).then(function (d) { MAP = d; MAPERR = ''; mapPaint(); })
+      ['catch'](function (e) { MAPERR = (e && e.message) || 'no answer'; mapPaint(); });
+  }
+  function mapPaint() {
+    var box = $('pagMap'); if (!box) { return; }
+    if (!MAP || !MAP.map) {
+      box.innerHTML = MAPERR ? '<div class="pgm">The ads map did not load: ' + esc(MAPERR) + ' <button type="button" class="minibtn" id="pgmAgain">Try again</button></div>' : '';
+      var ag = $('pgmAgain'); if (ag) { ag.onclick = function () { MAPERR = ''; mapPaint(); mapLoad(); }; }
+      return;
+    }
+    var M = MAP.map, pts = (M.pts || []).filter(function (p) { return !S.account || p[1] === S.account; }), un = { nocost: 0, nocost_spend: 0, noads: 0 };
+    Object.keys(M.left || {}).forEach(function (a) { if (!S.account || a === S.account) { Object.keys(un).forEach(function (k) { un[k] += num(M.left[a][k]); }); } });
+    var W = Math.max(320, Math.round(box.clientWidth || 1000) - 30), H = W < 620 ? 340 : 430, L = 54, R = 16, T = 20, B = 42, pw = W - L - R, ph = H - T - B;
+    var rt = function (v) { return v < 0 ? -Math.sqrt(-v) : Math.sqrt(v); }, hi = 1, lo = -1, xm = 1;
+    pts.forEach(function (p) { xm = Math.max(xm, p[3]); hi = Math.max(hi, p[4]); lo = Math.min(lo, p[4]); });
+    var x1 = rt(xm) * 1.03, y1 = rt(hi) * 1.05, y0 = rt(lo) * 1.05;
+    var X = function (v) { return L + rt(v) / x1 * pw; }, Y = function (v) { return T + (y1 - rt(v)) / (y1 - y0) * ph; };
+    var ST = [1, 5, 10, 25, 50, 100, 200, 400, 800, 1600, 3200], loss = 0, win = 0, lossSum = 0, winSum = 0, ring = 0, marks = '', rings = '', g = '', lastPx = -99;
+    pts.forEach(function (p) {
+      var x = X(p[3]), y = Y(p[4]);
+      if (p[4] < 0) { loss++; lossSum += p[4]; marks += '<path d="M' + x.toFixed(1) + ' ' + (y - 4.6).toFixed(1) + 'l4.6 8h-9.2z" fill="var(--bad)" fill-opacity=".72"/>'; }
+      else { win++; winSum += p[4]; marks += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.7" fill="var(--ok)" fill-opacity=".62"/>'; }
+      if (p[6]) { ring++; rings += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="8" fill="none" stroke="var(--warn)" stroke-width="2"/>'; }
+    });
+    var big = function (v) { return '\u00a3' + Math.abs(v).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    var wrd = function (v) { return (v < 0 ? '\u2212' : '') + '\u00a3' + Math.abs(v); };
+    [0].concat(ST).forEach(function (v) { if (v <= xm * 1.06 && X(v) - lastPx > 34) { lastPx = X(v); g += '<text x="' + X(v).toFixed(1) + '" y="' + (H - B + 16) + '" text-anchor="middle">' + wrd(v) + '</text>'; } });
+    [1, -1].forEach(function (sg) {
+      var last = Y(0);
+      ST.forEach(function (v) { v = v * sg; if (v > hi * 1.06 || v < lo * 1.06) { return; } var y = Y(v); if (Math.abs(y - last) < 22) { return; } last = y; g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="var(--gold-line)"/><text x="' + (L - 7) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end">' + wrd(v) + '</text>'; });
+    });
+    g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" stroke="var(--text-2)" stroke-width="1.5"/><text x="' + (L - 7) + '" y="' + (Y(0) + 4).toFixed(1) + '" text-anchor="end" style="fill:var(--text);font-weight:800">\u00a30</text>' +
+      '<text x="' + (L + pw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">Ad spend in the 30 days</text><text x="' + L + '" y="' + (T - 7) + '">Left after ads</text>';
+    var key = function (s) { return '<svg viewBox="0 0 12 12" aria-hidden="true">' + s + '</svg>'; };
+    box.innerHTML = '<div class="pgm"><h3>Ads map</h3><div class="pgm-l"><span>' + key('<path d="M6 1l5 9H1z" fill="var(--bad)"/>') + '<b>' + loss + '</b> lose <b>' + big(lossSum) + '</b></span><span>' + key('<circle cx="6" cy="6" r="4.5" fill="var(--ok)"/>') + '<b>' + win + '</b> keep <b>' + big(winSum) + '</b></span>' +
+      (M.refunds_read ? '<span>' + key('<circle cx="6" cy="6" r="4.6" fill="none" stroke="var(--warn)" stroke-width="2"/>') + '<b>' + ring + '</b> with high refunds</span>' : '<span>Refund marks could not be read just now</span>') +
+      '<span>Not on the map, cost missing: <b>' + un.nocost + '</b>' + (un.nocost_spend > 0.004 ? ' (' + big(un.nocost_spend) + ' of ads)' : '') + '</span></div>' +
+      (pts.length ? '<svg id="pgmSvg" viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '" role="img" aria-label="Ad spend against money left after ads: ' + loss + ' listings lose, ' + win + ' keep">' + g + marks + rings + '<text class="q" x="' + (W - R - 4) + '" y="' + (T + 10) + '" text-anchor="end">Spends and keeps money</text><text class="q" x="' + (W - R - 4) + '" y="' + (H - B - 8) + '" text-anchor="end">Spends and loses money</text>' + '<circle id="pgmOn" r="7" fill="none" stroke="var(--text)" stroke-width="2" visibility="hidden"/></svg>' : '<div class="empty">No listing with ad spend and a known cost here.</div>') + '<div class="pgm-tip" id="pgmTip"></div></div>';
+    var s = $('pgmSvg'), tip = $('pgmTip'), on = $('pgmOn'); if (!s) { return; }
+    var near = function (e) {
+      var r = s.getBoundingClientRect(), mx = (e.clientX - r.left) / r.width * W, my = (e.clientY - r.top) / r.height * H, best = null, bd = 18 * 18;
+      pts.forEach(function (p) { var dx = X(p[3]) - mx, dy = Y(p[4]) - my, q = dx * dx + dy * dy; if (q < bd) { bd = q; best = p; } });
+      return best;
+    };
+    var hide = function () { tip.style.display = 'none'; on.setAttribute('visibility', 'hidden'); s.style.cursor = ''; };
+    s.onpointermove = function (e) {
+      var p = near(e); if (!p) { hide(); return; }
+      var x = X(p[3]), y = Y(p[4]);
+      on.setAttribute('cx', x); on.setAttribute('cy', y); on.setAttribute('visibility', 'visible'); s.style.cursor = 'pointer';
+      tip.innerHTML = '<b>' + esc(p[2] || p[0]) + '</b><br>' + esc(p[1]) + '<br>Ads ' + gbp(p[3]) + ', ' + keeps(p[4]) + (p[6] ? '<br>Refunds: ' + p[5] + ' of ' + p[6] + ' orders' : '');
+      tip.style.display = 'block';
+      var k = s.getBoundingClientRect().width / W, px = 14 + x * k, top = s.getBoundingClientRect().top - s.parentNode.getBoundingClientRect().top + y * k;
+      tip.style.left = Math.max(6, x > W / 2 ? px - tip.offsetWidth - 14 : px + 14) + 'px'; tip.style.top = Math.max(6, top - tip.offsetHeight / 2) + 'px';
+    };
+    s.onpointerleave = hide;
+    s.onclick = function (e) { var p = near(e); if (p) { hide(); openOver(p[0]); } };
+  }
+  var mapTimer = null;
+  window.addEventListener('resize', function () { if (!$('pagMap')) { return; } clearTimeout(mapTimer); mapTimer = setTimeout(mapPaint, 200); });
+
   function load(more) {
     if (S.busy) { return; }
     S.busy = true;
@@ -51767,7 +51913,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     box.innerHTML = h;
     var st = $('pagStamp'); if (st) { st.textContent = 'every live listing \u00b7 the 30 days to ' + dayWords(d.to) + ' \u00b7 read ' + (d.at ? new Date(d.at).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' }) + ' UK' : ''); }
     box.querySelectorAll('[data-pag-group]').forEach(function (b) { b.onclick = function () { S.group = b.getAttribute('data-pag-group'); S.open = {}; load(false); }; });
-    box.querySelectorAll('[data-pag-acct]').forEach(function (b) { b.onclick = function () { S.account = b.getAttribute('data-pag-acct'); S.open = {}; load(false); }; });
+    box.querySelectorAll('[data-pag-acct]').forEach(function (b) { b.onclick = function () { S.account = b.getAttribute('data-pag-acct'); S.open = {}; load(false); mapPaint(); }; });
     box.querySelectorAll('[data-pag-row]').forEach(function (b) { b.onclick = function (e) { if (e.target.closest('a,button')) { return; } var k = b.getAttribute('data-pag-row'); S.open[k] = !S.open[k]; paint(); }; });
     var q = $('pagQ'); if (q) { q.onkeydown = function (e) { if (e.key === 'Enter') { S.q = q.value.trim(); S.open = {}; load(false); } }; q.onsearch = function () { if (q.value.trim() !== S.q) { S.q = q.value.trim(); load(false); } }; }
     var m = $('pagMore'); if (m) { m.onclick = function () { load(true); }; }
@@ -51787,11 +51933,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         '<li>The marks are 30 finished days ending on the last day eBay\u2019s ad report has published: click ads (CPC) by the orders eBay credits to them, General ads by their fee, and all orders together.</li>' +
         '<li>Losing money after ads comes first, the biggest loss over the 30 days leading. Then click ads that are not paying, listings under the calculator\u2019s target, those worth running, those with no sale, and those with no cost.</li>' +
         '<li>Beside the graph is one ROAS box and nothing else: break-even ROAS, target ROAS, current ROAS (the 30 days), all time, the last 7 days and the last 3. Red is under break-even, amber is between break-even and target, green is at or above target.</li>' +
+        '<li>The ads map shows every live listing that spent on ads: ad spend across, what it kept or lost after ads up. The axes are stretched at the small end. An amber ring is a product with 20 or more orders and 10% or more of them refunded over 90 days, as on Product Returns. Listings with no cost on record are counted beside the map, never drawn at \u00a30.</li>' +
         '<li>The sentence on each listing is advice. Nothing on this page pauses, moves or prices anything; the ad rules and the people who run them do that.</li>' +
         '<li>The same box opens by itself on Product history, the Ads command centre, the Peak pages and the Price revision card, and as a small line beside products on the other advertising pages.</li></ul></details>' +
+        '<div id="pagMap" class="enter d2"></div>' +
         '<div id="pagBody" class="enter d2"><div class="spinner"></div></div>';
     },
-    init: function () { S.first = true; S.open = {}; S.rows = []; load(false); }
+    init: function () { S.first = true; S.open = {}; S.rows = []; mapPaint(); load(false); mapLoad(); }
   };
 })();
 
