@@ -44896,9 +44896,17 @@ async function lsCount(env, p, w) {
 /* ---- THE LISTING A FILE STARTS FROM, WHEN THE HUNT BRINGS NO EBAY LINK. Our own live listing of the same supplier product
    (a "Duplicated" hunt is exactly that), else our own live listing with the hunt's very title, else the listing on eBay UK
    whose title is the hunt's title. Nothing is guessed: a title has to carry four fifths of the hunt's words, both ways. */
-async function lsFindRival(env, pids, title, run) {
+async function lsFindRival(env, pids, title, run, huntId) {
   title = lsS(title, 160);
   for (const pid of (pids || [])) { try { const r = await env.DB.prepare("SELECT l.item_id AS i, i.account AS a FROM supplier_links l JOIN items_api i ON i.item_id = l.item_id WHERE l.pid = ?1 AND upper(i.status) = 'ACTIVE' ORDER BY COALESCE(i.sold_30d, 0) DESC LIMIT 1").bind(pid).first(); if (r && r.i) return { id: String(r.i), how: 'ours', a: r.a || '' }; } catch (e) { /* the next way */ } }
+  /* an earlier hunt of the same supplier product (a "Duplicated" hunt is the same product sent again without its eBay link):
+     the eBay link that hunt carried is the listing this product was hunted from */
+  for (const pid of (pids || [])) {
+    try {
+      const rs = (await env.DB.prepare('SELECT hunt_id, vals FROM hunt_rows WHERE hunt_id <> ?2 AND vals LIKE ?1 ORDER BY ts DESC LIMIT 12').bind('%' + pid + '%', String(huntId || '')).all()).results || [];
+      for (const r of rs) { const v = lsParse(r.vals, {}); for (const k of Object.keys(v)) if (lstNorm(k).indexOf('ebay link') === 0) { const i = haItemId(v[k]); if (i) return { id: String(i), how: 'hunt', a: '' }; } }
+    } catch (e) { /* the next way */ }
+  }
   if (title.length < 20) return null;
   try { const r = await env.DB.prepare("SELECT item_id AS i, account AS a FROM items_api WHERE upper(status) = 'ACTIVE' AND lower(title) = ?1 ORDER BY COALESCE(sold_30d, 0) DESC LIMIT 1").bind(title.toLowerCase()).first(); if (r && r.i) return { id: String(r.i), how: 'ours', a: r.a || '' }; } catch (e) { /* the next way */ }
   const words = t => [...new Set(lsNorm(t).trim().split(' ').filter(x => x.length > 1))], want = words(title); if (want.length < 4) return null;
@@ -44934,9 +44942,11 @@ async function lsHealTick(env) {
   await lsSchema(env); const t0 = Date.now(), out = { read: 0, asked: 0 }, cut = new Date(t0 - 30 * 60000).toISOString(), sw = await hiMetaGet(env, 'ls:team'), team = !sw || sw.v === 'on';
   /* a sent listing whose hunt carries no link at all says so, instead of standing as "not prepared yet" */
   await env.DB.prepare("UPDATE ls_files SET read_no = 'the hunt carries neither an eBay link nor an AliExpress link', tries = 3 WHERE read_at = '' AND ae_pid = '' AND ebay_item = '' AND read_no = '' AND src = 'hunt' AND state <> 'out' AND created_at < ?1").bind(new Date(t0 - 3600000).toISOString()).run().catch(() => {});
+  /* a hunter who adds the eBay link afterwards is answered too: such a file stands in the line again */
+  await env.DB.prepare("UPDATE ls_files SET read_no = 'the hunt has an eBay link now' WHERE state = 'open' AND item_id = '' AND ebay_item = '' AND read_at <> '' AND tries < ?1 AND read_no LIKE '%or an earlier one%' AND hunt_id IN (SELECT hunt_id FROM hunt_rows WHERE vals LIKE '%ebay.%/itm/%')").bind(LS_HEAL_TRIES).run().catch(() => {});
   const b = await hiBudget(env);
   if (b.used < b.bg) {
-    let rs = (await env.DB.prepare("SELECT id, read_at, task_id FROM ls_files WHERE state = 'open' AND item_id = '' AND tries < ?2 AND updated_at < ?1 AND ((read_at <> '' AND ((ebay_item = '' AND read_no NOT LIKE '%no eBay link%') OR read_no LIKE '%budget spent%' OR read_no LIKE '%cooling%' OR read_no LIKE '%rate limit%' OR read_no LIKE '%item group%' OR read_no LIKE '%is not a function%')) OR (read_at = '' AND tries >= 3 AND hunt_id <> '' AND read_no LIKE '%AliExpress%' AND read_no NOT LIKE '%neither%')) ORDER BY (task_id <> '') DESC, created_at DESC LIMIT ?3").bind(cut, LS_HEAL_TRIES, LS_HEAL_N).all().catch(() => ({ results: [] }))).results || [];
+    let rs = (await env.DB.prepare("SELECT id, read_at, task_id FROM ls_files WHERE state = 'open' AND item_id = '' AND tries < ?2 AND updated_at < ?1 AND ((read_at <> '' AND ((ebay_item = '' AND read_no NOT LIKE '%or an earlier one%') OR read_no LIKE '%budget spent%' OR read_no LIKE '%cooling%' OR read_no LIKE '%rate limit%' OR read_no LIKE '%item group%' OR read_no LIKE '%is not a function%')) OR (read_at = '' AND tries >= 3 AND hunt_id <> '' AND read_no LIKE '%AliExpress%' AND read_no NOT LIKE '%neither%')) ORDER BY (task_id <> '') DESC, created_at DESC LIMIT ?3").bind(cut, LS_HEAL_TRIES, LS_HEAL_N).all().catch(() => ({ results: [] }))).results || [];
     /* and, with room left in the turn: a file read before 31 Dec 2026 kept only the photos of the hunt's second and third
        supplier, not what they state; it is read once more so that their facts stand under the specifics ("make the
        maximum use of the three suppliers") */
@@ -45010,10 +45020,11 @@ async function lsRead(env, id, who, opt) {
     let kw = row.kw || '', e = null;
     /* the hunt came without an eBay link (22 of the 120 sent listings on 1 Jan 2027, the "Duplicated" products among them):
        the listing it starts from is looked for, among our own live listings first and then on eBay UK by the hunt's title */
-    if (!row.ebay_item) { try { const r = await lsFindRival(env, pids, (hunt && hunt.title) || row.title, run); if (r) { row.ebay_item = r.id; f.rival = { how: r.how, a: r.a || '' }; } } catch (x) { /* said below */ } }
+    if (!row.ebay_item && hunt && hunt.ebay) { const i = haItemId(hunt.ebay); if (i) row.ebay_item = i; }   /* a link the hunter added after the first pass */
+    if (!row.ebay_item) { try { const r = await lsFindRival(env, pids, (hunt && hunt.title) || row.title, run, row.hunt_id); if (r) { row.ebay_item = r.id; f.rival = { how: r.how, a: r.a || '' }; } } catch (x) { /* said below */ } }
     else if (F.facts && F.facts.rival) f.rival = F.facts.rival;
     if (row.ebay_item) { try { e = f.ebay = await lsEbayRaw(env, row.ebay_item, run); } catch (x) { note('The competitor\u2019s listing', x); f.ebay_no = lsRivalNo(x); } }
-    else { f.ebay_no = 'The hunt carries no eBay link, and no listing with its title was found on eBay UK.'; note('The competitor\u2019s listing', 'the hunt carries no eBay link'); }
+    else { f.ebay_no = 'The hunt carries no eBay link. No earlier hunt of this product has one, and no listing with its title was found on eBay UK.'; note('The competitor\u2019s listing', 'no eBay link on this hunt or an earlier one'); }
     if (!kw && e) { try { const r = await haEbayFill(env, 'https://www.ebay.co.uk/itm/' + row.ebay_item, null, opt.fg ? 'studio' : 'studiobg'); kw = String(r.keyword || ''); f.best = (Array.isArray(r.reads) ? r.reads : []).filter(x => x.sold > 0).map(x => ({ t: lsS(x.title, 90), p: x.price, s: x.sold, u: x.url })); } catch (x) { note('The main keyword', x); } }
     f.kw = kw;
     /* two searches: the main keyword as a buyer types it, and the product's own words inside its category */

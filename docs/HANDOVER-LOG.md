@@ -4793,3 +4793,6 @@ that stand in the product's own words first (`near`); the page shows those and f
 `lsSpecFace` adds every specific of the category to a file prepared earlier. `lsHealTick`, with room left in a turn, reads once
 more a file whose second and third supplier were kept as photos only (`alt[0].props` absent). `lsFaceFor` asks for the hunt's
 row and the hunter's note while the task is read.
+**Fourth round.** `lsFindRival` also takes the eBay link of an earlier hunt of the same supplier product (`how: 'hunt'`); a link
+added to the hunt after the first pass is picked up (`lsRead`, and `lsHealTick` puts such a file back in the line). The bank's
+"Listings competing" shows a main keyword's own count.
