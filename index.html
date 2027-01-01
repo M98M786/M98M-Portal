@@ -1133,7 +1133,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270101-1349';
+var BUILD = '20270101-1745';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -60160,8 +60160,22 @@ function saveSchedule() {
      apart from the ones a person raised; and every other type likewise. The drill reads
      department → kind → person: kind counts live within the pressed department, people within
      the pressed kind. */
+  /* 1 Jan 2027 (owner, on All tasks — manage): "jo rejection hui hai ya jinke link broken hain ya
+     wapas aa gaye hain, unhe bhi tum New listing mein show kiye ja rahe ho — aise show kar rahe ho
+     ki Ahad ke paas aur Bilal ke paas listing padi hui hai. Inhe side par karo, aur New listings ko
+     sirf New listings hi rakha karo." The box said 72 when only 24 were new and unblocked: 29 were
+     rejection requests sitting with Management, 10 were with a hunter and 9 had been sent back over
+     a link or data problem — all of them charged to the lister as if they were his work to do.
+     Each blocked state is now its own box, so New listings means new listings and the person counts
+     beneath it recount to match. Nothing is hidden: every task still has a box of its own. */
+  var TK_BLOCKED_KINDS = ['listing_new:rejreq', 'listing_new:returned', 'listing_new:hunter', 'listing_new:needtime'];
+  function tkIsBlockedKind(k) { return TK_BLOCKED_KINDS.indexOf(k) >= 0; }
   var TK_KIND_LABEL = {
     listing_new: 'New listings', listing_revision: 'Revisions', 'listing_revision:bulk': 'Bulk revisions · system',
+    'listing_new:rejreq': 'Rejection requested · with Management',
+    'listing_new:returned': 'Sent back · link or data issue',
+    'listing_new:hunter': 'Waiting on the hunter',
+    'listing_new:needtime': 'More time asked',
     end_listing: 'End listing', loss_review: 'Loss items', campaign_set: 'Campaign set',
     cpc_research: 'CPC research', potential_cpc_review: 'Potential CPC',
     hunt_revision: 'Hunt revisions', sourcing_link: 'Sourcing', supplier_add: 'Supplier',
@@ -60170,6 +60184,14 @@ function saveSchedule() {
   function tkKindOf(t) {
     var ty = tkStr(t.type) || 'general';
     if (ty === 'listing_revision' && tkStr(t.assigned_by).indexOf('system') === 0) { return 'listing_revision:bulk'; }
+    if (ty === 'listing_new') {
+      /* the lister's own flag is the newer word, so it wins over an older send-back note */
+      var f = tkFlag(t), fl = f ? tkStr(f.flag) : '';
+      if (fl === 'rejreq') { return 'listing_new:rejreq'; }
+      if (fl === 'needinfo') { return 'listing_new:hunter'; }
+      if (fl === 'needtime') { return 'listing_new:needtime'; }
+      if (tkReturned(t.comments)) { return 'listing_new:returned'; }
+    }
     return ty;
   }
   function tkKindLabel(k) { return TK_KIND_LABEL[k] || k; }
@@ -60419,6 +60441,9 @@ function saveSchedule() {
     '.tk-dept-on{background:var(--gold-a)!important;color:#161616!important;border-color:var(--gold-a)!important}' +
     '.tk-dept-on span{opacity:.8}' +
     '.tk-kinds{margin-top:-6px}' +
+    '.tk-kindgap{width:1px;align-self:stretch;margin:2px 7px;background:rgba(120,132,152,.38);border-radius:1px}' +
+    '.minibtn.tk-kind-blocked{border-style:dashed;opacity:.82}' +
+    '.minibtn.tk-kind-blocked.tk-dept-on{opacity:1;border-style:solid}' +
     '.tk-whos{margin-top:-6px}' +
     '.tk-bulk{position:sticky;top:8px;z-index:5;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border:1px solid var(--gold-a);border-radius:12px;background:var(--panel-2);box-shadow:0 6px 18px rgba(0,0,0,.25)}' +
     '.tk-bulk.hidden{display:none}' +
@@ -60842,9 +60867,19 @@ function saveSchedule() {
       if (TKV.kind !== 'all' && !kc[TKV.kind]) { TKV.kind = 'all'; }
       chips += '<div class="tk-depts tk-kinds">' +
         '<button class="minibtn' + (TKV.kind === 'all' ? ' tk-dept-on' : '') + '" data-tk-kind="all">All kinds <span>' + kTot + '</span></button>' +
-        Object.keys(kc).sort(function (a, b) { return kc[b] - kc[a]; }).map(function (k) {
-          return '<button class="minibtn' + (TKV.kind === k ? ' tk-dept-on' : '') + '" data-tk-kind="' + esc(k).replace(/"/g, '&quot;') + '">' + esc(tkKindLabel(k)) + ' <span>' + kc[k] + '</span></button>';
-        }).join('') + '</div>';
+        Object.keys(kc).sort(function (a, b) {
+          /* "inhe side par karo": everything somebody can actually pick up first, the blocked
+             states after it, each group by size. */
+          var ba = tkIsBlockedKind(a) ? 1 : 0, bb = tkIsBlockedKind(b) ? 1 : 0;
+          return ba !== bb ? ba - bb : kc[b] - kc[a];
+        }).map(function (k, n, arr) {
+          var blocked = tkIsBlockedKind(k);
+          return (blocked && (n === 0 || !tkIsBlockedKind(arr[n - 1])) ? '<span class="tk-kindgap" aria-hidden="true"></span>' : '') +
+            '<button class="minibtn' + (blocked ? ' tk-kind-blocked' : '') + (TKV.kind === k ? ' tk-dept-on' : '') +
+            '" data-tk-kind="' + esc(k).replace(/"/g, '&quot;') + '">' + esc(tkKindLabel(k)) + ' <span>' + kc[k] + '</span></button>';
+        }).join('') + '</div>' +
+        (Object.keys(kc).some(tkIsBlockedKind)
+          ? '<div class="tk-sub" style="margin:-6px 0 12px">Everything after the divider is waiting on somebody else \u2014 it is off the lister\'s hands, so it is counted apart from new listings.</div>' : '');
       if (TKV.kind !== 'all') { tasks = tasks.filter(function (t) { return tkKindOf(t) === TKV.kind; }); }
       tkLoadNames();
       var wc = {}, wTot = tasks.length;
