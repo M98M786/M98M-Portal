@@ -4741,3 +4741,28 @@ runs `orderSync` and `orderCostsFast` at once under the clock's own lock. A `_fr
 `soldRoas` is pinned after `adtoolOverview` and leaves the Management group for whoever has the pin.
 **Checked live.** 331 orders on the box and on the clock, 183 bought on both; the button took 25 s.
 **Files.** engine/worker.js, frontend/view-soldRoas.js, view-instructions.js, src/shell.html, scripts/profitads-test.js, build outputs.
+
+## 2027-01-01 13:26 UTC · WINDOWS · Listing studio: specifics that add, three suppliers, true counts, self-repair, days
+
+**Owner's word (1 Jan 2027).** Every suggestion under a specific must add, not replace, with room to type; show Supplier 1, 2 and 3
+with their links; the My Tasks Details box on the studio page; no words running over into another box; "nowhere may numbers be
+discrepant"; the competitor box must not be empty; no listing may stay pending; day boxes Today to 7 days ago, newest on top.
+**Causes found (live data, 120 sent listings).** (1) 22 hunts carry no eBay link at all, so their file had no competitor. (2) 15 reads
+failed on 30 Dec (eBay's reading allowance spent, a listing that is a group of options answering 404, one `reads.filter` fault) and
+nothing ever asked again. (3) Terapeak was asked once, at the first pass, and only if it had room that minute: 116 of 121 files had no
+reading, and `lsOpen` called it done after two days. (4) "Listings on eBay" was Browse's total with no filter, kept in the file for
+good; the team searches with New / Buy It Now / Returns accepted. (5) 3 stuck = the first supplier link dead, links 2 and 3 never tried.
+**What changed (engine).** `lsSpecs` fills from the first supplier that states a value and carries `multi`, up to 40 of eBay's values
+and `more` (Supplier 2 / 3 / Competitor); `lsSpecFace` brings old files up to it and applies a person's list; `lsSave` stores lists;
+check `s5`. `lsKwCount` counts with `LS_KW_FILTER` (KV `ktf2:`, 6 h), `lsCountsFresh` recounts at opening after a day, action `lsCount`
+("Count again now"; Management `probe`). `lsFindRival` (our own live listing by supplier product or title, else Browse by the hunt's
+title, four fifths of the words both ways) and `lsCatSuggest` when the hunt has no eBay link. `lsEbayRaw` falls back to Trading when
+a group answers 404. `lsRead` tries supplier links 1, 2, 3. `lsHealTick` (2 files a turn, 6 tries) and `lsTpTick` (12 files a turn,
+at most 6 studio requests in the reader's line) run inside `lsTick`, so no new cron slot. `lsFaceFor` sends `sup`, `rival_url` and the
+task's `details`. No DDL changed; new `hi_meta` keys `ls:heal`, `ls:tp:cur`.
+**What changed (page).** Specifics as chips and click boxes with a typing box; Product step with three supplier cards, the competitor
+with its reason or how it was found, and the task's Details; counts as links with their time and "Count again now"; day boxes and day
+headings on the Team tab and the lister's desk; `.ael` (view-zz-aliLive.js) may wrap and never leaves its box, on every page.
+**Checks.** Scratch tests: 44 new (specifics, counts, finder, heal, Terapeak, face) plus the earlier 55 / 31 / 42 and the page dry run
+in both views, all passing.
+**Files.** engine/worker.js, frontend/view-listStudio.js, view-zz-aliLive.js, view-instructions.js, src/shell.html, build outputs.

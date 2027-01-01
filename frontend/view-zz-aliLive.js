@@ -5,7 +5,7 @@
  * blank, never guessed. */
 (function () {
   'use strict';
-  VIEW_CSS.push('.ael{display:inline-block;margin:0 0 0 6px;font-size:11px;font-weight:700;line-height:1.35;color:var(--text-3);white-space:nowrap;vertical-align:baseline}.ael.no{color:var(--bad)}');
+  VIEW_CSS.push('.ael{display:inline-block;margin:0 0 0 6px;font-size:11px;font-weight:700;line-height:1.35;color:var(--text-3);white-space:normal;overflow-wrap:anywhere;max-width:100%;vertical-align:baseline}.tk-dt-links .ael{align-self:center;margin:0}.tk-dt-lnk{max-width:100%;overflow-wrap:anywhere}.tk-dt-row .v,.tk-dt-row .k{min-width:0;overflow-wrap:anywhere}.ael.no{color:var(--bad)}');
   var KNOWN = {}, ASK = {}, timer = 0, sending = false, SKIP = { huntIntel: 1, huntDesk: 1, aliConnect: 1, hunting: 1 };   /* 28 Dec: huntDesk is the dashboard's own address; its supplier cell is 155 px wide and already says the price */
   function key() { return String(location.hash || '').replace(/^#/, '').split(/[/?]/)[0]; }
   function pidOf(a) { var m = String(a.getAttribute('href') || '').match(/^https?:\/\/(?:[\w-]+\.)*aliexpress\.(?:com|us)\/(?:.*\/)?(?:item|i)\/(\d{8,20})/i); return m ? m[1] : ''; }
