@@ -1133,7 +1133,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270101-2148';
+var BUILD = '20270101-2151';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -41668,11 +41668,11 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
   /* owner, 1 Jan 2027: "Being worked on" read as the portal still preparing. On Management's view the two stages that are the
      lister's own say so, and every prepared listing says how long the portal took from the sending to the finished text */
   var BOSS = { opened: ['Opened by the lister', ''], working: ['Lister is working on it', ''] };
-  function took(x) { var a = Date.parse(x.sent_at), b = Date.parse(x.ai_at); if (x.ai !== 'done' || !a || !b || b <= a) { return ''; } var m = Math.round((b - a) / 60000); return m < 1 ? 'under 1 min' : m < 90 ? m + ' min' : m < 2880 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' days'; }
+  function took(x) { var a = Date.parse(x.sent_at), b = Date.parse(x.ai_at); if (x.ai !== 'done' || !a || !b) { return ''; } if (b <= a) { return 'ready before it was sent'; } var m = Math.round((b - a) / 60000); return 'ready in ' + (m < 1 ? 'under 1 min' : m < 90 ? m + ' min' : m < 2880 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' days'); }
   function stage(x, boss) { var s = x.stage === 'writing' && x.ai !== 'busy' ? ['Next to be written', ''] : ((boss && BOSS[x.stage]) || STAGE[x.stage] || STAGE.none); return '<span class="hi-pill ' + s[1] + '">' + s[0] + '</span>'; }
   function sent(x, withWho, names) {
     var ck = String(x.checks || '').split('/'), last = x.sub_at ? 'submitted ' + when(x.sub_at) : x.ed_at ? 'changed ' + esc(x.ed_what) + ', ' + when(x.ed_at) : x.seen_at ? 'opened ' + (x.seen_n > 1 ? x.seen_n + ' times, last ' : '') + when(x.seen_at) : '';
-    return '<button class="ls-f" data-ls="' + (x.id ? 'open' : 'take') + '" data-v="' + esc(x.id || x.task_id) + '">' + (x.image ? '<img loading="lazy" src="' + esc(x.image) + '" alt="">' : '<i></i>') + '<span><b>' + esc(x.title || x.task_id) + '</b><span class="p"><span class="hi-pill ls-acc">' + esc(x.account || 'No account') + '</span>' + (withWho ? '<span class="hi-pill">' + esc((names && names[x.who]) || String(x.who || 'nobody').split('@')[0]) + '</span>' : '') + (ck.length === 3 && ck[0] !== '0' ? '<span class="hi-pill bad">' + ck[0] + ' to fix</span>' : '') + '<span class="hi-pill">sent ' + esc(when(x.sent_at)) + '</span>' + (withWho && took(x) ? '<span class="hi-pill ok" title="Text finished ' + esc(when(x.ai_at)) + '">ready in ' + took(x) + '</span>' : '') + (withWho && last ? '<span class="hi-pill">' + last + '</span>' : '') + (withWho && x.stage === 'stuck' && x.read_no ? '<span class="hi-pill bad">' + esc(nc(x.read_no).slice(0, 90)) + '</span>' : '') + '</span></span>' + stage(x, withWho) + '</button>';
+    return '<button class="ls-f" data-ls="' + (x.id ? 'open' : 'take') + '" data-v="' + esc(x.id || x.task_id) + '">' + (x.image ? '<img loading="lazy" src="' + esc(x.image) + '" alt="">' : '<i></i>') + '<span><b>' + esc(x.title || x.task_id) + '</b><span class="p"><span class="hi-pill ls-acc">' + esc(x.account || 'No account') + '</span>' + (withWho ? '<span class="hi-pill">' + esc((names && names[x.who]) || String(x.who || 'nobody').split('@')[0]) + '</span>' : '') + (ck.length === 3 && ck[0] !== '0' ? '<span class="hi-pill bad">' + ck[0] + ' to fix</span>' : '') + '<span class="hi-pill">sent ' + esc(when(x.sent_at)) + '</span>' + (withWho && took(x) ? '<span class="hi-pill ok" title="Text finished ' + esc(when(x.ai_at)) + '">' + took(x) + '</span>' : '') + (withWho && last ? '<span class="hi-pill">' + last + '</span>' : '') + (withWho && x.stage === 'stuck' && x.read_no ? '<span class="hi-pill bad">' + esc(nc(x.read_no).slice(0, 90)) + '</span>' : '') + '</span></span>' + stage(x, withWho) + '</button>';
   }
   /* ---- the lister's desk: only the listings sent to this person, each under the account it was sent for ---- */
   function mine(d) {
