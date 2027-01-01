@@ -4788,3 +4788,8 @@ for a file's first two hours only (`lsTpTick` brings the rest), and the recount 
 each page bending the other's boxes: the studio's are now `.ls-fx`, `.ls-nw`, `.ls-sbar`. (3) An old "Brown, Khaki, White" in a
 field that takes several values is shown as three values. (4) `LS_HEAL_N` 5, so the 37 files without a competitor are read again
 inside about an hour and a half. Probe on the live Engine: "b22 bulbs" 25,028 with no filter, 21,130 with the team's three.
+**Third round, same day.** `lsSpecs` offers optional specifics too when there is something to click, and puts eBay's values
+that stand in the product's own words first (`near`); the page shows those and folds the rest ("N more of eBay's values").
+`lsSpecFace` adds every specific of the category to a file prepared earlier. `lsHealTick`, with room left in a turn, reads once
+more a file whose second and third supplier were kept as photos only (`alt[0].props` absent). `lsFaceFor` asks for the hunt's
+row and the hunter's note while the task is read.

@@ -44420,10 +44420,15 @@ function lsSpecs(f) {
   for (const p of (a.props || [])) { const k = lsNorm(p.n).trim(); if (!props[k] && !bad(p.v)) props[k] = p.v; }
   (f.alt || []).forEach((s, i) => { const m = {}; for (const p of (s.props || [])) { const k = lsNorm(p.n).trim(); if (!m[k] && !bad(p.v)) m[k] = p.v; } others.push({ by: 'Supplier ' + (i + 2), m }); });
   for (const x of (e.aspects || [])) rival[lsNorm(x.n).trim()] = x.v;
+  /* eBay sends its values for a specific in alphabetical order ("Aerial, Aerial Booster ..." for a phone case). Those that
+     stand in the product's own words (the suppliers' titles and stated facts, the competitor's title and specifics, the
+     hunt's title) come first; near = how many of them there are, so the page can show those and fold the rest away */
+  const flat = t => lsNorm(t).replace(/\s+/g, ' ').trim(), blob = ' ' + flat([a.title, e.title, (f.hunt || {}).title, Object.values(props).join(' '), others.map(s => Object.values(s.m).join(' ')).join(' '), Object.values(rival).join(' '), (f.alt || []).map(s => s.title || '').join(' ')].join(' ')) + ' ';
+  const near = v => { const t = flat(v); return t.length > 1 && blob.indexOf(' ' + t + ' ') >= 0; };
   const row = (n, need, vals, free, multi) => {
     const k = lsNorm(n).trim(), o = { n, need, v: '', from: '', hint: '', multi: multi === false ? 0 : 1 };
     /* eBay's own values for this specific: all of them where it takes no other (sel), the first forty as a help elsewhere */
-    if (vals && vals.length) { o.vals = vals.slice(0, free === false ? 60 : LS_SPEC_VALS); if (free === false) o.sel = 1; }
+    if (vals && vals.length) { const hit = vals.filter(near); o.vals = hit.concat(vals.filter(v => hit.indexOf(v) < 0)).slice(0, free === false ? 60 : LS_SPEC_VALS); o.near = Math.min(hit.length, o.vals.length); if (free === false) o.sel = 1; }
     if (k === 'brand') return Object.assign(o, { v: 'Unbranded', from: 'fixed' });
     if (/^(mpn|ean|gtin|upc|isbn)$/.test(k)) return Object.assign(o, { v: 'Does not apply', from: 'fixed' });
     /* owner, 31 Dec 2026: the country is never filled in as China and no country is suggested under the field. The portal
@@ -44442,7 +44447,7 @@ function lsSpecs(f) {
     return o;
   };
   const out = [], done = {};
-  for (const x of (f.aspects || [])) { if (done[lsNorm(x.n)] || (x.need === 'optional' && out.length >= 40)) continue; done[lsNorm(x.n)] = 1; const r = row(x.n, x.need, x.vals, x.free, x.multi); if (x.need !== 'optional' || r.v || r.hint) out.push(r); }
+  for (const x of (f.aspects || [])) { if (done[lsNorm(x.n)] || (x.need === 'optional' && out.length >= 40)) continue; done[lsNorm(x.n)] = 1; const r = row(x.n, x.need, x.vals, x.free, x.multi); if (x.need !== 'optional' || r.v || r.hint || r.more || (r.vals && r.vals.length)) out.push(r); }   /* 1 Jan 2027: an optional specific is offered too when there is something to click under it */
   if (!(f.aspects || []).length) for (const n of ['Brand', 'MPN', 'Type', 'Material', 'Colour', 'Country of Origin']) out.push(row(n, 'recommended', null));
   return out.slice(0, 45);
 }
@@ -44931,7 +44936,14 @@ async function lsHealTick(env) {
   await env.DB.prepare("UPDATE ls_files SET read_no = 'the hunt carries neither an eBay link nor an AliExpress link', tries = 3 WHERE read_at = '' AND ae_pid = '' AND ebay_item = '' AND read_no = '' AND src = 'hunt' AND state <> 'out' AND created_at < ?1").bind(new Date(t0 - 3600000).toISOString()).run().catch(() => {});
   const b = await hiBudget(env);
   if (b.used < b.bg) {
-    const rs = (await env.DB.prepare("SELECT id, read_at, task_id FROM ls_files WHERE state = 'open' AND item_id = '' AND tries < ?2 AND updated_at < ?1 AND ((read_at <> '' AND ((ebay_item = '' AND read_no NOT LIKE '%no eBay link%') OR read_no LIKE '%budget spent%' OR read_no LIKE '%cooling%' OR read_no LIKE '%rate limit%' OR read_no LIKE '%item group%' OR read_no LIKE '%is not a function%')) OR (read_at = '' AND tries >= 3 AND hunt_id <> '' AND read_no LIKE '%AliExpress%' AND read_no NOT LIKE '%neither%')) ORDER BY (task_id <> '') DESC, created_at DESC LIMIT ?3").bind(cut, LS_HEAL_TRIES, LS_HEAL_N).all().catch(() => ({ results: [] }))).results || [];
+    let rs = (await env.DB.prepare("SELECT id, read_at, task_id FROM ls_files WHERE state = 'open' AND item_id = '' AND tries < ?2 AND updated_at < ?1 AND ((read_at <> '' AND ((ebay_item = '' AND read_no NOT LIKE '%no eBay link%') OR read_no LIKE '%budget spent%' OR read_no LIKE '%cooling%' OR read_no LIKE '%rate limit%' OR read_no LIKE '%item group%' OR read_no LIKE '%is not a function%')) OR (read_at = '' AND tries >= 3 AND hunt_id <> '' AND read_no LIKE '%AliExpress%' AND read_no NOT LIKE '%neither%')) ORDER BY (task_id <> '') DESC, created_at DESC LIMIT ?3").bind(cut, LS_HEAL_TRIES, LS_HEAL_N).all().catch(() => ({ results: [] }))).results || [];
+    /* and, with room left in the turn: a file read before 31 Dec 2026 kept only the photos of the hunt's second and third
+       supplier, not what they state; it is read once more so that their facts stand under the specifics ("make the
+       maximum use of the three suppliers") */
+    if (rs.length < LS_HEAL_N) {
+      const up = (await env.DB.prepare("SELECT f.id, f.read_at, f.task_id FROM ls_files f JOIN ls_data d ON d.id = f.id WHERE f.state = 'open' AND f.item_id = '' AND f.read_at <> '' AND f.tries < ?2 AND f.updated_at < ?1 AND json_extract(d.facts, '$.alt[0].pid') IS NOT NULL AND json_extract(d.facts, '$.alt[0].props') IS NULL ORDER BY (f.task_id <> '') DESC, f.created_at DESC LIMIT ?3").bind(cut, LS_HEAL_TRIES, LS_HEAL_N - rs.length).all().catch(() => ({ results: [] }))).results || [];
+      const had = {}; for (const r of rs) had[r.id] = 1; rs = rs.concat(up.filter(r => !had[r.id]));
+    }
     for (const r of rs) {
       if (Date.now() - t0 > 90000) break;
       try { const x = await lsRead(env, r.id, 'the background', { heal: r.read_at ? 1 : 0 }); out.read++; if (x.ok && !r.read_at && r.task_id && team) { await lsAsk(env, { id: r.id, note: '' }, 'the background'); out.asked++; } }
@@ -45100,11 +45112,13 @@ function lsDraftOf(F) {
    values, what the other suppliers and the competitor state, and whether eBay takes one value or several are worked out of
    the file's facts here, so nothing has to be read again. v = the chosen values in one line, vs = the same as a list. */
 function lsSpecFace(F, rows, mine) {
-  const now = {}; try { for (const x of lsSpecs(F.facts || {})) now[x.n] = x; } catch (e) { /* the stored rows stand */ }
+  const now = {}, have = {}; let all = []; try { all = lsSpecs(F.facts || {}); for (const x of all) now[x.n] = x; } catch (e) { /* the stored rows stand */ }
+  /* every specific eBay has for the category is offered, also those a file prepared earlier did not carry */
+  for (const x of rows) have[x.n] = 1; if (rows.length) rows = rows.concat(all.filter(x => !have[x.n])).slice(0, 45);
   return rows.map(x => {
     if (lsIsCountry(x.n)) { const v = mine && mine[x.n] != null ? lsVals(mine[x.n]) : []; return Object.assign({}, x, { multi: 0, vs: v, v: v.join(', '), from: v.length ? 'you' : '' }); }
     const n = now[x.n] || {}, o = Object.assign({}, x, { multi: n.multi != null ? n.multi : 1 });
-    if (n.vals) { o.vals = n.vals; if (n.sel) o.sel = 1; }
+    if (n.vals) { o.vals = n.vals; o.near = n.near || 0; if (n.sel) o.sel = 1; }
     if (n.more) o.more = n.more;
     if (!o.v && n.v) { o.v = n.v; o.from = n.from; }
     /* a value written before 1 Jan 2027 as "Brown, Khaki, White" in a field that takes several is three values, not one */
@@ -45624,6 +45638,8 @@ function lsTeamFace(face) {
 }
 async function lsFaceFor(env, face, w, as) {
   if (!face || !face.file) return face;
+  /* the hunt's row and the hunter's note are asked for while the task is read, not after it */
+  const hP = face.file.hunt_id ? lsHuntRow(env, face.file.hunt_id).catch(() => null) : Promise.resolve(null), nP = face.file.hunt_id ? hiListerNotes(env, [face.file.hunt_id]).catch(() => ({})) : Promise.resolve({});
   const tk = face.file.task_id ? await env.DB.prepare('SELECT account, lower(assigned_to) AS who, status, created_at, deadline_pkt, details FROM tasks WHERE task_id = ?1').bind(face.file.task_id).first().catch(() => null) : null;
   /* owner, 1 Jan 2027: "the Details box the listers get in My Tasks: present it as it is on the Listing studio page". details is
      the task's own job card, the same text My Tasks draws its box from (the lister's limited pack, never the hunter's sums) */
@@ -45631,12 +45647,12 @@ async function lsFaceFor(env, face, w, as) {
   /* "show Supplier 1, Supplier 2 and Supplier 3 with their links": the hunt's three supplier links as the hunter gave them,
      each marked with what the studio read of it, and the hunt's own eBay link */
   try {
-    const h = face.file.hunt_id ? await lsHuntRow(env, face.file.hunt_id) : null, a = (face.facts || {}).ali || {}, alt = (face.facts || {}).alt || [];
+    const h = await hP, a = (face.facts || {}).ali || {}, alt = (face.facts || {}).alt || [];
     const links = h ? (h.links || []) : [a.url || (face.file.ae_pid ? 'https://www.aliexpress.com/item/' + face.file.ae_pid + '.html' : '')];
     face.sup = links.map((u, i) => { const url = lhUrl(u), pid = url ? aePid(url) : ''; return { n: i + 1, url, pid, main: pid && pid === String(face.file.ae_pid || '') ? 1 : 0, read: pid && (pid === String(face.file.ae_pid || '') ? !!a.title : alt.some(x => String(x.pid) === pid)) ? 1 : 0 }; }).filter(x => x.url);
     face.rival_url = h && h.ebay ? lhUrl(h.ebay) : '';
   } catch (e) { face.sup = []; }
-  if (face.file.hunt_id) face.hunter_note = (await hiListerNotes(env, [face.file.hunt_id]).catch(() => ({})))[face.file.hunt_id] || '';
+  if (face.file.hunt_id) face.hunter_note = ((await nP) || {})[face.file.hunt_id] || '';
   if (!w.all || as) { const s = await hiMetaGet(env, 'ls:staffai'); face.staffai = !!(s && s.v === 'on'); }
   return (!w.all || as) ? lsTeamFace(face) : face;
 }
