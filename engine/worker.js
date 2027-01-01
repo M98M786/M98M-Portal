@@ -41531,7 +41531,9 @@ async function haSchema(env) {
 /* where the Terapeak Chrome lives, in words a person can act on. 27 Dec 2026 (owner): the Chrome on the remote desktop
    where eBay is signed in as Hafiza. Until that night it was a Chrome signed in as Imtiaz, on a computer he does not
    open himself (it went off for hours on 23, 25 and 26 Dec), and these lines said "the remote desktop", which sent him
-   to the Azhar one. When the Terapeak Chrome moves, this line and the office PC's af_tp_resident.md change together. */
+   to the Azhar one. 1 Jan 2027 (owner: "it stays signed in on one of these computers; check all of them and start from where it is on"): the
+   reader now goes through the Chromes listed on the office PC (data/tp-places.json, never in this repo) by itself and works
+   in the first one where eBay greets Hafiza; the portal hears of it only when none is. This line names where to sign in then. */
 const HA_TP_WHERE = 'the remote desktop where eBay is signed in as Hafiza';
 const HA_LANE_KINDS = ['tp', 'ali'];
 const HA_LANE_QUIET_S = 150;    /* no sign of life for this long = the reader is not there (a restart is deaf about 45 s) */
@@ -41589,11 +41591,11 @@ function haLaneText(kind, L) {
   if (kind === 'robot') return 'AliExpress has been asking for a robot check in the office PC\u2019s Chrome' + (L && L.robot ? ' since ' + haUkClock(L.robot) + ' UK' : '') + '. Slide it in the tab called \u201cCAPTCHA Verification\u201d. Until then no picture search runs, and a hunt\u2019s supplier page is read only if AliExpress still serves it.';
   if (kind === 'tp' && L && L.why === 'limit') return 'eBay has closed Terapeak for this sign-in' + since + ': its number of reads a day is used up. It opens again at about 08:00 UK; the reader tries by itself at ' + haUkClock(L.until) + ' UK. Until then a new hunt comes without Terapeak; what was read before still shows.';
   if (kind === 'tp' && L && (L.why === 'signedout' || L.why === 'check')) return (L.why === 'check'
-    ? 'eBay has signed the Terapeak Chrome out and asks for its own security check' + since + '. To do once: open ' + HA_TP_WHERE + ', open eBay Seller Hub in Chrome, pass the check and sign in'
-    : 'eBay has signed the Terapeak Chrome out' + since + '. To do once: open ' + HA_TP_WHERE + ', open eBay Seller Hub in Chrome and sign in') +
+    ? 'eBay asks for its own security check in the Chrome that reads Terapeak' + since + '. To do once: open ' + HA_TP_WHERE + ', open eBay Seller Hub in Chrome, pass the check and sign in'
+    : 'eBay is not signed in as Hafiza in any Chrome the reader knows' + since + '; it has looked in all of them. To do once: open ' + HA_TP_WHERE + ', open eBay Seller Hub in Chrome and sign in') +
     ' with \u201cStay signed in\u201d ticked, then press \u201cI have signed in\u201d. Until then the reader leaves eBay alone and looks by itself at ' + haUkClock(L.until) + ' UK. Hunts can be submitted without the Terapeak boxes meanwhile.';
   if (kind === 'tp') return (L && L.why === 'browser')
-    ? 'Terapeak cannot be read' + since + ': the Terapeak Chrome is not connected to Claude. It is the Chrome on ' + HA_TP_WHERE + '. Open Chrome there (Seller Hub signed in); the reader carries on by itself within 5 minutes. Until then every hunt comes without Terapeak and without Demand Insights.'
+    ? 'Terapeak cannot be read' + since + ': none of the Chromes the reader knows is connected to Claude. Open Chrome on ' + HA_TP_WHERE + ' (Seller Hub signed in); the reader carries on by itself within 5 minutes. Until then every hunt comes without Terapeak and without Demand Insights.'
     : 'The Terapeak reader on the office PC has not answered' + since + '. The PC may be asleep, or the reader stopped. Until it is back every hunt comes without Terapeak and without Demand Insights.';
   return (L && L.why === 'browser')
     ? 'The supplier reader cannot reach the office PC\u2019s Chrome' + since + '. Open Chrome on the office PC; the reader carries on by itself within 5 minutes. Until then no supplier price, image or listing text is filled.'

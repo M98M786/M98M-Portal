@@ -1133,7 +1133,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270101-2151';
+var BUILD = '20270101-2336';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -19188,7 +19188,7 @@ VIEW_CSS.push(
       if (L.why === 'signedout' || L.why === 'check' || L.why === 'limit') {
         return { t: 'later \u00b7 not needed to submit', d: 'Terapeak is on hold' + since + '; this keyword is read by itself when it is back',
           s: L.why === 'limit' ? '<b>Terapeak is closed for today.</b> eBay\u2019s own number of reads a day is used up; it opens again at about 08:00 UK.'
-            : '<b>eBay has signed the Terapeak Chrome out' + since + (L.why === 'check' ? ' and asks for its security check' : '') + '.</b> To do once: open ' + esc(L.where || 'its computer') + ', open eBay Seller Hub in Chrome, ' + (L.why === 'check' ? 'pass the check and ' : '') + 'sign in with \u201cStay signed in\u201d ticked, then press the box below. Until then nothing opens eBay there' + (L.until ? '; the reader looks by itself at ' + esc(huUkClock(L.until)) + ' UK' : '') + '.', sign: L.why !== 'limit' };
+            : '<b>' + (L.why === 'check' ? 'eBay asks for its security check in the Chrome that reads Terapeak' : 'eBay is not signed in as Hafiza in any Chrome the reader knows') + since + '.</b> ' + (L.why === 'check' ? '' : 'It has looked in all of them. ') + 'To do once: open ' + esc(L.where || 'its computer') + ', open eBay Seller Hub in Chrome, ' + (L.why === 'check' ? 'pass the check and ' : '') + 'sign in with \u201cStay signed in\u201d ticked, then press the box below. Until then nothing opens eBay there' + (L.until ? '; the reader looks by itself at ' + esc(huUkClock(L.until)) + ' UK' : '') + '.', sign: L.why !== 'limit' };
       }
       return L.why === 'browser'
         ? { t: 'stopped · Terapeak Chrome not connected', d: 'the Terapeak Chrome' + where + ' is not connected' + since + ' — open Chrome there and this read lands by itself', s: '<b>Terapeak is not available.</b> The Terapeak Chrome is not connected' + since + '.' + (L.where ? ' It is the Chrome on ' + esc(L.where) + ': open Chrome there.' : ' Open Chrome on its computer.') + ' Until then a hunt comes without Terapeak and without Demand Insights; everything else fills as usual.' }

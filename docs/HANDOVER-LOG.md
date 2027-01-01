@@ -4878,3 +4878,13 @@ Engine: `lsTeamRows` returns `ai_at` = first `Written` time (no DDL). PC program
 `read` x4, `write` x4 (was 1 + 3; backup `ls_writer.v22.bak.py`); the PC has 8 GB, so no more write lanes there.
 **Not done, waits for the owner's word:** the single-listing floor (about 65 s reading + 150 s writing) is unchanged; cutting it means
 parallel reading inside `lsRead`, and writing in two halves at once (more writer use) or a second PC.
+
+## 2027-01-01 23:36 UTC · WINDOWS · Terapeak: the reader goes through every Chrome where Hafiza may be signed in
+
+Owner: eBay stays signed in as Hafiza on one of several computers; check all of them, start from wherever it is on, and do not stall to ask.
+**Found.** The reader knew one Chrome only (signed out), while another connected Chrome greeted "Hi Hafiza!" with Terapeak open.
+**Changed on the office PC (not in this repo).** `tp_places.py` + `data/tp-places.json` (the list; device ids stay there), `af_next.py` puts
+the Chrome to use into each Terapeak job, `af_lane.py tp next signedout|other|browser` names the next place, `af_tp_resident.md` follows it.
+Only a Chrome where eBay greets Hafiza is read. eBay's security check and its daily limit never move the reader. Backups `*.bak-0101b`.
+**Changed here.** Words only: `haLaneText`, the Product Hunt page's Management line, All instructions; one quoted check in `adtool-test.js`.
+The read limits of the entry of 1 Jan 21:00 are unchanged.

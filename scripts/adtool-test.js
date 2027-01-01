@@ -7492,7 +7492,7 @@ function run(argv) {
       laneB.indexOf('const HA_LANE_QUIET_S = 150;') >= 0 && laneB.indexOf('const HA_LANE_ROBOT_S = 900;') >= 0 && laneB.indexOf('const HA_LANE_STALE_MIN = 30;') >= 0 &&
       /* 27 Dec: the red line names the computer in words from one engine line, never "the remote desktop" alone (it sent the owner to the wrong one) */
       laneB.indexOf("const HA_TP_WHERE = 'the remote desktop where eBay is signed in as ") >= 0 && laneB.indexOf('out.tp.where = HA_TP_WHERE;') >= 0 &&
-      laneB.indexOf("the Terapeak Chrome is not connected to Claude. It is the Chrome on ' + HA_TP_WHERE + '. Open Chrome there (Seller Hub signed in)") >= 0 &&
+      laneB.indexOf("none of the Chromes the reader knows is connected to Claude. Open Chrome on ' + HA_TP_WHERE + ' (Seller Hub signed in)") >= 0 &&
       laneB.indexOf('Terapeak Chrome on the remote desktop is not connected') < 0 && pageH.indexOf('Terapeak Chrome on the remote desktop') < 0 &&
       pageH.indexOf("var where = L.where ? ' on ' + L.where : '';") >= 0 && pageH.indexOf("(L.where ? ' It is the Chrome on ' + esc(L.where) + ': open Chrome there.' : ' Open Chrome on its computer.')") >= 0 &&
       laneB.indexOf('if (!force && m && Date.now() - m.at < 40000) return;') >= 0 &&
