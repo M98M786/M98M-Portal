@@ -35989,27 +35989,49 @@ async function itemSupplierLinks(env, list) {
   for (const rs of await Promise.all(jobs)) for (const f of (rs.results || [])) links[String(f.item_id)] = { cur: String(f.current_sup || ''), s1: String(f.sup1_link || ''), s2: String(f.sup2_link || ''), s3: String(f.sup3_link || '') };
   return links;
 }
-/* the ads map's points: [item id, account, title, ad spend, left after ads, refunded, orders]; the last two only on a product whose
+/* HOW LONG AGO EACH LISTING WAS LAUNCHED (owner, 1 Jan 2027: "one week its own column, two weeks, three weeks, a month, two months,
+   three months, and everything after three months together"). Full UK days since eBay's own start date; where eBay gave none, the
+   day the portal first saw the listing (src 1). Every listing falls in exactly one box, so the boxes add up to the group. */
+const PAG_AGES = [['w1', 0, 7], ['w2', 8, 14], ['w3', 15, 21], ['m1', 22, 30], ['m2', 31, 60], ['m3', 61, 90], ['old', 91, Infinity]];
+function pagAgeKey(days) { const a = days >= 0 ? PAG_AGES.find(x => days >= x[1] && days <= x[2]) : null; return a ? a[0] : 'none'; }
+function pagAgeSum(rows, ageOf) {
+  const by = {};
+  for (const k of PAG_AGES.map(x => x[0]).concat('none')) by[k] = { k, n: 0, month: 0, spend: 0 };
+  for (const r of rows) { const b = by[pagAgeKey(ageOf(r.item_id))]; b.n++; b.month += pagN((r.nums || {}).month); b.spend += pagN((r.nums || {}).ad_all); }
+  return Object.values(by).map(b => ({ k: b.k, n: b.n, month: pagR2(b.month), spend: pagR2(b.spend) }));
+}
+async function pagBorn(env) {
+  return memo('pag:born', 600000, async () => {
+    const out = {};
+    for (const r of ((await env.DB.prepare("SELECT item_id, COALESCE(start_time, '') AS s, COALESCE(first_seen, '') AS f FROM items_api WHERE status = 'ACTIVE'").all()).results || [])) {
+      const raw = String(r.s || r.f).trim(); if (!raw) continue;
+      const t = Date.parse(raw.length === 10 ? raw + 'T12:00:00Z' : /(Z|[+-]\d\d:?\d\d)$/.test(raw) ? raw : raw.replace(' ', 'T') + 'Z');
+      if (isFinite(t)) out[String(r.item_id)] = { day: ukDate(new Date(t).toISOString()), src: r.s ? 0 : 1 };
+    }
+    return out;
+  });
+}
+/* the ads map's points: [item id, account, title, ad spend, left after ads, group, days since launch (-1 = not known), refunded, orders]; the last two only on a product whose
    refund rate over 90 days is high (the same reading as Product Returns). Listings with no ad spend or no cost are counted. */
-function pagMapPoints(all, high) {
+function pagMapPoints(all, high, ageOf) {
   const pts = [], none = {};
   for (const r of all) {
     const spend = pagN((r.nums || {}).ad_all), a = (none[r.account] = none[r.account] || { nocost: 0, nocost_spend: 0, noads: 0 });
     if (r.p0 === null || r.p0 === undefined) { a.nocost++; a.nocost_spend = pagR2(a.nocost_spend + spend); continue; }
     if (spend < 0.005) { a.noads++; continue; }
-    const h = (high || {})[r.item_id], p = [r.item_id, r.account, String(r.title || '').slice(0, 70), pagR2(spend), pagR2(r.nums.month)];
+    const h = (high || {})[r.item_id], p = [r.item_id, r.account, String(r.title || '').slice(0, 70), pagR2(spend), pagR2(r.nums.month), String(r.group || ''), ageOf ? ageOf(r.item_id) : -1];
     if (h) p.push(h[0], h[1]);
     pts.push(p);
   }
   return { pts, left: none };
 }
-async function pagMap(env, all, at) {
+async function pagMap(env, all, at, ageOf) {
   const high = await memo('pag:refhigh', 600000, async () => {
     const out = {};
     for (const g of rrFold(await rrRows(env, adtAddDays(ukDate(''), -89), '')).list) if (g.rate >= RR_HIGH) for (const id of g.item_ids) out[id] = [g.refunded, g.orders];
     return out;
   }).catch(() => null);
-  return Object.assign(pagMapPoints(all, high), { refunds_read: !!high, high_rate: RR_HIGH, at });
+  return Object.assign(pagMapPoints(all, high, ageOf), { refunds_read: !!high, high_rate: RR_HIGH, at });
 }
 /* REFUND RATE BY PRODUCT (owner, 1 Jan 2027: "build both"): refunded orders / orders x 100, by the day the order was PLACED, so a
    refund is always counted against its own order. Products fold across accounts by title, as the rest of Product Returns does.
@@ -55390,11 +55412,17 @@ const ROUTES = {
       /* THE ADS MAP (owner, 1 Jan 2027): every listing with ad spend as one point, spend across and what was left after ads up. A
          listing with no cost on record has no height, so it is counted beside the map, never drawn at £0. */
       let map;
-      if (p.map) map = await pagMap(ctx.env, all, B.at);
+      const born = await pagBorn(ctx.env), today = ukDate('');
+      const ageOf = (id) => { const b = born[String(id)]; return b ? Math.max(0, Math.round((Date.parse(today) - Date.parse(b.day)) / 86400000)) : -1; };
+      if (p.map) map = await pagMap(ctx.env, all, B.at, ageOf);
+      /* the boxes count the whole group; the list is the box picked */
+      const ages = pagAgeSum(picked, ageOf), age = String(p.age || '');
+      const list = age ? picked.filter(r => pagAgeKey(ageOf(r.item_id)) === age) : picked;
       const offset = Math.max(0, Math.floor(pagN(p.offset))), limit = Math.max(1, Math.min(60, Math.floor(pagN(p.limit)) || 30));
       const accounts = {};
       for (const r of all) accounts[r.account] = 1;
-      return { rows: picked.slice(offset, offset + limit), total: picked.length, offset, limit, counts,
+      return { rows: list.slice(offset, offset + limit).map(r => Object.assign({}, r, { age: ageOf(r.item_id), born: (born[r.item_id] || {}).day || '', born_src: (born[r.item_id] || {}).src || 0 })),
+        total: list.length, offset, limit, counts, ages, age,
         loss_month: pagR2(lossMonth), kept_month: pagR2(okMonth), accounts: Object.keys(accounts).filter(Boolean).sort(),
         from: B.from, to: B.to, days: B.days, at: B.at, general_pct: ADTOOL_PPC.general_bid_pct, split: ADTOOL_PPC.price_split_gbp, gen_keep: PAG_GEN_KEEP, map };
     },

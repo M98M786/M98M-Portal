@@ -1133,7 +1133,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270101-1939';
+var BUILD = '20270101-2040';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -17230,6 +17230,11 @@ VIEW_CSS.push(
     '.pag-q{padding:8px 11px;border:1px solid var(--gold-line);border-radius:10px;background:var(--panel);color:var(--text);font:inherit;font-size:12.5px;min-width:230px}' +
     '.pag-rules{border:1px solid var(--gold-line);border-radius:11px;background:var(--panel);padding:8px 13px;margin-bottom:12px;font-size:12.5px;color:var(--text-2)}' +
     '.pag-rules summary{cursor:pointer;font-weight:800;color:var(--text)}.pag-rules ul{margin:8px 0 2px;padding-left:18px;line-height:1.6}' +
+    /* 1 Jan 2027: the launch-age boxes, and each listing's launch line */
+    '.pag-ages{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:9px;margin:0 0 12px}' +
+    '.pag-age{padding:10px 12px;border:1px solid var(--gold-line);border-radius:11px;background:var(--panel);color:var(--text-2);font:inherit;font-size:12px;text-align:left;cursor:pointer;font-variant-numeric:tabular-nums;line-height:1.5}.pag-age:hover{border-color:var(--gold-a)}' +
+    '.pag-age.on{border-color:var(--gold-a);background:rgba(233,169,60,.12)}.pag-age u{display:block;text-decoration:none;font-weight:800;color:var(--text);font-size:12.5px}.pag-age em{display:block;font-style:normal;font-size:10.5px;color:var(--text-3)}' +
+    '.pag-age strong{display:block;font-size:22px;line-height:1.3;color:var(--text)}.pag-age span{display:block}.pag-age span b{color:var(--text)}.pag-born{font-size:11px;color:var(--text-3);font-weight:700;margin-top:4px}' +
     /* 1 Jan 2027: the ads map */
     '.pgm{position:relative;border:1px solid var(--gold-line);border-radius:12px;background:var(--panel);padding:12px 14px;margin:0 0 12px}.pgm h3{margin:0 0 6px;font-size:14px;font-weight:800;color:var(--text)}' +
     '.pgm svg{display:block;width:100%;touch-action:pan-y}.pgm svg text{font-family:inherit;font-size:11px;fill:var(--text-3)}.pgm svg text.q{font-size:12px;font-weight:800;fill:var(--text);paint-order:stroke;stroke:var(--bg0);stroke-width:4px;stroke-linejoin:round}' +
@@ -17527,7 +17532,24 @@ VIEW_CSS.push(
 
   /* ================= the page: every live listing, loss-makers first ================= */
   var GROUPS = [['all', 'All listings'], ['loss', 'Losing money after ads'], ['act', 'Click ads not paying'], ['thin', 'Under target'], ['ok', 'Worth running'], ['quiet', 'No sale in 30 days'], ['nocost', 'Cost missing']];
-  var S = { group: 'loss', account: '', q: '', rows: [], total: 0, d: null, open: {}, busy: false, first: true };
+  /* HOW LONG AGO IT WAS LAUNCHED (owner, 1 Jan 2027): the group picked, cut into his seven columns; they add up to the group */
+  var AGES = [['w1', '1 week', '0 to 7 days'], ['w2', '2 weeks', '8 to 14 days'], ['w3', '3 weeks', '15 to 21 days'], ['m1', '1 month', '22 to 30 days'], ['m2', '2 months', '31 to 60 days'], ['m3', '3 months', '61 to 90 days'], ['old', 'Over 3 months', '91 days or more'], ['none', 'Launch date missing', '']];
+  function nameIn(L, k) { for (var i = 0; i < L.length; i++) { if (L[i][0] === k) { return L[i][1]; } } return ''; }
+  function pounds(v) { return '\u00a3' + Math.abs(num(v)).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function ageBoxes(d) {
+    var by = {}, all = { n: 0, month: 0, spend: 0 };
+    (d.ages || []).forEach(function (a) { by[a.k] = a; all.n += num(a.n); all.month += num(a.month); all.spend += num(a.spend); });
+    var one = function (k, name, days, a) {
+      return '<button type="button" class="pag-age' + (S.age === k ? ' on' : '') + '" data-pag-age="' + k + '" aria-pressed="' + (S.age === k) + '"><u>' + name + '</u><em>' + days + '</em><strong>' + num(a.n) + '</strong>' +
+        (S.group === 'nocost' ? '' : '<span>' + (num(a.month) < -0.004 ? 'Lose <b class="pag-neg">' : 'Keep <b>') + pounds(a.month) + '</b></span>') + '<span>Ads <b>' + pounds(a.spend) + '</b></span></button>';
+    };
+    return '<div class="pag-ages">' + one('', 'All ages', 'since launch', all) + AGES.filter(function (a) { return a[0] !== 'none' || (by.none && by.none.n); }).map(function (a) { return one(a[0], a[1], a[2], by[a[0]] || {}); }).join('') + '</div>';
+  }
+  function bornLine(r) {
+    if (!r.born) { return '<div class="pag-born">Launch date missing</div>'; }
+    return '<div class="pag-born">' + (r.born_src ? 'First seen ' : 'Launched ') + esc(dayWords(r.born) + ' ' + r.born.slice(0, 4)) + ' \u00b7 ' + (r.age === 0 ? 'today' : r.age + (r.age === 1 ? ' day ago' : ' days ago')) + '</div>';
+  }
+  var S = { group: 'loss', age: '', account: '', q: '', rows: [], total: 0, d: null, open: {}, busy: false, first: true };
   /* THE ADS MAP (owner, 1 Jan 2027): one mark per live listing with ad spend. Across: what its ads cost in the 30 days. Up: what it
      kept after them. Both axes are square-root scales, so many small listings and a few big ones are readable together. It follows
      the account boxes; a click on a mark opens that listing's own graph. */
@@ -17536,6 +17558,7 @@ VIEW_CSS.push(
     api('profitAdsBoard', { map: 1, group: 'all', limit: 1 }).then(function (d) { MAP = d; MAPERR = ''; mapPaint(); })
       ['catch'](function (e) { MAPERR = (e && e.message) || 'no answer'; mapPaint(); });
   }
+  function ageKey(n) { return n < 0 ? 'none' : n <= 7 ? 'w1' : n <= 14 ? 'w2' : n <= 21 ? 'w3' : n <= 30 ? 'm1' : n <= 60 ? 'm2' : n <= 90 ? 'm3' : 'old'; }
   function mapPaint() {
     var box = $('pagMap'); if (!box) { return; }
     if (!MAP || !MAP.map) {
@@ -17543,7 +17566,7 @@ VIEW_CSS.push(
       var ag = $('pgmAgain'); if (ag) { ag.onclick = function () { MAPERR = ''; mapPaint(); mapLoad(); }; }
       return;
     }
-    var M = MAP.map, pts = (M.pts || []).filter(function (p) { return !S.account || p[1] === S.account; }), un = { nocost: 0, nocost_spend: 0, noads: 0 };
+    var M = MAP.map, pts = (M.pts || []).filter(function (p) { return (!S.account || p[1] === S.account) && (!S.age || (p[5] === S.group || S.group === 'all') && ageKey(p[6]) === S.age); }), un = { nocost: 0, nocost_spend: 0, noads: 0 };
     Object.keys(M.left || {}).forEach(function (a) { if (!S.account || a === S.account) { Object.keys(un).forEach(function (k) { un[k] += num(M.left[a][k]); }); } });
     var W = Math.max(320, Math.round(box.clientWidth || 1000) - 30), H = W < 620 ? 340 : 430, L = 54, R = 16, T = 20, B = 42, pw = W - L - R, ph = H - T - B;
     var rt = function (v) { return v < 0 ? -Math.sqrt(-v) : Math.sqrt(v); }, hi = 1, lo = -1, xm = 1;
@@ -17555,7 +17578,7 @@ VIEW_CSS.push(
       var x = X(p[3]), y = Y(p[4]);
       if (p[4] < 0) { loss++; lossSum += p[4]; marks += '<path d="M' + x.toFixed(1) + ' ' + (y - 4.6).toFixed(1) + 'l4.6 8h-9.2z" fill="var(--bad)" fill-opacity=".72"/>'; }
       else { win++; winSum += p[4]; marks += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.7" fill="var(--ok)" fill-opacity=".62"/>'; }
-      if (p[6]) { ring++; rings += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="8" fill="none" stroke="var(--warn)" stroke-width="2"/>'; }
+      if (p[8]) { ring++; rings += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="8" fill="none" stroke="var(--warn)" stroke-width="2"/>'; }
     });
     var big = function (v) { return '\u00a3' + Math.abs(v).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
     var wrd = function (v) { return (v < 0 ? '\u2212' : '') + '\u00a3' + Math.abs(v); };
@@ -17567,9 +17590,9 @@ VIEW_CSS.push(
     g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" stroke="var(--text-2)" stroke-width="1.5"/><text x="' + (L - 7) + '" y="' + (Y(0) + 4).toFixed(1) + '" text-anchor="end" style="fill:var(--text);font-weight:800">\u00a30</text>' +
       '<text x="' + (L + pw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">Ad spend in the 30 days</text><text x="' + L + '" y="' + (T - 7) + '">Left after ads</text>';
     var key = function (s) { return '<svg viewBox="0 0 12 12" aria-hidden="true">' + s + '</svg>'; };
-    box.innerHTML = '<div class="pgm"><h3>Ads map</h3><div class="pgm-l"><span>' + key('<path d="M6 1l5 9H1z" fill="var(--bad)"/>') + '<b>' + loss + '</b> lose <b>' + big(lossSum) + '</b></span><span>' + key('<circle cx="6" cy="6" r="4.5" fill="var(--ok)"/>') + '<b>' + win + '</b> keep <b>' + big(winSum) + '</b></span>' +
+    box.innerHTML = '<div class="pgm"><h3>Ads map' + (S.age ? ': ' + nameIn(GROUPS, S.group) + ', ' + nameIn(AGES, S.age).toLowerCase() : '') + '</h3><div class="pgm-l"><span>' + key('<path d="M6 1l5 9H1z" fill="var(--bad)"/>') + '<b>' + loss + '</b> lose <b>' + big(lossSum) + '</b></span><span>' + key('<circle cx="6" cy="6" r="4.5" fill="var(--ok)"/>') + '<b>' + win + '</b> keep <b>' + big(winSum) + '</b></span>' +
       (M.refunds_read ? '<span>' + key('<circle cx="6" cy="6" r="4.6" fill="none" stroke="var(--warn)" stroke-width="2"/>') + '<b>' + ring + '</b> with high refunds</span>' : '<span>Refund marks could not be read just now</span>') +
-      '<span>Not on the map, cost missing: <b>' + un.nocost + '</b>' + (un.nocost_spend > 0.004 ? ' (' + big(un.nocost_spend) + ' of ads)' : '') + '</span></div>' +
+      (S.age ? '' : '<span>Not on the map, cost missing: <b>' + un.nocost + '</b>' + (un.nocost_spend > 0.004 ? ' (' + big(un.nocost_spend) + ' of ads)' : '') +'</span>') + '</div>' +
       (pts.length ? '<svg id="pgmSvg" viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '" role="img" aria-label="Ad spend against money left after ads: ' + loss + ' listings lose, ' + win + ' keep">' + g + marks + rings + '<text class="q" x="' + (W - R - 4) + '" y="' + (T + 10) + '" text-anchor="end">Spends and keeps money</text><text class="q" x="' + (W - R - 4) + '" y="' + (H - B - 8) + '" text-anchor="end">Spends and loses money</text>' + '<circle id="pgmOn" r="7" fill="none" stroke="var(--text)" stroke-width="2" visibility="hidden"/></svg>' : '<div class="empty">No listing with ad spend and a known cost here.</div>') + '<div class="pgm-tip" id="pgmTip"></div></div>';
     var s = $('pgmSvg'), tip = $('pgmTip'), on = $('pgmOn'); if (!s) { return; }
     var near = function (e) {
@@ -17582,7 +17605,7 @@ VIEW_CSS.push(
       var p = near(e); if (!p) { hide(); return; }
       var x = X(p[3]), y = Y(p[4]);
       on.setAttribute('cx', x); on.setAttribute('cy', y); on.setAttribute('visibility', 'visible'); s.style.cursor = 'pointer';
-      tip.innerHTML = '<b>' + esc(p[2] || p[0]) + '</b><br>' + esc(p[1]) + '<br>Ads ' + gbp(p[3]) + ', ' + keeps(p[4]) + (p[6] ? '<br>Refunds: ' + p[5] + ' of ' + p[6] + ' orders' : '');
+      tip.innerHTML = '<b>' + esc(p[2] || p[0]) + '</b><br>' + esc(p[1]) + '<br>Ads ' + gbp(p[3]) + ', ' + keeps(p[4]) + (p[6] >= 0 ? '<br>Launched ' + (p[6] === 0 ? 'today' : p[6] + (p[6] === 1 ? ' day ago' : ' days ago')) : '') + (p[8] ? '<br>Refunds: ' + p[7] + ' of ' + p[8] + ' orders' : '');
       tip.style.display = 'block';
       var k = s.getBoundingClientRect().width / W, px = 14 + x * k, top = s.getBoundingClientRect().top - s.parentNode.getBoundingClientRect().top + y * k;
       tip.style.left = Math.max(6, x > W / 2 ? px - tip.offsetWidth - 14 : px + 14) + 'px'; tip.style.top = Math.max(6, top - tip.offsetHeight / 2) + 'px';
@@ -17597,12 +17620,12 @@ VIEW_CSS.push(
     if (S.busy) { return; }
     S.busy = true;
     var off = more ? S.rows.length : 0;
-    api('profitAdsBoard', { group: S.group, account: S.account, q: S.q, offset: off, limit: 30 }).then(function (d) {
+    api('profitAdsBoard', { group: S.group, age: S.age, account: S.account, q: S.q, offset: off, limit: 30 }).then(function (d) {
       S.busy = false; S.d = d; S.total = d.total || 0;
       window.PAG.seed(d.rows, { from: d.from, to: d.to, at: d.at });
       S.rows = more ? S.rows.concat(d.rows || []) : (d.rows || []);
       /* the first look opens on the loss-makers; a desk with none opens on everything */
-      if (S.first && !more && S.group === 'loss' && !S.rows.length && d.counts && d.counts.all) { S.first = false; S.group = 'all'; load(false); return; }
+      if (S.first && !more && S.group === 'loss' && !S.age && !S.rows.length && d.counts && d.counts.all) { S.first = false; S.group = 'all'; load(false); return; }
       if (S.first && S.rows.length) { S.open[String(S.rows[0].item_id)] = true; }
       S.first = false;
       paint();
@@ -17615,7 +17638,7 @@ VIEW_CSS.push(
     var id = String(r.item_id), n = r.nums || {}, a = (r.marks || {}).all, open = !!S.open[id];
     var cell = typeof adtProductCell === 'function' ? adtProductCell(r, { pag: false }) : esc(r.title || id);
     var numBox = function (l, v) { return '<div>' + l + '<b>' + v + '</b></div>'; };
-    return '<div class="pag-row"><div class="pag-rt" data-pag-row="' + esc(id) + '"><div class="pc">' + cell + '</div>' + mini(r) +
+    return '<div class="pag-row"><div class="pag-rt" data-pag-row="' + esc(id) + '"><div class="pc">' + cell + bornLine(r) + '</div>' + mini(r) +
       '<div class="pag-nums">' + numBox('Before ads', money(r.p0)) + numBox('Ads an order', a && a.x !== null ? gbp(a.x) : '\u2014') + numBox('After ads', a && a.y !== null && a.y !== undefined ? money(a.y) : '\u2014') +
       numBox('Sold 30d', String(num(n.units))) + numBox('After ads, 30d', r.p0 === null || r.p0 === undefined ? '\u2014' : money(n.month)) + '</div>' +
       '<span class="pag-pill' + toneCls(r.tone) + '"><i></i>' + esc(r.head || '') + '</span></div>' +
@@ -17624,15 +17647,16 @@ VIEW_CSS.push(
   function paint() {
     var box = $('pagBody'), d = S.d; if (!box || !d) { return; }
     var c = d.counts || {}, h = '';
-    h += '<div class="pag-boxes">' + GROUPS.map(function (g) { return '<button type="button" class="pag-b' + (S.group === g[0] ? ' on' : '') + '" data-pag-group="' + g[0] + '">' + g[1] + ' <b>' + num(c[g[0]]) + '</b></button>'; }).join('') + '</div>';
+    h += '<div class="pag-boxes">' + GROUPS.map(function (g) { return '<button type="button" class="pag-b' + (S.group === g[0] ? ' on' : '') + '" data-pag-group="' + g[0] + '">' + g[1] + ' <b>' + num(c[g[0]]) + '</b></button>'; }).join('') + '</div>' + ageBoxes(d);
     h += '<div class="pag-boxes">' + [''].concat(d.accounts || []).map(function (a) { return '<button type="button" class="pag-b' + (S.account === a ? ' on' : '') + '" data-pag-acct="' + esc(a) + '">' + esc(a || 'Every account') + '</button>'; }).join('') +
       '<input class="pag-q" id="pagQ" type="search" placeholder="Item id or part of a title, then Enter" value="' + esc(S.q) + '"></div>';
-    h += '<div class="pag-sum">The ' + num(c.loss) + ' listings losing money after ads lose <b class="pag-neg">' + gbp(Math.abs(num(d.loss_month))) + '</b> between them over the 30 days to ' + esc(dayWords(d.to)) + '. Showing ' + S.rows.length + ' of ' + S.total + ', the biggest loss first.</div>';
+    h += '<div class="pag-sum">The ' + num(c.loss) + ' listings losing money after ads lose <b class="pag-neg">' + gbp(Math.abs(num(d.loss_month))) + '</b> between them over the 30 days to ' + esc(dayWords(d.to)) + '. Showing ' + S.rows.length + ' of ' + S.total + (S.age ? ' launched in the box picked' : '') + ', the biggest loss first.</div>';
     h += S.rows.length ? S.rows.map(rowHtml).join('') : '<div class="card"><div class="bd">No listing is in this group.</div></div>';
     if (S.rows.length < S.total) { h += '<button type="button" class="pag-b" id="pagMore">Show 30 more</button>'; }
     box.innerHTML = h;
     var st = $('pagStamp'); if (st) { st.textContent = 'every live listing \u00b7 the 30 days to ' + dayWords(d.to) + ' \u00b7 read ' + (d.at ? new Date(d.at).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' }) + ' UK' : ''); }
-    box.querySelectorAll('[data-pag-group]').forEach(function (b) { b.onclick = function () { S.group = b.getAttribute('data-pag-group'); S.open = {}; load(false); }; });
+    box.querySelectorAll('[data-pag-group]').forEach(function (b) { b.onclick = function () { if (S.busy) { return; } S.group = b.getAttribute('data-pag-group'); S.age = ''; S.open = {}; load(false); mapPaint(); }; });
+    box.querySelectorAll('[data-pag-age]').forEach(function (b) { b.onclick = function () { if (S.busy) { return; } S.age = b.getAttribute('data-pag-age'); S.open = {}; load(false); mapPaint(); }; });
     box.querySelectorAll('[data-pag-acct]').forEach(function (b) { b.onclick = function () { S.account = b.getAttribute('data-pag-acct'); S.open = {}; load(false); mapPaint(); }; });
     box.querySelectorAll('[data-pag-row]').forEach(function (b) { b.onclick = function (e) { if (e.target.closest('a,button')) { return; } var k = b.getAttribute('data-pag-row'); S.open[k] = !S.open[k]; paint(); }; });
     var q = $('pagQ'); if (q) { q.onkeydown = function (e) { if (e.key === 'Enter') { S.q = q.value.trim(); S.open = {}; load(false); } }; q.onsearch = function () { if (q.value.trim() !== S.q) { S.q = q.value.trim(); load(false); } }; }
@@ -17654,12 +17678,13 @@ VIEW_CSS.push(
         '<li>Losing money after ads comes first, the biggest loss over the 30 days leading. Then click ads that are not paying, listings under the calculator\u2019s target, those worth running, those with no sale, and those with no cost.</li>' +
         '<li>Beside the graph is one ROAS box and nothing else: break-even ROAS, target ROAS, current ROAS (the 30 days), all time, the last 7 days and the last 3. Red is under break-even, amber is between break-even and target, green is at or above target.</li>' +
         '<li>The ads map shows every live listing that spent on ads: ad spend across, what it kept or lost after ads up. The axes are stretched at the small end. An amber ring is a product with 20 or more orders and 10% or more of them refunded over 90 days, as on Product Returns. Listings with no cost on record are counted beside the map, never drawn at \u00a30.</li>' +
+        '<li>The launch boxes split the group picked by days since launch: 0 to 7, 8 to 14, 15 to 21, 22 to 30, 31 to 60, 61 to 90, and 91 or more. They add up to the group. The launch date is eBay\u2019s start date, or the day the portal first saw the listing when eBay gave none (\u201cFirst seen\u201d). The money is always the same 30 days, so a listing under 30 days old shows its whole life so far. A box also narrows the list and the ads map.</li>' +
         '<li>The sentence on each listing is advice. Nothing on this page pauses, moves or prices anything; the ad rules and the people who run them do that.</li>' +
         '<li>The same box opens by itself on Product history, the Ads command centre, the Peak pages and the Price revision card, and as a small line beside products on the other advertising pages.</li></ul></details>' +
         '<div id="pagMap" class="enter d2"></div>' +
         '<div id="pagBody" class="enter d2"><div class="spinner"></div></div>';
     },
-    init: function () { S.first = true; S.open = {}; S.rows = []; mapPaint(); load(false); mapLoad(); }
+    init: function () { S.first = true; S.age = ''; S.open = {}; S.rows = []; mapPaint(); load(false); mapLoad(); }
   };
 })();
 
@@ -25565,6 +25590,7 @@ function enterApp(user){
          one of them stands unchanged in the /ads/ portal, same files, same data. */
       /* 7 Dec, later (owner): Traffic pinned again */
       keys: ['traffic', 'overview', 'adtoolOverview', 'soldRoas', 'dashboard',   /* 31 Dec 2026 (owner): Sold listings ROAS right under Advertising overview */
+             'profitAds',   /* 1 Jan 2027 (owner): Profit after ads pinned right under Sales analysis */
              /* 27 Dec 2026 (owner): "build me a page in the portal on which I can run marketing" */
              'mktDesk',
              /* 10 Dec (owner): Ads command centre back in this portal, right under Sales analysis */
