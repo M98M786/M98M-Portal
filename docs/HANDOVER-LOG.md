@@ -4878,3 +4878,15 @@ Engine: `lsTeamRows` returns `ai_at` = first `Written` time (no DDL). PC program
 `read` x4, `write` x4 (was 1 + 3; backup `ls_writer.v22.bak.py`); the PC has 8 GB, so no more write lanes there.
 **Not done, waits for the owner's word:** the single-listing floor (about 65 s reading + 150 s writing) is unchanged; cutting it means
 parallel reading inside `lsRead`, and writing in two halves at once (more writer use) or a second PC.
+
+## 1 Jan 2027 (late night): Listing studio: the reading inside the Engine runs side by side
+
+Owner: "Faster reading: the Engine reads the suppliers and eBay side by side instead of in turn ... go ahead."
+**Found first** (`ls_log` of the eight listings of 17:33 UTC): a reading took 17.8 to 64.1 s with only 4 to 10 eBay calls, so eBay was not the slow part;
+after the `Read` line another 0 to 26 s passed before `Sent to the writer` (database writes).
+**Changed in `lsRead`** (no DDL, nothing read is dropped): the hunt's second and third supplier (`lsAliPics`) are asked in the same moment as the first
+(they were asked one after another, after everything else; one that fails there is asked once more at the old place, as before);
+the main keyword's count joins the other counts, and one phrase is asked of eBay once; `lsMainsFill` counts the five keywords and fetches their
+Terapeak readings side by side, then files rows and Terapeak requests in the old order (scratch test `mains-test.mjs`: old and new give the same rows and requests in six cases).
+The `Read` log line now names where its seconds went (supplier, other suppliers, competitor, market, specifics, our adverts, typed searches, buyers, counts, five keywords, working out);
+parts that run side by side overlap, so they add up to more than the total.
