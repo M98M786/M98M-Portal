@@ -1133,7 +1133,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270101-2043';
+var BUILD = '20270101-2058';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -32121,7 +32121,7 @@ VIEWS.dashboard = {
     '.hb-plot{position:relative;margin-top:6px}.hb-plot svg{display:block;width:100%;height:auto;outline:none;touch-action:pan-y}.hb-plot svg:focus-visible{outline:1px solid var(--gold-line-hi);border-radius:6px}' +
     '.hb-g{stroke:var(--hb-grid);stroke-width:1}.hb-ax{fill:var(--text-3);font-size:10.5px;font-weight:600}.hb-pt{fill:var(--text-2);font-size:11px;font-weight:800}.hb-cross{stroke:var(--text-2);stroke-width:1}' +
     '.hb-leg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:11.5px;color:var(--text-2);font-weight:600;margin:2px 0 4px}.hb-leg span{display:inline-flex;align-items:center;gap:6px}' +
-    '.hb-k{display:inline-block;width:16px;height:0;border-top:2px solid var(--hb-s1);flex:none}.hb-k.s2{border-top-color:var(--hb-s2)}.hb-k.mute{border-top-color:var(--hb-mute)}.hb-k.dash{border-top-style:dashed}.hb-k.bar{height:9px;width:10px;border-top:0;background:var(--hb-s1);border-radius:2px}' +
+    '.hb-k{display:inline-block;width:16px;height:0;border-top:2px solid var(--hb-s1);flex:none}.hb-k.s2{border-top-color:var(--hb-s2)}.hb-k.mute{border-top-color:var(--hb-mute)}.hb-k.dash{border-top-style:dashed}.hb-k.bar{height:9px;width:10px;border-top:0;background:var(--hb-s1);border-radius:2px}.hb-k.range{height:9px;width:14px;border-top:0;background:var(--hb-s1);opacity:.35;border-radius:2px}' +
     '.hb-tip{position:absolute;z-index:5;pointer-events:none;background:var(--bg1);border:1px solid var(--gold-line-hi);border-radius:8px;padding:6px 10px;font-size:11.5px;min-width:130px;box-shadow:0 6px 18px rgba(0,0,0,.35)}' +
     '.hb-tip-h{font-weight:700;color:var(--text-2);margin-bottom:3px}.hb-tip-r{display:flex;align-items:center;gap:7px;white-space:nowrap;color:var(--text-3)}.hb-tip-r b{color:var(--text)}' +
     '.hb-tbl{margin-top:4px;font-size:11.5px}.hb-tbl summary,.hb-how summary{cursor:pointer;color:var(--text-3);font-weight:700;font-size:11.5px}.hb-tbl .scroll{max-height:240px;overflow:auto;margin-top:6px}' +
@@ -32821,7 +32821,7 @@ VIEWS.dashboard = {
     var top0 = 0, botN = 0;
     o.panels.forEach(function (p, pi) {
       var top = y + 18, h = p.h, bot = top + h, vals = [], base = 0, hi, nice, t, gy;
-      p.series.forEach(function (s) { s.v.forEach(function (v) { if (v != null && isFinite(v)) { vals.push(v); } }); });
+      p.series.forEach(function (s) { s.v.forEach(function (v) { if (v != null && isFinite(v)) { vals.push(v); } }); });   /* a range's v is its upper edge */
       (p.refs || []).forEach(function (r) { vals.push(r.y); });
       var mx = vals.length ? Math.max.apply(null, vals) : 1, mn = vals.length ? Math.min.apply(null, vals) : 0;
       if (p.zero) { nice = hbNice(mx); hi = nice.top; }
@@ -32847,6 +32847,11 @@ VIEWS.dashboard = {
             x = xc(i) - bw / 2; yy = ys(v); var hh = Math.max(1, bot - yy), r2 = Math.min(rr, hh);
             out.push('<path d="M' + x.toFixed(1) + ' ' + bot + 'V' + (yy + r2).toFixed(1) + 'q0 -' + r2.toFixed(1) + ' ' + r2.toFixed(1) + ' -' + r2.toFixed(1) + 'h' + (bw - 2 * r2).toFixed(1) + 'q' + r2.toFixed(1) + ' 0 ' + r2.toFixed(1) + ' ' + r2.toFixed(1) + 'V' + bot + 'z" style="fill:' + (s.hl && !s.hl(i) ? 'var(--hb-mute)' : col) + ';opacity:' + (s.soft ? '.42' : '1') + '"/>');
           }
+        } else if (s.kind === 'range') {
+          /* a shaded band between two edges: lo and v (the upper one) */
+          var up = '', dn = '';
+          for (i = 0; i < n; i++) { if (s.v[i] == null || s.lo[i] == null) { continue; } up += (up ? 'L' : 'M') + xc(i).toFixed(1) + ' ' + ys(s.v[i]).toFixed(1); dn = 'L' + xc(i).toFixed(1) + ' ' + ys(s.lo[i]).toFixed(1) + dn; }
+          if (up) { out.push('<path d="' + up + dn + 'z" style="fill:' + col + ';opacity:.2"/>'); }
         } else {
           for (i = 0; i < n; i++) {
             v = s.v[i]; if (v == null || !isFinite(v)) { pen = false; continue; }
@@ -32855,8 +32860,8 @@ VIEWS.dashboard = {
           if (s.kind === 'area' && first >= 0) { out.push('<path d="' + d + 'L' + xc(last).toFixed(1) + ' ' + bot + 'L' + xc(first).toFixed(1) + ' ' + bot + 'z" style="fill:' + col + ';opacity:.1"/>'); }
           if (d) { out.push('<path d="' + d + '" fill="none" stroke-linejoin="round" stroke-linecap="round" style="stroke:' + col + ';stroke-width:' + (s.kind === 'dash' ? '1.5' : '2') + (s.kind === 'dash' ? ';stroke-dasharray:6 4' : '') + '"/>'); }
         }
-        rows.push({ name: s.name, v: s.v, vf: p.vf, kc: (s.kind === 'bar' ? 'bar ' : s.kind === 'dash' ? 'dash ' : '') + (s.c || 's1') });
-        legend.push('<span><i class="hb-k ' + (s.kind === 'bar' ? 'bar ' : s.kind === 'dash' ? 'dash ' : '') + (s.c || 's1') + '"></i>' + esc(s.name) + '</span>');
+        rows.push({ name: s.name, v: s.v, lo: s.lo, vf: p.vf, kc: (s.kind === 'range' ? 'range ' : s.kind === 'bar' ? 'bar ' : s.kind === 'dash' ? 'dash ' : '') + (s.c || 's1') });
+        legend.push('<span><i class="hb-k ' + (s.kind === 'range' ? 'range ' : s.kind === 'bar' ? 'bar ' : s.kind === 'dash' ? 'dash ' : '') + (s.c || 's1') + '"></i>' + esc(s.name) + '</span>');
       });
       (p.refs || []).forEach(function (r) {
         gy = ys(r.y).toFixed(1);
@@ -32878,7 +32883,7 @@ VIEWS.dashboard = {
     out.push('<line class="hb-cross" x1="0" x2="0" y1="' + top0 + '" y2="' + botN + '" style="display:none"/>');
     HU_BR.plots[id] = { W: W, L: L, R: R, slot: slot, n: n, xl: o.xl || o.x, rows: rows };
     var tbl = '<details class="hb-tbl" data-keep="tbl-' + id + '"><summary>The figures as a table</summary><div class="scroll"><table><thead><tr><th>' + esc(o.xname || '') + '</th>' + rows.map(function (r) { return '<th>' + esc(r.name) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-      o.x.map(function (lab, i) { return '<tr><td>' + esc((o.xl || o.x)[i]) + '</td>' + rows.map(function (r) { var v = r.v[i]; return '<td>' + (v == null || !isFinite(v) ? '' : esc(r.vf(v))) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div></details>';
+      o.x.map(function (lab, i) { return '<tr><td>' + esc((o.xl || o.x)[i]) + '</td>' + rows.map(function (r) { var v = r.v[i]; return '<td>' + (v == null || !isFinite(v) ? '' : esc((r.lo ? r.vf(r.lo[i]) + ' to ' : '') + r.vf(v))) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div></details>';
     return '<div class="hb-plot" data-plot="' + id + '">' + (legend.length > 1 ? '<div class="hb-leg">' + legend.join('') + '</div>' : '') +
       '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" tabindex="0" aria-label="' + esc(o.label || '') + '">' + out.join('') + '</svg><div class="hb-tip" style="display:none"></div>' + (o.note ? '<div class="hu-hint" style="margin-top:2px">' + esc(o.note) + '</div>' : '') + tbl + '</div>';
   }
@@ -32899,7 +32904,7 @@ VIEWS.dashboard = {
           spec.rows.forEach(function (r) {
             var v = r.v[idx]; if (v == null || !isFinite(v)) { return; }
             var row = document.createElement('div'), key = document.createElement('i'), b = document.createElement('b'), s = document.createElement('span');
-            row.className = 'hb-tip-r'; key.className = 'hb-k ' + r.kc; b.textContent = r.vf(v); s.textContent = r.name;
+            row.className = 'hb-tip-r'; key.className = 'hb-k ' + r.kc; b.textContent = (r.lo ? r.vf(r.lo[idx]) + ' to ' : '') + r.vf(v); s.textContent = r.name;
             row.appendChild(key); row.appendChild(b); row.appendChild(s); tip.appendChild(row); any = true;
           });
           if (!any) { var e0 = document.createElement('div'); e0.className = 'hb-tip-r'; e0.textContent = 'no sales'; tip.appendChild(e0); }
@@ -32971,7 +32976,7 @@ VIEWS.dashboard = {
   /* ---- section: the market charts (Terapeak) with what each period says ---- */
   var HB_PERIODS = [['r30', '30 days'], ['r60', '60 days'], ['r90', '90 days'], ['r365', '12 months'], ['r730', '2 years']];
   function hbMarketPlot(d) {
-    var tp = d.tp, per = HU_BR.period, cut = tp.cut || {}, life = d.life || {}, x = [], xl = [], xt = [], q = [], av = [], pr = [], ly = [], fc = [], i, j, s, c, from, bands = [], unit, series, pk = -1;
+    var tp = d.tp, per = HU_BR.period, cut = tp.cut || {}, life = d.life || {}, x = [], xl = [], xt = [], q = [], av = [], pr = [], ly = [], fc = [], flo = [], fhi = [], near = life.est === 'recent' ? life.near : null, i, j, s, c, from, bands = [], unit, series, pk = -1;
     var daily = per === 'r30' || per === 'r60' || per === 'r90';
     if (daily) {
       s = tp.s90; c = cut.d; if (!s || !c) { return ''; }
@@ -32990,26 +32995,27 @@ VIEWS.dashboard = {
       var num = function (k) { return k >= c[0] && k <= c[1] ? (Number(s.q[k]) || 0) : null; };
       for (i = from; i <= c[1]; i++) {
         x.push(hbDay(s.t0, i * 7, 3)); xl.push('Week of ' + hbDay(s.t0, i * 7, 2)); q.push(num(i));
-        pr.push(s.q[i] > 0 && s.a && s.a[i] != null ? Number(s.a[i]) : null); ly.push(num(i - 52)); fc.push(null);
+        pr.push(s.q[i] > 0 && s.a && s.a[i] != null ? Number(s.a[i]) : null); ly.push(num(i - 52)); fc.push(null); flo.push(null); fhi.push(null);
       }
       var nAct = x.length;
       if (life.next && life.next.length) {
         fc[nAct - 1] = q[nAct - 1];
-        for (j = 0; j < life.next.length; j++) { x.push(hbDay(s.t0, (c[1] + 1 + j) * 7, 3)); xl.push('Week of ' + hbDay(s.t0, (c[1] + 1 + j) * 7, 2) + ' (estimate)'); q.push(null); pr.push(null); ly.push(num(c[1] + 1 + j - 52)); fc.push(Number(life.next[j]) || 0); }
-        bands.push({ i0: nAct, i1: x.length - 1, label: 'estimate' });
+        for (j = 0; j < life.next.length; j++) { x.push(hbDay(s.t0, (c[1] + 1 + j) * 7, 3)); xl.push('Week of ' + hbDay(s.t0, (c[1] + 1 + j) * 7, 2) + ' (estimate)'); q.push(null); pr.push(null); ly.push(num(c[1] + 1 + j - 52)); fc.push(Number(life.next[j]) || 0); flo.push(near ? near.lo_wk : null); fhi.push(near ? near.hi_wk : null); }
+        bands.push({ i0: nAct, i1: x.length - 1, label: near ? 'rough estimate' : 'estimate' });
       }
-      for (i = 0; i < x.length; i += (per === 'r365' ? 9 : 13)) { xt.push(i); }
+      for (i = 0; i < x.length; i += (per === 'r365' ? 9 : 14)) { xt.push(i); }
       unit = 'Sold a week';
       series = [{ name: 'Sold that week', kind: 'area', c: 's1', v: q }];
       /* the marked best week is the best of what is drawn as "sold", never an estimate */
       if (ly.some(function (v) { return v != null; })) { series.push({ name: 'Same week a year earlier', kind: 'dash', c: 'mute', v: ly }); }
-      if (bands.length) { series.push({ name: 'Estimate, next 13 weeks', kind: 'dash', c: 's1', v: fc }); }
+      if (near) { series.push({ name: 'Likely range', kind: 'range', c: 's1', v: fhi, lo: flo }); }
+      if (bands.length) { series.push({ name: near ? 'Rough estimate, next 14 weeks' : 'Estimate, next 14 weeks', kind: 'dash', c: 's1', v: fc }); }
     }
     for (i = 0; i < q.length; i++) { if (q[i] != null && (pk < 0 || q[i] > q[pk])) { pk = i; } }
     var prices = pr.filter(function (v) { return v != null; }), pmn = prices.length ? Math.min.apply(null, prices) : 0, pmx = prices.length ? Math.max.apply(null, prices) : 0;
     var refs = (d.their > 0 && prices.length && d.their >= pmn * 0.6 && d.their <= pmx * 1.6) ? [{ y: d.their, label: 'the prime listing ' + hbM(d.their) }] : [];
     return hbPlot('mkt', { x: x, xl: xl, xt: xt, xname: daily ? 'Day' : 'Week', bands: bands, label: 'Terapeak, ' + unit.toLowerCase() + ' and the average sold price',
-      note: daily ? 'Whole days only: today so far is left out.' : 'Whole weeks only: the running week is left out.' + (bands.length ? ' The estimate is what the same 13 weeks sold a year ago, at this year\u2019s level (' + (life.factor != null ? life.factor + ' times last year' : 'scaled') + ').' : ''),
+      note: daily ? 'Whole days only: today so far is left out.' : 'Whole weeks only: the running week is left out.' + (near ? ' This product has no last year to go by (' + life.age_weeks + ' weeks of sales), so the line carries on the pace of its last 4 weeks. It is rough: on past sales about half of such products ended inside the shaded range, the rest under or over it.' : !bands.length && life.est_why ? ' No estimate is drawn: ' + life.est_why + '.' : bands.length ? ' The estimate is what the same 14 weeks sold a year ago, at this year\u2019s level (' + (life.factor != null ? life.factor + ' times last year' : 'scaled') + ').' : ''),
       panels: [{ title: unit, h: 150, zero: true, fmt: hbTickN, vf: hbN, series: series, marks: pk >= 0 ? [{ i: pk, v: q[pk], text: (daily ? 'best day ' : 'best week ') + hbN(q[pk]) }] : [] },
         { title: 'Average sold price', h: 78, zero: false, fmt: hbTickM, vf: hbM, series: [{ name: 'Average sold price', kind: 'line', c: 's2', v: pr }], refs: refs }] });
   }
@@ -33042,8 +33048,9 @@ VIEWS.dashboard = {
       hbSays(f, con, (HB_PERIODS.filter(function (p) { return p[0] === per; })[0] || [])[1] || '') +
       hbHow('how-mkt', 'How the charts are read', ['30, 60 and 90 days come from Terapeak\u2019s daily series; 12 months and 2 years from its weekly series. Part-days and part-weeks are left out.',
         'Up or down means a change of 10% or more; a price moving under 5% is \u201cholding\u201d.',
-        'A season = the best 13 weeks in a row hold 40% or more of the year\u2019s sales (some lift from 31%; an even year would be 25%).',
-        'The estimate for the next 13 weeks = what those weeks sold a year ago, times this year\u2019s level against last year\u2019s (kept between half and double).',
+        'A season = the best 14 weeks in a row hold 43% or more of the year\u2019s sales (some lift from 33%; an even year would be 27%).',
+        'The estimate for the next 14 weeks = what those weeks sold a year ago, times this year\u2019s level against last year\u2019s (kept between half and double).',
+        'A product with under 66 weeks of sales has no last year to copy: its line carries on the pace of its last 4 weeks, inside a shaded range from 0.6 to 2.5 times that pace, where about half of such products ended when tried on past sales (1 January 2027). It is not used for the two answers. Under 14 weeks of sales nothing is drawn.',
         'The grey dashed line on the 12-month and 2-year charts is the same week one year earlier; the shaded end is the estimate.']) + '</div>';
   }
 
@@ -33140,13 +33147,13 @@ VIEWS.dashboard = {
       if (mine && Math.abs(py - (y + 4)) < 24) { y = upper ? y1 - 18 : y0 + 14; }
       return '<text class="hb-ax" x="' + x + '" y="' + y.toFixed(1) + '" text-anchor="' + (left ? 'start' : 'end') + '" style="fill:var(--text-2)">' + t1 + '</text><text class="hb-ax" x="' + x + '" y="' + (y + 12).toFixed(1) + '" text-anchor="' + (left ? 'start' : 'end') + '" style="font-weight:500">' + t2 + '</text>';
     };
-    return '<svg class="hb-fig" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Demand over the next 13 weeks against how crowded the keyword is"><rect x="' + L + '" y="' + T + '" width="' + pw + '" height="' + ph + '" fill="none" class="hb-g"/>' +
+    return '<svg class="hb-fig" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Demand over the next 14 weeks against how crowded the keyword is"><rect x="' + L + '" y="' + T + '" width="' + pw + '" height="' + ph + '" fill="none" class="hb-g"/>' +
       '<line class="hb-g" x1="' + cx + '" x2="' + cx + '" y1="' + T + '" y2="' + (H - B) + '"/><line class="hb-g" x1="' + L + '" x2="' + (W - R) + '" y1="' + mid.toFixed(1) + '" y2="' + mid.toFixed(1) + '"/>' +
       q(true, true, 'Holds, room to enter', 'build on it') + q(false, true, 'Holds, crowded', 'needs an edge') + q(true, false, 'Eases, room to enter', 'a short run') + q(false, false, 'Eases, crowded', 'leave it') +
       '<text class="hb-ax" x="' + (L - 5) + '" y="' + (mid + 3.5).toFixed(1) + '" text-anchor="end">90%</text><text class="hb-ax" x="' + (L - 5) + '" y="' + (T + 9) + '" text-anchor="end">160%</text><text class="hb-ax" x="' + (L - 5) + '" y="' + (H - B) + '" text-anchor="end">40%</text>' +
       '<text class="hb-ax" x="' + (L + pw / 2) + '" y="' + (H - 8) + '" text-anchor="middle">open \u2190 how crowded \u2192 saturated</text>' +
-      '<text class="hb-ax" transform="translate(11 ' + (T + ph / 2) + ') rotate(-90)" text-anchor="middle">next 13 weeks vs the last 13</text>' +
-      '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="6" style="fill:var(--hb-s1);stroke:var(--bg1);stroke-width:2"><title>next 13 weeks at ' + hbP(life.outlook) + ' of the last 13; crowding ' + hbP(sat.crowd) + '</title></circle>' +
+      '<text class="hb-ax" transform="translate(11 ' + (T + ph / 2) + ') rotate(-90)" text-anchor="middle">next 14 weeks vs the last 14</text>' +
+      '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="6" style="fill:var(--hb-s1);stroke:var(--bg1);stroke-width:2"><title>next 14 weeks at ' + hbP(life.outlook) + ' of the last 14; crowding ' + hbP(sat.crowd) + '</title></circle>' +
       '<text class="hb-ax" x="' + (px + (px > W - 110 ? -10 : 10)).toFixed(1) + '" y="' + (py + 4).toFixed(1) + '"' + (px > W - 110 ? ' text-anchor="end"' : '') + ' style="fill:var(--text);font-weight:800">this keyword \u00b7 ' + hbP(life.outlook) + '</text></svg>';
   }
   function hbLadder(d) {
@@ -33170,10 +33177,12 @@ VIEWS.dashboard = {
     var life = d.life, sat = d.sat, room = d.room, pot = d.potential, se = life && life.season, facts = [], comp = [], rm = [];
     if (!life) { return ''; }
     var stageName = life.stage ? life.stage.charAt(0).toUpperCase() + life.stage.slice(1) : '\u2014';
-    facts.push([life.yoy13 == null ? '' : life.yoy13 >= 0.05 ? 'up' : life.yoy13 <= -0.05 ? 'down' : 'flat', 'Stage', stageName + (life.tilt ? ', ' + life.tilt : '') + (life.yoy13 != null ? ': ' + hbP(life.yoy13, true) + ' on the same 13 weeks a year earlier' : '') + (life.basis && life.yoy13 == null ? ' (' + life.basis + ')' : '')]);
+    facts.push([life.yoy14 == null ? '' : life.yoy14 >= 0.05 ? 'up' : life.yoy14 <= -0.05 ? 'down' : 'flat', 'Stage', stageName + (life.tilt ? ', ' + life.tilt : '') + (life.yoy14 != null ? ': ' + hbP(life.yoy14, true) + ' on the same 14 weeks a year earlier' : '') + (life.basis && life.yoy14 == null ? ' (' + life.basis + ')' : '')]);
     if (life.yoy_all != null) { facts.push([life.yoy_all >= 0.05 ? 'up' : life.yoy_all <= -0.05 ? 'down' : 'flat', 'The year', hbN(life.year_now) + ' sold over the latest ' + life.pairs + ' weeks against ' + hbN(life.year_then) + ' the year before (' + hbP(life.yoy_all, true) + ')']); }
     if (se) { facts.push(['', 'Season', se.kind === 'none' ? 'none: it sells all year round' : (se.kind === 'strong' ? 'seasonal: ' : 'a seasonal lift: ') + hbP(se.share) + ' of the year sells between ' + se.from + ' and ' + se.to + (se.in_now ? ' (we are inside it now)' : '') + (se.list_by ? '; for next season be live by ' + se.list_by : '')]); }
-    if (life.outlook != null) { facts.push([life.outlook >= 0.9 ? (life.outlook >= 1.1 ? 'up' : 'flat') : 'down', 'Next 13 weeks', 'about ' + hbN(life.forecast13) + ' sales in the market against ' + hbN(life.l13) + ' in the last 13 (' + hbP(life.outlook - 1, true) + ')']); }
+    if (life.outlook != null) { facts.push([life.outlook >= 0.9 ? (life.outlook >= 1.1 ? 'up' : 'flat') : 'down', 'Next 14 weeks', 'about ' + hbN(life.forecast14) + ' sales in the market against ' + hbN(life.l14) + ' in the last 14 (' + hbP(life.outlook - 1, true) + ')']); }
+    else if (life.near) { facts.push(['', 'Next 14 weeks', 'rough: ' + hbN(life.near.lo) + ' to ' + hbN(life.near.hi) + ' sales in the market at the pace of its last 4 weeks; no last year to go by']); }
+    else if (life.est_why) { facts.push(['', 'Next 14 weeks', 'no estimate: ' + life.est_why]); }
     if (life.price_yoy != null) { facts.push([life.price_yoy >= 0.05 ? 'up' : life.price_yoy <= -0.05 ? 'down' : 'flat', 'Price', hbM(life.price_then) + ' a year ago, ' + hbM(life.price_now) + ' now (' + hbP(life.price_yoy, true) + ')']); }
     if (sat) {
       comp.push(['', 'Crowding', (sat.level ? sat.level.charAt(0).toUpperCase() + sat.level.slice(1) : '\u2014') + ' (' + sat.points + ' of ' + sat.of + ' points)']);
@@ -33188,17 +33197,17 @@ VIEWS.dashboard = {
       rm.push(['', 'Where their price sits', hbM(room.their) + ' is dearer than ' + hbP(1 - room.at0) + ' of those units; half of them sold at ' + hbM(room.median) + ' or less']);
     }
     var list = function (a) { return a.map(function (f) { return '<div>' + hbTone(f[0]) + '<b>' + esc(f[1]) + '.</b> ' + esc(f[2]) + '</div>'; }).join(''); };
-    var potT = pot ? '<div class="hb-find-h" style="margin-top:10px">What a listing could sell over the next 13 weeks, at its present share</div><div class="hb-tiles">' +
+    var potT = pot ? '<div class="hb-find-h" style="margin-top:10px">What a listing could sell over the next 14 weeks, at its present share</div><div class="hb-tiles">' +
       (pot.avg_seller != null ? hbTile('An average seller', hbN(pot.avg_seller)) : '') + (pot.top50 != null ? hbTile('Number 50 of the keyword', hbN(pot.top50)) : '') + (pot.top10 != null ? hbTile('Number 10 of the keyword', hbN(pot.top10)) : '') + (pot.prime != null ? hbTile('The prime listing', hbN(pot.prime), d.tp_prime ? 'at its share of the last 30 days' : 'at its present pace') : '') + '</div>' : '';
     return '<div class="hb-sec"><h4>Life cycle, competition and room <span>is it a basis for growth over the next 2 to 3 months, and can we sell above the market?</span></h4>' +
       '<div class="hb-two"><div><div class="hb-find-h">Product life cycle</div>' + hbLifeCurve(life.pos, life.stage) + '<div class="hb-find">' + list(facts) + '</div></div>' +
-      '<div><div class="hb-find-h">Demand against crowding</div>' + (hbMap(d) || '<div class="hu-hint">' + (d.tp && !d.tp.r30 ? 'Terapeak did not give the 30-day totals with this read, so the map cannot be drawn. The next Auto-fill on this listing asks Terapeak again.' : 'Not enough read yet.') + '</div>') + '<div class="hb-find">' + list(comp) + '</div></div></div>' +
+      '<div><div class="hb-find-h">Demand against crowding</div>' + (hbMap(d) || '<div class="hu-hint">' + (d.tp && !d.tp.r30 ? 'Terapeak did not give the 30-day totals with this read, so the map cannot be drawn. The next Auto-fill on this listing asks Terapeak again.' : life.outlook == null && life.est !== 'year' ? 'This map sets the next 14 weeks against last year\u2019s. This product has ' + life.age_weeks + ' weeks of sales, so it has no last year yet.' : 'Not enough read yet.') + '</div>') + '<div class="hb-find">' + list(comp) + '</div></div></div>' +
       (room ? '<div class="hb-find-h" style="margin-top:12px">Room above the market</div>' + hbLadder(d) + '<div class="hb-find">' + list(rm) + '</div>' : '<div class="hu-hint">Room above the market needs the prime competitor\u2019s price.</div>') + potT +
-      hbHow('how-life', 'The criteria behind this section', ['Life cycle: growth = the last 13 weeks 20% or more above the same weeks a year earlier (and the year not down); decline = 35% or more below, or 20% below with the year down too; maturity = between. Under 26 weeks of sales = introduction; under 65 weeks = its last 13 weeks against the 13 before (25% either way), with no season, year-on-year figure or forecast, because it has no last year.',
+      hbHow('how-life', 'The criteria behind this section', ['Life cycle: growth = the last 14 weeks 20% or more above the same weeks a year earlier (and the year not down); decline = 35% or more below, or 20% below with the year down too; maturity = between. Under 28 weeks of sales = introduction; under 66 weeks = its last 14 weeks against the 14 before (25% either way), with no season or year-on-year figure, because it has no last year; its estimate is a rough one from its last 4 weeks and no answer uses it.',
         'Crowding: sales per seller (8+ / 3+), sell-through (35%+ / 15%+) and the share of the 5 best listings (25% or less / 50% or less), 2 points each: 80% of the points = open, 50% = contested, 20% = crowded, less = saturated.',
         'Room above the market: of the units the 50 best-selling listings sold in 30 days, the share whose buyers paid their price + \u00a33 or more. 30% or more = room; 30% at + \u00a32 = some; less = tight.',
         'Terapeak\u2019s 50 best listings are the keyword\u2019s market, which can hold other versions of the product than the identical one.',
-        'What a listing could sell = the next 13 weeks\u2019 estimate times that listing\u2019s present share of the last 30 days. It is a proportion, not a promise.']) + '</div>';
+        'What a listing could sell = the next 14 weeks\u2019 estimate times that listing\u2019s present share of the last 30 days. It is a proportion, not a promise.']) + '</div>';
   }
 
   /* ---- the top of the page: verdict + sections 2 to 4 ---- */
@@ -33207,7 +33216,7 @@ VIEWS.dashboard = {
     var row = function (ans, q, line) { var lab = labs[ans] || labs.wait; return '<div class="hb-v-r ' + esc(ans) + '"><div class="hb-v-b"><i>' + lab[0] + '</i>' + lab[1] + '</div><div style="flex:1;min-width:0"><div class="hb-v-q">' + q + '</div><div class="hb-v-l">' + esc(line) + '</div></div></div>'; };
     return '<div class="hb-v">' + row(v.ans, 'Will it be a basis for growth for us over the next 2 to 3 months?', v.line) + row(pay.ans, 'Is there room to sell above the market price and stay profitable?', pay.line) +
       ((v.why || []).length ? '<div class="hb-why">' + v.why.map(function (w) { return '<div>' + hbTone(w.tone) + '<b>' + esc(w.k) + '.</b> ' + esc(w.v) + '</div>'; }).join('') + '</div>' : '') +
-      hbHow('how-v', 'How the two answers are reached', ['Growth: the next 13 weeks against the last 13 (holds = 90% or more, eases = 60 to 90%, falls = under 60%) and the life-cycle stage. NO = demand falls, or a keyword in decline whose demand does not hold. YES = growing or mature, demand holds, keyword not saturated. Everything else: WITH CARE.',
+      hbHow('how-v', 'How the two answers are reached', ['Growth: the next 14 weeks against the last 14 (holds = 90% or more, eases = 60 to 90%, falls = under 60%) and the life-cycle stage. NO = demand falls, or a keyword in decline whose demand does not hold. YES = growing or mature, demand holds, keyword not saturated. Everything else: WITH CARE.',
         'Above the market: the best selling route inside our price band (their price + \u00a32 to + \u00a33) and how much of the best sellers\u2019 units already sell at that price. NO = no route reaches \u00a32. YES = a route pays \u00a33 and 30% or more of those units sell that high. WITH CARE = it pays only on paper, or is only an idea (\u00a32 to \u00a33).',
         'A product can pay today and still be nothing to build on: that is why the two answers stand apart.',
         'The criteria were built for this page at the owner\u2019s request (26 Dec 2026); they are listed in full on the All instructions page.']) + '</div>';
@@ -38651,7 +38660,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['Free delivery or Choice only (28 December)', 'Owner: \u201ctarget only the suppliers that give free delivery in Choice, or free delivery outside it\u201d. Each supplier card shows its delivery as AliExpress states it: \u201cChoice: \u00a31.99 delivery, free over \u00a38\u201d, \u201cfree delivery\u201d, or the charge. A supplier that charges delivery and is not Choice is <b>never filled in as link 2 or 3</b> (its card says \u201ccharges \u00a3x delivery and is not Choice\u201d). When the hunter\u2019s own Product Link 1 is such a supplier its price is still taken, and the note says to pick another link. The delivery charge is not added to the cost.'],
           ['When AliExpress does not answer', 'The supplier side goes to the reader in the office Chrome, as before 28 December; links 2 and 3 are then added by hand. A question AliExpress did not answer reads \u201cUK delivery could not be read\u201d, never \u201cno delivery\u201d. A supplier\u2019s reading serves every page for 30 minutes. AliExpress\u2019s connection counts fewer units sold than its page does (4,000+ against 10,000+ on one product), so the sold figure here is the lower one. The Source Price is the product\u2019s own price; its delivery charge stands beside it.'],
           ['When only one of the two links is new (27 December)', 'The research starts by itself the moment both links are in. If one link is new and the other is still the last item\u2019s, the page <b>waits</b> and says which link it is waiting for: replace that one too and the run starts by itself, or press <b>Auto-fill</b> to use the pair as it stands (another supplier for the same listing, say). A new eBay link still starts its own eBay research and Terapeak at once. An old pair is often in the boxes, because the form remembers an unfinished hunt. Why (owner, 27 December): a timed run took 65 seconds instead of 25. A new eBay link beside the old AliExpress link had started a whole run on that wrong pair, and the right run waited behind it on the one supplier reader. An exact research phrase on the same pair, and a product finalised on the Hunting dashboard, start by themselves as before.'],
-          ['The decision brief', 'Opens by itself once the links are in (owner, 26 December). Top to bottom: <b>the two answers</b>, <b>the market</b> (Terapeak\u2019s charts with their findings), <b>Demand Insights</b> (the prime listing\u2019s own sales, counted from eBay\u2019s purchase history), <b>life cycle, competition and room</b>, and what a listing could sell over the next 13 weeks. A part still being read says so and lands by itself: the page asks again every 2 seconds in the first 45 seconds, then every 6 seconds, for 5 minutes.'],
+          ['The decision brief', 'Opens by itself once the links are in (owner, 26 December). Top to bottom: <b>the two answers</b>, <b>the market</b> (Terapeak\u2019s charts with their findings), <b>Demand Insights</b> (the prime listing\u2019s own sales, counted from eBay\u2019s purchase history), <b>life cycle, competition and room</b>, and what a listing could sell over the next 14 weeks. A part still being read says so and lands by itself: the page asks again every 2 seconds in the first 45 seconds, then every 6 seconds, for 5 minutes.'],
           ['A product finalised on the Hunting dashboard', 'Arrives filled in, with both links already in Auto-fill, and the research starts by itself. A band at the top says what is happening. The hunt is <b>submitted by itself once every required box is full</b> \u2014 the same required boxes and the same checks as a press on Submit. If the research ends and a box is still empty (often Product Link 2 and 3, when fewer than three identical suppliers are known), it stops and lists the boxes. Typing in the form, or \u201cStop \u2014 I will submit myself\u201d, hands it back to the hunter.'],
           ['8 \u00b7 Ways to sell', 'Inside the form, above the Comment box; it replaced the old Projected profit card (26 December). The profit of <b>CPC</b>, <b>General</b>, <b>Sale event + CPC</b> and <b>Sale event + General</b> at three prices: their price, their price + \u00a32 and their price + \u00a33, plus the hunter\u2019s own proposed price when it is none of the three. Click boxes set the sale event at 5, 10, 15 or 20% off. One line names the way most likely to work for us, and a last column gives the lowest price at which each way pays. Every figure is the hunters\u2019 calculator\u2019s own sum, to the penny.'],
           ['9 \u00b7 Comment box', 'The last box before Submit (owner, 26 December; it was \u201cYour suggestions\u201d from the 25th), optional: comments, ideas, anything the hunter wants to mention. It goes with the hunt in the sheet\u2019s Comment column, and Management reads it first on the approval card. What the portal itself adds to a finalised product is kept apart from the hunter\u2019s words.'],
@@ -38664,10 +38673,10 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['One page since 25 December', 'The old Product hunting page is deleted and Product hunting 2 took its place and its address; the old #hunting2 address leads here.'] ] },
         { h: 'The decision brief, part by part', rows: [
           ['The two answers', '<b>Will it be a basis for growth for us over the next 2 to 3 months?</b> and <b>Is there room to sell above the market price and stay profitable?</b> Each is YES, WITH CARE, NO or WAITING, with the figures behind it. They stand apart because a product can pay today and still be nothing to build on.'],
-          ['The market', 'Terapeak for the main keyword on eBay UK. Click boxes: 30 days, 60 days, 90 days, 12 months, 2 years. Each shows units sold and the average sold price on one time line (hover, or the arrow keys, reads any day or week; \u201cThe figures as a table\u201d lists them), the findings of that period in words, and one concluding principle. The 12-month and 2-year charts also carry the same week a year earlier and the estimate for the next 13 weeks.'],
+          ['The market', 'Terapeak for the main keyword on eBay UK. Click boxes: 30 days, 60 days, 90 days, 12 months, 2 years. Each shows units sold and the average sold price on one time line (hover, or the arrow keys, reads any day or week; \u201cThe figures as a table\u201d lists them), the findings of that period in words, and one concluding principle. The 12-month and 2-year charts also carry the same week a year earlier and the estimate for the next 14 weeks (a rough one with a range when the product has no last year).'],
           ['Demand Insights \u00b7 the prime listing\u2019s own sales', 'The same data the Demand Insights extension shows on eBay\u2019s Item Purchase History page, counted by the portal itself from that page\u2019s own purchase rows and laid out in the same order (owner, 26 December: brought the way Terapeak\u2019s charts are, with no second page to open). <b>The direction</b>: rising, steady or falling demand. <b>Headline figures</b>: sold in 30 days, average daily sales, time since the last sale, price swing. <b>Exact sales</b>: the last 24 hours, 3, 7, 14, 30 and 90 days. <b>Performance</b>: sales a week and a month, units on the list, sold by offer, average price paid, price range, Terapeak\u2019s own 30-day count. <b>Trends</b>: a bar for every UK day with its 7-day average, the price paid each day, and the best-selling options. It lands in the same read as Terapeak.'],
           ['How the direction is read', 'The newer half of the days the purchase list covers against the older half, 45 days each at most: 15% or more up is <b>rising</b>, 15% or more down is <b>falling</b>, in between is <b>steady</b>; under 6 sales is too few to tell. The extension\u2019s score out of 100 is its own sum and is not copied.'],
-          ['Life cycle, competition and room', 'The product life-cycle curve (introduction, growth, maturity, decline) with the keyword marked on it; a map of demand against crowding; the price ladder of the keyword\u2019s 50 best sellers with their price and our + \u00a32 line marked; and what an average seller, the 50th, the 10th and the prime listing could sell over the next 13 weeks.'],
+          ['Life cycle, competition and room', 'The product life-cycle curve (introduction, growth, maturity, decline) with the keyword marked on it; a map of demand against crowding; the price ladder of the keyword\u2019s 50 best sellers with their price and our + \u00a32 line marked; and what an average seller, the 50th, the 10th and the prime listing could sell over the next 14 weeks.'],
           ['The decision graphs (28 December)', '<b>Since 30 December they are drawn for the owner alone; the hunting staff see the page without them.</b> Under the brief stand the <b>decision graphs</b> (28 Dec 2026), 14 pictures side by side in one run, each with its finding in one sentence and a small tag for its stage; the drawn ones come first, the ones with no data last. <b>Hunting</b>: open water (sold against listings), crowding (the gap between the two lowest delivered prices), life cycle (this 30 days against the 30 before), the supplier\u2019s rating. <b>Sell or skip</b>: money steps, the strongest lever, the profit hill by price, the risk picture (20,000 tries), delivery speed. <b>After launch</b>: needed ROAS, bad luck or bad product, the next pound of adverts, signal or noise, reputation. They are worked on the company calculator with the \u00a33 and \u00a32 bars, from the listing\u2019s own price, cost, orders and adverts. A product that holds \u00a32 but not \u00a33 when things go a bit wrong is named an idea. <b>Information only</b>: no graph blocks, prices, pauses or lists anything. A graph with a missing input says NO DATA and names what is missing. The three advert graphs are shown to Management.'],
           ['What the graphs say (30 December)', 'One box under the Terapeak graphs: on one side the period on screen, on the other what all five periods say together, and under them one line, <b>What to do</b>. Short words only; every figure in full opens under it.'],
           ['Where it is read', 'In the Terapeak Chrome, by its resident reader, read-only: nothing on eBay is clicked, typed or changed. Terapeak and the purchase tables arrive together, in one read. Terapeak\u2019s figures and the listing\u2019s history are kept 6 hours, Terapeak\u2019s graphs 30 days. A read is shown the moment it lands. Terapeak now and then answers one part of a read empty: the reader asks that part again, twice at most. If a read still arrived without its 30-day totals, its price list or its day-by-day or week-by-week figures, the page says which part is missing and the next Auto-fill on that listing asks again by itself. The photograph of eBay\u2019s page with the extension\u2019s panel is switched off (26 December): it kept the reader busy 15 to 20 seconds on every listing, and the page counts the same figures itself.'],
@@ -38682,16 +38691,17 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['Honest limits', 'eBay lists 90 days of purchases, and for a fast seller only its latest hundred or so: a window the list does not reach across carries a + (at least). Terapeak\u2019s 50 best sellers are the keyword\u2019s market, not only the identical product. The Demand Insights score out of 100 is the extension\u2019s own and is not shown; every figure on the page is worked from eBay\u2019s own tables.'] ] },
         { h: 'How the brief judges', rows: [
           ['Whose criteria', 'Built on 26 December 2026 at the owner\u2019s request. They are reading aids, not rules of the business; the owner can change any of them.'],
-          ['Life-cycle stage', 'From Terapeak\u2019s 2-year weekly series, whole weeks only. <b>Introduction</b>: under 26 weeks of sales. <b>Growth</b>: the last 13 weeks are 20% or more above the same 13 weeks a year earlier and the year is not down; or the year is up 20% and the 13 weeks 10%. <b>Decline</b>: 35% or more below; or 20% below with the year down; or the year down 20% and the 13 weeks 10%. <b>Maturity</b>: everything between (\u201csoftening\u201d below \u22125%, \u201cstill growing a little\u201d above +5%). With under 65 weeks of sales: the last 13 weeks against the 13 before, 25% either way, and no season, year-on-year figure or forecast is given, because the keyword has no last year (its first answer is then WITH CARE, never NO).'],
-          ['Season', 'The best 13 weeks in a row of the last 52: 40% or more of the year\u2019s sales = a seasonal product; 31% or more = all-year sales with a seasonal lift; an even year would give 25%. A seasonal product should be live 6 weeks before its selling weeks begin.'],
-          ['The next 13 weeks', 'Last year\u2019s 13 weeks that followed, times this year\u2019s level against last year (kept between 0.5 and 2). Against the last 13 weeks: demand <b>holds</b> at 90% or more, <b>eases</b> at 60 to 90%, <b>falls</b> under 60%.'],
+          ['Life-cycle stage', 'From Terapeak\u2019s 2-year weekly series, whole weeks only. <b>Introduction</b>: under 28 weeks of sales. <b>Growth</b>: the last 14 weeks are 20% or more above the same 14 weeks a year earlier and the year is not down; or the year is up 20% and the 14 weeks 10%. <b>Decline</b>: 35% or more below; or 20% below with the year down; or the year down 20% and the 14 weeks 10%. <b>Maturity</b>: everything between (\u201csoftening\u201d below \u22125%, \u201cstill growing a little\u201d above +5%). With under 66 weeks of sales: the last 14 weeks against the 14 before, 25% either way, and no season or year-on-year figure is given, because the keyword has no last year. Its first answer is then WITH CARE, or NO when it is falling; never YES.'],
+          ['Season', 'The best 14 weeks in a row of the last 52: 43% or more of the year\u2019s sales = a seasonal product; 33% or more = all-year sales with a seasonal lift; an even year would give 27%. A seasonal product should be live 6 weeks before its selling weeks begin.'],
+          ['The next 14 weeks', 'Last year\u2019s 14 weeks that followed, times this year\u2019s level against last year (kept between 0.5 and 2). Against the last 14 weeks: demand <b>holds</b> at 90% or more, <b>eases</b> at 60 to 90%, <b>falls</b> under 60%.'],
+          ['A product with no last year (1 January 2027)', 'Under 66 weeks of sales there is nothing to copy, and until this day the graph stayed empty. It now carries on the pace of the last 4 weeks, with a shaded range of 0.6 to 2.5 times that pace, marked <b>rough estimate</b>. Tried on past sales, about half of such products ended inside the range; last year\u2019s method missed by about 10% in the middle case, this one by about two thirds. So it is shown to read, and <b>no answer uses it</b>. Under 14 weeks of sales, or with nothing sold in the last 4 weeks, nothing is drawn and the page says why.'],
           ['Crowding', 'Three signals from Terapeak\u2019s last 30 days, 0 to 2 points each: sales per seller a month (8 or more = 2, 3 or more = 1); sell-through (35% or more = 2, 15% or more = 1); the share of the 5 best listings (25% or less = 2, 50% or less = 1). 80% of the points or more = open, 50% = contested, 20% = crowded, under that = saturated.'],
           ['Room above the market', 'Of the units the keyword\u2019s 50 best sellers sold in 30 days, counted at what the buyer paid (sold price plus postage): 30% or more at their price + \u00a33 or above = room; 30% or more at + \u00a32 = some room; less = tight, the keyword buys on price.'],
           ['Answer 1 \u00b7 growth', 'NO: demand falls, or the keyword is in decline and its demand does not hold. YES: growth or maturity, demand holds, and the keyword is not saturated. Everything else: WITH CARE.'],
           ['Answer 2 \u00b7 above the market', 'NO: no way to sell reaches \u00a32 inside our band. YES: a way pays \u00a33 and the market buys at that price (room or some room). WITH CARE: it pays only on paper (tight room, or Terapeak not read yet), or it is only an idea (\u00a32 to \u00a33).'],
           ['The way most likely to work', 'Only CPC or General, and only inside the band (the price rule: never under the competitor; our price is theirs + \u00a32 to + \u00a33, postage counted). Where the market buys at + \u00a33 the top of the band is used, otherwise + \u00a32; at that price the way that leaves more is named. A sale event is named as an extra, listed at + \u00a33 so that the buyer still pays inside the band. The pick is made on profit an order; it does not know which way brings more buyers \u2014 that stays the judgement of the person approving.'],
           ['Chart findings', 'Sales \u201cup\u201d or \u201cdown\u201d means 10% or more; a price is \u201cholding\u201d inside 3%; year on year is \u201clevel\u201d inside 5%.'],
-          ['What a listing could sell', 'The estimate for the keyword\u2019s next 13 weeks, shared out at today\u2019s 30-day shares. A proportion, not a promise.'] ] },
+          ['What a listing could sell', 'The estimate for the keyword\u2019s next 14 weeks, shared out at today\u2019s 30-day shares. A proportion, not a promise.'] ] },
         { h: 'Before you submit', items: [
           'An AliExpress product already hunted is blocked; only Management can override it, with a note (written in the duplicate-check box).',
           'New and Seasonal hunts need every research box except the Temu link and the Comment box; only a Duplicated hunt may be sent with the five core boxes.',

@@ -1133,7 +1133,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270101-2043';
+var BUILD = '20270101-2058';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -18617,7 +18617,7 @@ VIEW_CSS.push(
     '.hb-plot{position:relative;margin-top:6px}.hb-plot svg{display:block;width:100%;height:auto;outline:none;touch-action:pan-y}.hb-plot svg:focus-visible{outline:1px solid var(--gold-line-hi);border-radius:6px}' +
     '.hb-g{stroke:var(--hb-grid);stroke-width:1}.hb-ax{fill:var(--text-3);font-size:10.5px;font-weight:600}.hb-pt{fill:var(--text-2);font-size:11px;font-weight:800}.hb-cross{stroke:var(--text-2);stroke-width:1}' +
     '.hb-leg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:11.5px;color:var(--text-2);font-weight:600;margin:2px 0 4px}.hb-leg span{display:inline-flex;align-items:center;gap:6px}' +
-    '.hb-k{display:inline-block;width:16px;height:0;border-top:2px solid var(--hb-s1);flex:none}.hb-k.s2{border-top-color:var(--hb-s2)}.hb-k.mute{border-top-color:var(--hb-mute)}.hb-k.dash{border-top-style:dashed}.hb-k.bar{height:9px;width:10px;border-top:0;background:var(--hb-s1);border-radius:2px}' +
+    '.hb-k{display:inline-block;width:16px;height:0;border-top:2px solid var(--hb-s1);flex:none}.hb-k.s2{border-top-color:var(--hb-s2)}.hb-k.mute{border-top-color:var(--hb-mute)}.hb-k.dash{border-top-style:dashed}.hb-k.bar{height:9px;width:10px;border-top:0;background:var(--hb-s1);border-radius:2px}.hb-k.range{height:9px;width:14px;border-top:0;background:var(--hb-s1);opacity:.35;border-radius:2px}' +
     '.hb-tip{position:absolute;z-index:5;pointer-events:none;background:var(--bg1);border:1px solid var(--gold-line-hi);border-radius:8px;padding:6px 10px;font-size:11.5px;min-width:130px;box-shadow:0 6px 18px rgba(0,0,0,.35)}' +
     '.hb-tip-h{font-weight:700;color:var(--text-2);margin-bottom:3px}.hb-tip-r{display:flex;align-items:center;gap:7px;white-space:nowrap;color:var(--text-3)}.hb-tip-r b{color:var(--text)}' +
     '.hb-tbl{margin-top:4px;font-size:11.5px}.hb-tbl summary,.hb-how summary{cursor:pointer;color:var(--text-3);font-weight:700;font-size:11.5px}.hb-tbl .scroll{max-height:240px;overflow:auto;margin-top:6px}' +
@@ -19317,7 +19317,7 @@ VIEW_CSS.push(
     var top0 = 0, botN = 0;
     o.panels.forEach(function (p, pi) {
       var top = y + 18, h = p.h, bot = top + h, vals = [], base = 0, hi, nice, t, gy;
-      p.series.forEach(function (s) { s.v.forEach(function (v) { if (v != null && isFinite(v)) { vals.push(v); } }); });
+      p.series.forEach(function (s) { s.v.forEach(function (v) { if (v != null && isFinite(v)) { vals.push(v); } }); });   /* a range's v is its upper edge */
       (p.refs || []).forEach(function (r) { vals.push(r.y); });
       var mx = vals.length ? Math.max.apply(null, vals) : 1, mn = vals.length ? Math.min.apply(null, vals) : 0;
       if (p.zero) { nice = hbNice(mx); hi = nice.top; }
@@ -19343,6 +19343,11 @@ VIEW_CSS.push(
             x = xc(i) - bw / 2; yy = ys(v); var hh = Math.max(1, bot - yy), r2 = Math.min(rr, hh);
             out.push('<path d="M' + x.toFixed(1) + ' ' + bot + 'V' + (yy + r2).toFixed(1) + 'q0 -' + r2.toFixed(1) + ' ' + r2.toFixed(1) + ' -' + r2.toFixed(1) + 'h' + (bw - 2 * r2).toFixed(1) + 'q' + r2.toFixed(1) + ' 0 ' + r2.toFixed(1) + ' ' + r2.toFixed(1) + 'V' + bot + 'z" style="fill:' + (s.hl && !s.hl(i) ? 'var(--hb-mute)' : col) + ';opacity:' + (s.soft ? '.42' : '1') + '"/>');
           }
+        } else if (s.kind === 'range') {
+          /* a shaded band between two edges: lo and v (the upper one) */
+          var up = '', dn = '';
+          for (i = 0; i < n; i++) { if (s.v[i] == null || s.lo[i] == null) { continue; } up += (up ? 'L' : 'M') + xc(i).toFixed(1) + ' ' + ys(s.v[i]).toFixed(1); dn = 'L' + xc(i).toFixed(1) + ' ' + ys(s.lo[i]).toFixed(1) + dn; }
+          if (up) { out.push('<path d="' + up + dn + 'z" style="fill:' + col + ';opacity:.2"/>'); }
         } else {
           for (i = 0; i < n; i++) {
             v = s.v[i]; if (v == null || !isFinite(v)) { pen = false; continue; }
@@ -19351,8 +19356,8 @@ VIEW_CSS.push(
           if (s.kind === 'area' && first >= 0) { out.push('<path d="' + d + 'L' + xc(last).toFixed(1) + ' ' + bot + 'L' + xc(first).toFixed(1) + ' ' + bot + 'z" style="fill:' + col + ';opacity:.1"/>'); }
           if (d) { out.push('<path d="' + d + '" fill="none" stroke-linejoin="round" stroke-linecap="round" style="stroke:' + col + ';stroke-width:' + (s.kind === 'dash' ? '1.5' : '2') + (s.kind === 'dash' ? ';stroke-dasharray:6 4' : '') + '"/>'); }
         }
-        rows.push({ name: s.name, v: s.v, vf: p.vf, kc: (s.kind === 'bar' ? 'bar ' : s.kind === 'dash' ? 'dash ' : '') + (s.c || 's1') });
-        legend.push('<span><i class="hb-k ' + (s.kind === 'bar' ? 'bar ' : s.kind === 'dash' ? 'dash ' : '') + (s.c || 's1') + '"></i>' + esc(s.name) + '</span>');
+        rows.push({ name: s.name, v: s.v, lo: s.lo, vf: p.vf, kc: (s.kind === 'range' ? 'range ' : s.kind === 'bar' ? 'bar ' : s.kind === 'dash' ? 'dash ' : '') + (s.c || 's1') });
+        legend.push('<span><i class="hb-k ' + (s.kind === 'range' ? 'range ' : s.kind === 'bar' ? 'bar ' : s.kind === 'dash' ? 'dash ' : '') + (s.c || 's1') + '"></i>' + esc(s.name) + '</span>');
       });
       (p.refs || []).forEach(function (r) {
         gy = ys(r.y).toFixed(1);
@@ -19374,7 +19379,7 @@ VIEW_CSS.push(
     out.push('<line class="hb-cross" x1="0" x2="0" y1="' + top0 + '" y2="' + botN + '" style="display:none"/>');
     HU_BR.plots[id] = { W: W, L: L, R: R, slot: slot, n: n, xl: o.xl || o.x, rows: rows };
     var tbl = '<details class="hb-tbl" data-keep="tbl-' + id + '"><summary>The figures as a table</summary><div class="scroll"><table><thead><tr><th>' + esc(o.xname || '') + '</th>' + rows.map(function (r) { return '<th>' + esc(r.name) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-      o.x.map(function (lab, i) { return '<tr><td>' + esc((o.xl || o.x)[i]) + '</td>' + rows.map(function (r) { var v = r.v[i]; return '<td>' + (v == null || !isFinite(v) ? '' : esc(r.vf(v))) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div></details>';
+      o.x.map(function (lab, i) { return '<tr><td>' + esc((o.xl || o.x)[i]) + '</td>' + rows.map(function (r) { var v = r.v[i]; return '<td>' + (v == null || !isFinite(v) ? '' : esc((r.lo ? r.vf(r.lo[i]) + ' to ' : '') + r.vf(v))) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div></details>';
     return '<div class="hb-plot" data-plot="' + id + '">' + (legend.length > 1 ? '<div class="hb-leg">' + legend.join('') + '</div>' : '') +
       '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" tabindex="0" aria-label="' + esc(o.label || '') + '">' + out.join('') + '</svg><div class="hb-tip" style="display:none"></div>' + (o.note ? '<div class="hu-hint" style="margin-top:2px">' + esc(o.note) + '</div>' : '') + tbl + '</div>';
   }
@@ -19395,7 +19400,7 @@ VIEW_CSS.push(
           spec.rows.forEach(function (r) {
             var v = r.v[idx]; if (v == null || !isFinite(v)) { return; }
             var row = document.createElement('div'), key = document.createElement('i'), b = document.createElement('b'), s = document.createElement('span');
-            row.className = 'hb-tip-r'; key.className = 'hb-k ' + r.kc; b.textContent = r.vf(v); s.textContent = r.name;
+            row.className = 'hb-tip-r'; key.className = 'hb-k ' + r.kc; b.textContent = (r.lo ? r.vf(r.lo[idx]) + ' to ' : '') + r.vf(v); s.textContent = r.name;
             row.appendChild(key); row.appendChild(b); row.appendChild(s); tip.appendChild(row); any = true;
           });
           if (!any) { var e0 = document.createElement('div'); e0.className = 'hb-tip-r'; e0.textContent = 'no sales'; tip.appendChild(e0); }
@@ -19467,7 +19472,7 @@ VIEW_CSS.push(
   /* ---- section: the market charts (Terapeak) with what each period says ---- */
   var HB_PERIODS = [['r30', '30 days'], ['r60', '60 days'], ['r90', '90 days'], ['r365', '12 months'], ['r730', '2 years']];
   function hbMarketPlot(d) {
-    var tp = d.tp, per = HU_BR.period, cut = tp.cut || {}, life = d.life || {}, x = [], xl = [], xt = [], q = [], av = [], pr = [], ly = [], fc = [], i, j, s, c, from, bands = [], unit, series, pk = -1;
+    var tp = d.tp, per = HU_BR.period, cut = tp.cut || {}, life = d.life || {}, x = [], xl = [], xt = [], q = [], av = [], pr = [], ly = [], fc = [], flo = [], fhi = [], near = life.est === 'recent' ? life.near : null, i, j, s, c, from, bands = [], unit, series, pk = -1;
     var daily = per === 'r30' || per === 'r60' || per === 'r90';
     if (daily) {
       s = tp.s90; c = cut.d; if (!s || !c) { return ''; }
@@ -19486,26 +19491,27 @@ VIEW_CSS.push(
       var num = function (k) { return k >= c[0] && k <= c[1] ? (Number(s.q[k]) || 0) : null; };
       for (i = from; i <= c[1]; i++) {
         x.push(hbDay(s.t0, i * 7, 3)); xl.push('Week of ' + hbDay(s.t0, i * 7, 2)); q.push(num(i));
-        pr.push(s.q[i] > 0 && s.a && s.a[i] != null ? Number(s.a[i]) : null); ly.push(num(i - 52)); fc.push(null);
+        pr.push(s.q[i] > 0 && s.a && s.a[i] != null ? Number(s.a[i]) : null); ly.push(num(i - 52)); fc.push(null); flo.push(null); fhi.push(null);
       }
       var nAct = x.length;
       if (life.next && life.next.length) {
         fc[nAct - 1] = q[nAct - 1];
-        for (j = 0; j < life.next.length; j++) { x.push(hbDay(s.t0, (c[1] + 1 + j) * 7, 3)); xl.push('Week of ' + hbDay(s.t0, (c[1] + 1 + j) * 7, 2) + ' (estimate)'); q.push(null); pr.push(null); ly.push(num(c[1] + 1 + j - 52)); fc.push(Number(life.next[j]) || 0); }
-        bands.push({ i0: nAct, i1: x.length - 1, label: 'estimate' });
+        for (j = 0; j < life.next.length; j++) { x.push(hbDay(s.t0, (c[1] + 1 + j) * 7, 3)); xl.push('Week of ' + hbDay(s.t0, (c[1] + 1 + j) * 7, 2) + ' (estimate)'); q.push(null); pr.push(null); ly.push(num(c[1] + 1 + j - 52)); fc.push(Number(life.next[j]) || 0); flo.push(near ? near.lo_wk : null); fhi.push(near ? near.hi_wk : null); }
+        bands.push({ i0: nAct, i1: x.length - 1, label: near ? 'rough estimate' : 'estimate' });
       }
-      for (i = 0; i < x.length; i += (per === 'r365' ? 9 : 13)) { xt.push(i); }
+      for (i = 0; i < x.length; i += (per === 'r365' ? 9 : 14)) { xt.push(i); }
       unit = 'Sold a week';
       series = [{ name: 'Sold that week', kind: 'area', c: 's1', v: q }];
       /* the marked best week is the best of what is drawn as "sold", never an estimate */
       if (ly.some(function (v) { return v != null; })) { series.push({ name: 'Same week a year earlier', kind: 'dash', c: 'mute', v: ly }); }
-      if (bands.length) { series.push({ name: 'Estimate, next 13 weeks', kind: 'dash', c: 's1', v: fc }); }
+      if (near) { series.push({ name: 'Likely range', kind: 'range', c: 's1', v: fhi, lo: flo }); }
+      if (bands.length) { series.push({ name: near ? 'Rough estimate, next 14 weeks' : 'Estimate, next 14 weeks', kind: 'dash', c: 's1', v: fc }); }
     }
     for (i = 0; i < q.length; i++) { if (q[i] != null && (pk < 0 || q[i] > q[pk])) { pk = i; } }
     var prices = pr.filter(function (v) { return v != null; }), pmn = prices.length ? Math.min.apply(null, prices) : 0, pmx = prices.length ? Math.max.apply(null, prices) : 0;
     var refs = (d.their > 0 && prices.length && d.their >= pmn * 0.6 && d.their <= pmx * 1.6) ? [{ y: d.their, label: 'the prime listing ' + hbM(d.their) }] : [];
     return hbPlot('mkt', { x: x, xl: xl, xt: xt, xname: daily ? 'Day' : 'Week', bands: bands, label: 'Terapeak, ' + unit.toLowerCase() + ' and the average sold price',
-      note: daily ? 'Whole days only: today so far is left out.' : 'Whole weeks only: the running week is left out.' + (bands.length ? ' The estimate is what the same 13 weeks sold a year ago, at this year\u2019s level (' + (life.factor != null ? life.factor + ' times last year' : 'scaled') + ').' : ''),
+      note: daily ? 'Whole days only: today so far is left out.' : 'Whole weeks only: the running week is left out.' + (near ? ' This product has no last year to go by (' + life.age_weeks + ' weeks of sales), so the line carries on the pace of its last 4 weeks. It is rough: on past sales about half of such products ended inside the shaded range, the rest under or over it.' : !bands.length && life.est_why ? ' No estimate is drawn: ' + life.est_why + '.' : bands.length ? ' The estimate is what the same 14 weeks sold a year ago, at this year\u2019s level (' + (life.factor != null ? life.factor + ' times last year' : 'scaled') + ').' : ''),
       panels: [{ title: unit, h: 150, zero: true, fmt: hbTickN, vf: hbN, series: series, marks: pk >= 0 ? [{ i: pk, v: q[pk], text: (daily ? 'best day ' : 'best week ') + hbN(q[pk]) }] : [] },
         { title: 'Average sold price', h: 78, zero: false, fmt: hbTickM, vf: hbM, series: [{ name: 'Average sold price', kind: 'line', c: 's2', v: pr }], refs: refs }] });
   }
@@ -19538,8 +19544,9 @@ VIEW_CSS.push(
       hbSays(f, con, (HB_PERIODS.filter(function (p) { return p[0] === per; })[0] || [])[1] || '') +
       hbHow('how-mkt', 'How the charts are read', ['30, 60 and 90 days come from Terapeak\u2019s daily series; 12 months and 2 years from its weekly series. Part-days and part-weeks are left out.',
         'Up or down means a change of 10% or more; a price moving under 5% is \u201cholding\u201d.',
-        'A season = the best 13 weeks in a row hold 40% or more of the year\u2019s sales (some lift from 31%; an even year would be 25%).',
-        'The estimate for the next 13 weeks = what those weeks sold a year ago, times this year\u2019s level against last year\u2019s (kept between half and double).',
+        'A season = the best 14 weeks in a row hold 43% or more of the year\u2019s sales (some lift from 33%; an even year would be 27%).',
+        'The estimate for the next 14 weeks = what those weeks sold a year ago, times this year\u2019s level against last year\u2019s (kept between half and double).',
+        'A product with under 66 weeks of sales has no last year to copy: its line carries on the pace of its last 4 weeks, inside a shaded range from 0.6 to 2.5 times that pace, where about half of such products ended when tried on past sales (1 January 2027). It is not used for the two answers. Under 14 weeks of sales nothing is drawn.',
         'The grey dashed line on the 12-month and 2-year charts is the same week one year earlier; the shaded end is the estimate.']) + '</div>';
   }
 
@@ -19636,13 +19643,13 @@ VIEW_CSS.push(
       if (mine && Math.abs(py - (y + 4)) < 24) { y = upper ? y1 - 18 : y0 + 14; }
       return '<text class="hb-ax" x="' + x + '" y="' + y.toFixed(1) + '" text-anchor="' + (left ? 'start' : 'end') + '" style="fill:var(--text-2)">' + t1 + '</text><text class="hb-ax" x="' + x + '" y="' + (y + 12).toFixed(1) + '" text-anchor="' + (left ? 'start' : 'end') + '" style="font-weight:500">' + t2 + '</text>';
     };
-    return '<svg class="hb-fig" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Demand over the next 13 weeks against how crowded the keyword is"><rect x="' + L + '" y="' + T + '" width="' + pw + '" height="' + ph + '" fill="none" class="hb-g"/>' +
+    return '<svg class="hb-fig" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Demand over the next 14 weeks against how crowded the keyword is"><rect x="' + L + '" y="' + T + '" width="' + pw + '" height="' + ph + '" fill="none" class="hb-g"/>' +
       '<line class="hb-g" x1="' + cx + '" x2="' + cx + '" y1="' + T + '" y2="' + (H - B) + '"/><line class="hb-g" x1="' + L + '" x2="' + (W - R) + '" y1="' + mid.toFixed(1) + '" y2="' + mid.toFixed(1) + '"/>' +
       q(true, true, 'Holds, room to enter', 'build on it') + q(false, true, 'Holds, crowded', 'needs an edge') + q(true, false, 'Eases, room to enter', 'a short run') + q(false, false, 'Eases, crowded', 'leave it') +
       '<text class="hb-ax" x="' + (L - 5) + '" y="' + (mid + 3.5).toFixed(1) + '" text-anchor="end">90%</text><text class="hb-ax" x="' + (L - 5) + '" y="' + (T + 9) + '" text-anchor="end">160%</text><text class="hb-ax" x="' + (L - 5) + '" y="' + (H - B) + '" text-anchor="end">40%</text>' +
       '<text class="hb-ax" x="' + (L + pw / 2) + '" y="' + (H - 8) + '" text-anchor="middle">open \u2190 how crowded \u2192 saturated</text>' +
-      '<text class="hb-ax" transform="translate(11 ' + (T + ph / 2) + ') rotate(-90)" text-anchor="middle">next 13 weeks vs the last 13</text>' +
-      '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="6" style="fill:var(--hb-s1);stroke:var(--bg1);stroke-width:2"><title>next 13 weeks at ' + hbP(life.outlook) + ' of the last 13; crowding ' + hbP(sat.crowd) + '</title></circle>' +
+      '<text class="hb-ax" transform="translate(11 ' + (T + ph / 2) + ') rotate(-90)" text-anchor="middle">next 14 weeks vs the last 14</text>' +
+      '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="6" style="fill:var(--hb-s1);stroke:var(--bg1);stroke-width:2"><title>next 14 weeks at ' + hbP(life.outlook) + ' of the last 14; crowding ' + hbP(sat.crowd) + '</title></circle>' +
       '<text class="hb-ax" x="' + (px + (px > W - 110 ? -10 : 10)).toFixed(1) + '" y="' + (py + 4).toFixed(1) + '"' + (px > W - 110 ? ' text-anchor="end"' : '') + ' style="fill:var(--text);font-weight:800">this keyword \u00b7 ' + hbP(life.outlook) + '</text></svg>';
   }
   function hbLadder(d) {
@@ -19666,10 +19673,12 @@ VIEW_CSS.push(
     var life = d.life, sat = d.sat, room = d.room, pot = d.potential, se = life && life.season, facts = [], comp = [], rm = [];
     if (!life) { return ''; }
     var stageName = life.stage ? life.stage.charAt(0).toUpperCase() + life.stage.slice(1) : '\u2014';
-    facts.push([life.yoy13 == null ? '' : life.yoy13 >= 0.05 ? 'up' : life.yoy13 <= -0.05 ? 'down' : 'flat', 'Stage', stageName + (life.tilt ? ', ' + life.tilt : '') + (life.yoy13 != null ? ': ' + hbP(life.yoy13, true) + ' on the same 13 weeks a year earlier' : '') + (life.basis && life.yoy13 == null ? ' (' + life.basis + ')' : '')]);
+    facts.push([life.yoy14 == null ? '' : life.yoy14 >= 0.05 ? 'up' : life.yoy14 <= -0.05 ? 'down' : 'flat', 'Stage', stageName + (life.tilt ? ', ' + life.tilt : '') + (life.yoy14 != null ? ': ' + hbP(life.yoy14, true) + ' on the same 14 weeks a year earlier' : '') + (life.basis && life.yoy14 == null ? ' (' + life.basis + ')' : '')]);
     if (life.yoy_all != null) { facts.push([life.yoy_all >= 0.05 ? 'up' : life.yoy_all <= -0.05 ? 'down' : 'flat', 'The year', hbN(life.year_now) + ' sold over the latest ' + life.pairs + ' weeks against ' + hbN(life.year_then) + ' the year before (' + hbP(life.yoy_all, true) + ')']); }
     if (se) { facts.push(['', 'Season', se.kind === 'none' ? 'none: it sells all year round' : (se.kind === 'strong' ? 'seasonal: ' : 'a seasonal lift: ') + hbP(se.share) + ' of the year sells between ' + se.from + ' and ' + se.to + (se.in_now ? ' (we are inside it now)' : '') + (se.list_by ? '; for next season be live by ' + se.list_by : '')]); }
-    if (life.outlook != null) { facts.push([life.outlook >= 0.9 ? (life.outlook >= 1.1 ? 'up' : 'flat') : 'down', 'Next 13 weeks', 'about ' + hbN(life.forecast13) + ' sales in the market against ' + hbN(life.l13) + ' in the last 13 (' + hbP(life.outlook - 1, true) + ')']); }
+    if (life.outlook != null) { facts.push([life.outlook >= 0.9 ? (life.outlook >= 1.1 ? 'up' : 'flat') : 'down', 'Next 14 weeks', 'about ' + hbN(life.forecast14) + ' sales in the market against ' + hbN(life.l14) + ' in the last 14 (' + hbP(life.outlook - 1, true) + ')']); }
+    else if (life.near) { facts.push(['', 'Next 14 weeks', 'rough: ' + hbN(life.near.lo) + ' to ' + hbN(life.near.hi) + ' sales in the market at the pace of its last 4 weeks; no last year to go by']); }
+    else if (life.est_why) { facts.push(['', 'Next 14 weeks', 'no estimate: ' + life.est_why]); }
     if (life.price_yoy != null) { facts.push([life.price_yoy >= 0.05 ? 'up' : life.price_yoy <= -0.05 ? 'down' : 'flat', 'Price', hbM(life.price_then) + ' a year ago, ' + hbM(life.price_now) + ' now (' + hbP(life.price_yoy, true) + ')']); }
     if (sat) {
       comp.push(['', 'Crowding', (sat.level ? sat.level.charAt(0).toUpperCase() + sat.level.slice(1) : '\u2014') + ' (' + sat.points + ' of ' + sat.of + ' points)']);
@@ -19684,17 +19693,17 @@ VIEW_CSS.push(
       rm.push(['', 'Where their price sits', hbM(room.their) + ' is dearer than ' + hbP(1 - room.at0) + ' of those units; half of them sold at ' + hbM(room.median) + ' or less']);
     }
     var list = function (a) { return a.map(function (f) { return '<div>' + hbTone(f[0]) + '<b>' + esc(f[1]) + '.</b> ' + esc(f[2]) + '</div>'; }).join(''); };
-    var potT = pot ? '<div class="hb-find-h" style="margin-top:10px">What a listing could sell over the next 13 weeks, at its present share</div><div class="hb-tiles">' +
+    var potT = pot ? '<div class="hb-find-h" style="margin-top:10px">What a listing could sell over the next 14 weeks, at its present share</div><div class="hb-tiles">' +
       (pot.avg_seller != null ? hbTile('An average seller', hbN(pot.avg_seller)) : '') + (pot.top50 != null ? hbTile('Number 50 of the keyword', hbN(pot.top50)) : '') + (pot.top10 != null ? hbTile('Number 10 of the keyword', hbN(pot.top10)) : '') + (pot.prime != null ? hbTile('The prime listing', hbN(pot.prime), d.tp_prime ? 'at its share of the last 30 days' : 'at its present pace') : '') + '</div>' : '';
     return '<div class="hb-sec"><h4>Life cycle, competition and room <span>is it a basis for growth over the next 2 to 3 months, and can we sell above the market?</span></h4>' +
       '<div class="hb-two"><div><div class="hb-find-h">Product life cycle</div>' + hbLifeCurve(life.pos, life.stage) + '<div class="hb-find">' + list(facts) + '</div></div>' +
-      '<div><div class="hb-find-h">Demand against crowding</div>' + (hbMap(d) || '<div class="hu-hint">' + (d.tp && !d.tp.r30 ? 'Terapeak did not give the 30-day totals with this read, so the map cannot be drawn. The next Auto-fill on this listing asks Terapeak again.' : 'Not enough read yet.') + '</div>') + '<div class="hb-find">' + list(comp) + '</div></div></div>' +
+      '<div><div class="hb-find-h">Demand against crowding</div>' + (hbMap(d) || '<div class="hu-hint">' + (d.tp && !d.tp.r30 ? 'Terapeak did not give the 30-day totals with this read, so the map cannot be drawn. The next Auto-fill on this listing asks Terapeak again.' : life.outlook == null && life.est !== 'year' ? 'This map sets the next 14 weeks against last year\u2019s. This product has ' + life.age_weeks + ' weeks of sales, so it has no last year yet.' : 'Not enough read yet.') + '</div>') + '<div class="hb-find">' + list(comp) + '</div></div></div>' +
       (room ? '<div class="hb-find-h" style="margin-top:12px">Room above the market</div>' + hbLadder(d) + '<div class="hb-find">' + list(rm) + '</div>' : '<div class="hu-hint">Room above the market needs the prime competitor\u2019s price.</div>') + potT +
-      hbHow('how-life', 'The criteria behind this section', ['Life cycle: growth = the last 13 weeks 20% or more above the same weeks a year earlier (and the year not down); decline = 35% or more below, or 20% below with the year down too; maturity = between. Under 26 weeks of sales = introduction; under 65 weeks = its last 13 weeks against the 13 before (25% either way), with no season, year-on-year figure or forecast, because it has no last year.',
+      hbHow('how-life', 'The criteria behind this section', ['Life cycle: growth = the last 14 weeks 20% or more above the same weeks a year earlier (and the year not down); decline = 35% or more below, or 20% below with the year down too; maturity = between. Under 28 weeks of sales = introduction; under 66 weeks = its last 14 weeks against the 14 before (25% either way), with no season or year-on-year figure, because it has no last year; its estimate is a rough one from its last 4 weeks and no answer uses it.',
         'Crowding: sales per seller (8+ / 3+), sell-through (35%+ / 15%+) and the share of the 5 best listings (25% or less / 50% or less), 2 points each: 80% of the points = open, 50% = contested, 20% = crowded, less = saturated.',
         'Room above the market: of the units the 50 best-selling listings sold in 30 days, the share whose buyers paid their price + \u00a33 or more. 30% or more = room; 30% at + \u00a32 = some; less = tight.',
         'Terapeak\u2019s 50 best listings are the keyword\u2019s market, which can hold other versions of the product than the identical one.',
-        'What a listing could sell = the next 13 weeks\u2019 estimate times that listing\u2019s present share of the last 30 days. It is a proportion, not a promise.']) + '</div>';
+        'What a listing could sell = the next 14 weeks\u2019 estimate times that listing\u2019s present share of the last 30 days. It is a proportion, not a promise.']) + '</div>';
   }
 
   /* ---- the top of the page: verdict + sections 2 to 4 ---- */
@@ -19703,7 +19712,7 @@ VIEW_CSS.push(
     var row = function (ans, q, line) { var lab = labs[ans] || labs.wait; return '<div class="hb-v-r ' + esc(ans) + '"><div class="hb-v-b"><i>' + lab[0] + '</i>' + lab[1] + '</div><div style="flex:1;min-width:0"><div class="hb-v-q">' + q + '</div><div class="hb-v-l">' + esc(line) + '</div></div></div>'; };
     return '<div class="hb-v">' + row(v.ans, 'Will it be a basis for growth for us over the next 2 to 3 months?', v.line) + row(pay.ans, 'Is there room to sell above the market price and stay profitable?', pay.line) +
       ((v.why || []).length ? '<div class="hb-why">' + v.why.map(function (w) { return '<div>' + hbTone(w.tone) + '<b>' + esc(w.k) + '.</b> ' + esc(w.v) + '</div>'; }).join('') + '</div>' : '') +
-      hbHow('how-v', 'How the two answers are reached', ['Growth: the next 13 weeks against the last 13 (holds = 90% or more, eases = 60 to 90%, falls = under 60%) and the life-cycle stage. NO = demand falls, or a keyword in decline whose demand does not hold. YES = growing or mature, demand holds, keyword not saturated. Everything else: WITH CARE.',
+      hbHow('how-v', 'How the two answers are reached', ['Growth: the next 14 weeks against the last 14 (holds = 90% or more, eases = 60 to 90%, falls = under 60%) and the life-cycle stage. NO = demand falls, or a keyword in decline whose demand does not hold. YES = growing or mature, demand holds, keyword not saturated. Everything else: WITH CARE.',
         'Above the market: the best selling route inside our price band (their price + \u00a32 to + \u00a33) and how much of the best sellers\u2019 units already sell at that price. NO = no route reaches \u00a32. YES = a route pays \u00a33 and 30% or more of those units sell that high. WITH CARE = it pays only on paper, or is only an idea (\u00a32 to \u00a33).',
         'A product can pay today and still be nothing to build on: that is why the two answers stand apart.',
         'The criteria were built for this page at the owner\u2019s request (26 Dec 2026); they are listed in full on the All instructions page.']) + '</div>';
