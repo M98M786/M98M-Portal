@@ -4755,3 +4755,4 @@ reached a lister; now `hiListerNote` takes out only this part (`hunter_note`) fo
 Listing studio. The rest of the column holds profit figures and never leaves for a lister.
 **Files.** engine/worker.js, frontend/view-huntIntel.js, view-hunting.js, view-listing.js, view-tasks.js, view-listDesk.js, view-listingArchive.js,
 view-listStudio.js, view-instructions.js, src/shell.html, build outputs.
+**Same day.** Finalise waits while Supplier 2 or 3 is still being saved, and says so when a link is typed but not added.

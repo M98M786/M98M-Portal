@@ -1416,6 +1416,9 @@
     if (!r) { toast('Open it from a list to finalise it.'); return; }
     /* a product the violation study keeps away from is not sent to the form by one click */
     if (hiRisk(r)) { toast('Not sent: violation risk \u2014 ' + r.sc.viol.t + ' (\u201c' + r.sc.viol.hit + '\u201d). If you are certain it is safe, fill the Product Hunt Page by hand and say why.'); return; }
+    if (HI.pkBusy[id] && HI.pkBusy[id] !== 'note') { toast('Supplier ' + HI.pkBusy[id] + ' is still being saved. Press it again in a moment.'); return; }
+    var typed = [2, 3].filter(function (n) { return hiS(HI.pkV[id + ':' + n]); });
+    if (typed.length) { toast('A link is typed for Supplier ' + typed.join(' and ') + ' but not added. Press Add, or empty the box.'); return; }
     if (btn) btn.disabled = true;
     /* the note still in the box is saved first, and the choice is read again: another hunter may have made it */
     hiPkNoteSave(id).then(function () { return hiPicksLoad(id); }).then(function () { hiFinaliseGo(r, id); }, function (e) { if (btn) btn.disabled = false; toast('Not sent: the chosen suppliers could not be read (' + e.message + '). Press it again.'); });
