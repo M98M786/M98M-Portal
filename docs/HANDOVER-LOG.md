@@ -4861,3 +4861,20 @@ Pages: Product Hunt (`huTpAway`, `HU_TP_ONLY`, `m98mTpCheck`): the five Terapeak
 Office PC (not in this repo): `af_next.py` (`data/af-tp-hold` = a hand switch), `af_lane.py tp out`, `wa_alert.py` check, `af_tp_resident.md`.
 Consequence to know: at most 100 background reads a day, so far fewer than the 450 finished products a day that rule asks Terapeak for.
 New: `node scripts/terapeak-test.js` (20 checks on the real source, in-memory database).
+
+## 1 Jan 2027 (night): Listing studio: "None" under Manufacturer Warranty, and why "Being worked on" looked slow
+
+Owner (two screenshots): a "None" box before "1 Month" under Manufacturer Warranty; and three Team-tab rows reading "Being worked on":
+"why is this so pathetically slow?"
+**What it was.** Nothing was waiting on the portal: of 76 sent listings 65 were ready, 4 opened, 5 being changed by a lister, 2 submitted.
+"Being worked on" is stage `working` = a lister saved a change (`ed_at`); the three rows were written in the night of 30/31 Dec and changed
+by the lister on 1 Jan 10:57 to 15:48 UK. The label read as the portal's own work.
+**Measured speed** (eight listings sent together, 1 Jan 17:33 to 17:35 UTC, PC log + `ls_log`): one read lane, about 65 s a listing one after
+another (the seventh was read 5 min 42 s after it was sent); writing 136 to 171 s, three at a time; ready 3.8 to 10.6 min after the sending.
+**Changed.** Page (`frontend/view-listStudio.js`): on Management's rows the stages read "Opened by the lister" / "Lister is working on it"
+(`BOSS`; a lister's own desk keeps its words), and a pill "ready in N min" (`took`: sending to the first `Written` line of `ls_log`);
+`spec()` puts "None" first under Manufacturer Warranty (eBay's own spelling where listed; not added to a selection-only field that lacks it).
+Engine: `lsTeamRows` returns `ai_at` = first `Written` time (no DDL). PC program (not in this repo) `ls_writer.py` v2.3: lanes
+`read` x4, `write` x4 (was 1 + 3; backup `ls_writer.v22.bak.py`); the PC has 8 GB, so no more write lanes there.
+**Not done, waits for the owner's word:** the single-listing floor (about 65 s reading + 150 s writing) is unchanged; cutting it means
+parallel reading inside `lsRead`, and writing in two halves at once (more writer use) or a second PC.
