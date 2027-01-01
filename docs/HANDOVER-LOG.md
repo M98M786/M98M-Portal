@@ -4796,3 +4796,23 @@ row and the hunter's note while the task is read.
 **Fourth round.** `lsFindRival` also takes the eBay link of an earlier hunt of the same supplier product (`how: 'hunt'`); a link
 added to the hunt after the first pass is picked up (`lsRead`, and `lsHealTick` puts such a file back in the line). The bank's
 "Listings competing" shows a main keyword's own count.
+
+## 1 Jan 2027 (evening): Listing studio, Fix A of the owner's note "Things to be fixed in listing department": description designs
+**Asked.** Premium fonts and colours by category, the listing's eBay pictures as live slides with transitions (the page must never
+hang), supplier pictures allowed where they explain, questions and answers in every description, and the design picked from the
+product's colour, audience and category.
+**What changed (page).** New file `frontend/listing-skins.js` (`window.LSSKIN`): the eight Description Studio designs, each with the
+CSS of the finished hand-made description it came from (kept rule for rule) and the slideshow and tab rules written for however many
+pictures and tabs a listing has. `build` writes a design from the draft's own blocks; `choose` picks one from category, audience and
+colour and returns three reason lines; `measure` reads the first picture's colour on a 40 x 40 canvas and says nothing when the
+picture server refuses. On the Description step (`view-listStudio.js`): a row "Studio designs" ("Chosen by itself" + eight boxes)
+above the four plain layouts, "Why <design>" as a closed box, a box for the eBay picture links and one for explaining pictures.
+With a studio design the colour row, "Pictures inside" and the shop cards are not shown. The plain layout stays what a file opens with.
+**What changed (engine).** `lsDraftIn` / `lsDraftOf` keep `epics` (https, 12), `plates` (https + caption, 4), `skin` (700);
+`lsDescClean` keeps eight questions; the writer's prompt asks for five to eight, answers under thirty words, none guessed. No DDL.
+**Left out on purpose.** The band "Free UK delivery · Inspected before dispatch · Easy returns · Support six days a week" and the
+foot line of the hand-made eight (the studio adds no promise; the owner decides), the colour chooser, size ruler, length bar and the
+drawings made for one product, any revision of a live listing, and the listers' separate Generator tool.
+**Checks.** 452 checks of the designs against the originals and for 5 picture counts each; page dry run in both views with the
+Description step (21 new); 5 new engine tests; the earlier 55 / 31 / 42 / 49 still pass.
+**Files.** frontend/listing-skins.js (new), frontend/view-listStudio.js, frontend/view-instructions.js, engine/worker.js, build outputs.
