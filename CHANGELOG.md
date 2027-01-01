@@ -1,3 +1,9 @@
+## 1 Jan 2027 — Refund rate by product, and the ads map
+
+- Product Returns opens with refund rate by product: refunded orders out of all orders, highest first, with reasons, accounts and supplier links behind each bar.
+- Profit after ads opens with the ads map: every listing's ad spend against what it kept or lost. A click opens that listing's graph.
+- Product Returns no longer gives up while loading: its reads go out together and the supplier links read only what they need.
+
 ## 22 Dec 2026 — Order processing opened to the Order Processors
 
 - Every Order Processor can open the page and sees all of it. The Team Lead now sees the buyer's name on this page too.

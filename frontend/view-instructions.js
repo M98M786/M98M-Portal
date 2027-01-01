@@ -901,8 +901,12 @@
           'eBay credits some ad sales late, so today\u2019s ROAS can rise tomorrow.'] }
       ] },
 
-    { key: 'profitAds', label: 'Profit after ads', checked: '31 Dec 2026',
+    { key: 'profitAds', label: 'Profit after ads', checked: '1 Jan 2027',
       detail: [
+        { h: 'The ads map, at the top', rows: [
+          ['One mark per listing', 'Every live listing that spent on ads in the 30 days: <b>ad spend</b> across, <b>what it kept or lost after ads</b> up. A red triangle loses money, a green dot keeps money. A click opens that listing\u2019s own graph.'],
+          ['Amber ring', 'The product has 20 or more orders and <b>10% or more refunded</b> over 90 days, as on Product Returns.'],
+          ['Cost missing', 'A listing with no cost on record is counted beside the map, never drawn at \u00a30.'] ] },
         { h: 'The graph, for one listing', rows: [
           ['The line', 'Starts at the listing\u2019s <b>profit for one order before ads</b> and falls <b>\u00a31 for every \u00a31 of ads</b> spent to win one order. Where it meets \u00a30 is break-even; past it the line is red.'],
           ['The rule', 'The most a listing can spend on ads for one order is the profit it makes before ads.'],
@@ -1453,8 +1457,13 @@
           'The same law runs on the Business overview, Sales analysis and every account page \u2014 this page is where you watch it work.' ] }
       ] },
 
-    { key: 'itemRisk', label: 'Product Returns', checked: '22 Dec 2026',
+    { key: 'itemRisk', label: 'Product Returns', checked: '1 Jan 2027',
       detail: [
+        { h: 'Refund rate by product', rows: [
+          ['The rate', 'Refunded orders \u00f7 orders, by the day the order was placed: 30 days, 90 days or 6 months. Part refunds count; cancelled orders are on neither side.'],
+          ['Who is ranked', 'Products with <b>20 or more orders</b>, folded across accounts by title. 10% or more is red.'],
+          ['A click on a bar', 'Opens the reasons, the accounts and the supplier links. A refund with no return or not-received case has no reason on record.'],
+          ['Newest orders', 'Refunds often come weeks after the sale, so the newest orders still read low.'] ] },
         { h: 'What to do with a pinned product', items: [
           'More than 5 returns \u2192 read the reasons together. One fault repeating is a supplier problem; mixed reasons are usually a listing problem.',
           'More than 5 not-received \u2192 look at the courier and the route on <b>eBay Live Tracking</b> before refunding; a slow lane is not a lost parcel.',
