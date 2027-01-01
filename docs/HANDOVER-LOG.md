@@ -4741,3 +4741,17 @@ runs `orderSync` and `orderCostsFast` at once under the clock's own lock. A `_fr
 `soldRoas` is pinned after `adtoolOverview` and leaves the Management group for whoever has the pin.
 **Checked live.** 331 orders on the box and on the clock, 183 bought on both; the button took 25 s.
 **Files.** engine/worker.js, frontend/view-soldRoas.js, view-instructions.js, src/shell.html, scripts/profitads-test.js, build outputs.
+
+## 2027-01-01 13:11 UTC · WINDOWS · Supplier 2, Supplier 3 and a note for the lister, chosen on the product
+
+**Owner's word (1 Jan).** He keeps three suppliers behind every listing: a hunter must be able to choose Supplier 2 and 3 from the cards below,
+or feed them in by hand, and they go with the submission; and a box for the hunter's observations as guidance for the listers.
+**What changed.** The opened product has "Suppliers for this hunt" at the top: main, 2 and 3, a link box for each, and "Note for the lister".
+Each supplier card has Supplier 2 / Supplier 3 click boxes. Kept in `hi_meta` under `pick:<item>` (actions `hiPicks`, `hiPickSet`; no schema change;
+cleared after 120 days). A known supplier costs no call; a pasted AliExpress link is read once. The cost stays the main supplier's.
+`hiFinalise` reads the choice again, sends it as Product Link 2 and 3, and `fill.hand` keeps the research from replacing it.
+**The note's road.** It rides in the hunt's Comment column between `[For the lister] ` and `[Portal note] `. Until today nothing of that column
+reached a lister; now `hiListerNote` takes out only this part (`hunter_note`) for the job card, My tasks, the archive, the listing desk and the
+Listing studio. The rest of the column holds profit figures and never leaves for a lister.
+**Files.** engine/worker.js, frontend/view-huntIntel.js, view-hunting.js, view-listing.js, view-tasks.js, view-listDesk.js, view-listingArchive.js,
+view-listStudio.js, view-instructions.js, src/shell.html, build outputs.

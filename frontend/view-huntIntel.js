@@ -30,7 +30,7 @@
   var HI_ROLES = ['Product Hunter', 'Team Lead', 'Ops Head', 'Management'];
   var HI_MGMT = ['Management', 'Ops Head', 'Team Lead'];
   var HI_OWNER = ['Management', 'Ops Head'];
-  var HI = { preset: 'general', tab: 'opps', view: 'done', day: '', done: null, own: {}, lastRej: null, data: null, f: { status: 'all', score: 0, kw: '', q: '', sup: 'all', c: {} }, watch: 'stock', open: {}, busy: {}, mk: {}, now: {} };
+  var HI = { preset: 'general', tab: 'opps', view: 'done', day: '', done: null, own: {}, picks: null, pkBusy: {}, pkV: {}, pkNote: {}, idn: {}, lastRej: null, data: null, f: { status: 'all', score: 0, kw: '', q: '', sup: 'all', c: {} }, watch: 'stock', open: {}, busy: {}, mk: {}, now: {} };
 
   VIEW_CSS.push(
     '.hi-tiles{display:grid;gap:11px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:12px 0 14px}' +
@@ -76,6 +76,9 @@
     '.hi-card{border:1px solid var(--gold-line);border-radius:12px;padding:11px 13px;background:var(--panel);min-width:0}' +
     '.hi-card>.k{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);font-weight:800;margin-bottom:7px}' +
     '.hi-proof{display:flex;gap:10px;flex-wrap:wrap;align-items:stretch}' +
+    '.hi-pk{margin-top:10px}.hi-pk .ln{display:flex;gap:10px;align-items:center;border-top:1px solid var(--gold-line);padding:8px 0;flex-wrap:wrap}.hi-pk .ln:first-of-type{border-top:0}.hi-pk .ln img,.hi-pk .ln .no{width:46px;height:46px;object-fit:contain;background:#fff;border-radius:8px;flex:none}.hi-pk .ln .no{background:var(--panel-2)}' +
+    '.hi-pk .ln .w{width:96px;font-weight:800;font-size:12.5px;flex:none}.hi-pk .ln .d{flex:1 1 220px;min-width:0;font-size:12px;line-height:1.4;overflow-wrap:anywhere}.hi-pk .hi-own{flex:1 1 260px;margin:0}.hi-pk textarea{width:100%;min-height:72px;border:1px solid var(--gold-line);border-radius:9px;background:var(--panel);color:var(--text);font:inherit;font-size:12.5px;padding:8px 10px;resize:vertical;box-sizing:border-box}' +
+    '.hi-pkb{display:flex;gap:5px;margin-top:5px}.hi-pkb .minibtn{flex:1;padding:4px 5px;font-size:10.5px;white-space:normal;line-height:1.2}.hi-pkb .minibtn.on{border-color:var(--ok);color:var(--ok);font-weight:800}' +
     '.hi-shot{border:1px solid var(--gold-line);border-radius:12px;padding:8px;background:var(--panel);width:168px;font-size:11.5px;line-height:1.35}.hi-shot.me{border-color:var(--gold-a)}' +
     '.hi-shot img{width:100%;height:150px;object-fit:contain;background:#fff;border-radius:8px;display:block;margin-bottom:6px}.hi-shot .h{font-size:10px;text-transform:uppercase;letter-spacing:.07em;font-weight:900;color:var(--text-3);margin-bottom:5px}' +
     '.hi-sum .r{display:flex;justify-content:space-between;gap:10px;font-size:12px;padding:3px 0;color:var(--text-2);font-weight:600}.hi-sum .r b{font-variant-numeric:tabular-nums;color:var(--text)}' +
@@ -364,6 +367,7 @@
   }
   function hiLoad(force) {
     var p = hiParams(), seq = ++HI_SEQ; HI.boardErr = '';
+    if (!HI.picksAt || force || Date.now() - HI.picksAt > 300000) { HI.picksAt = Date.now(); hiPicksLoad().catch(function () { HI.picksAt = 0; }); }
     /* 24 Dec (measured live: the page waited 5 s for the whole board before it drew anything): the winners kept on
        this device are on screen at once, the fresh winners replace them in about a second, and the board's own
        figures fill in when it lands — nothing waits for the slowest answer any more */
@@ -820,7 +824,117 @@
       if ($('hiDet_' + id)) hiLoadDetail(id, true);
     }).catch(function (e) { HI.own[id] = { v: v, note: e.message, bad: 1 }; if (repaint) repaint(); });
   }
-  function hiSupPill(r) { return hiSupPill1(r) + hiOwnBox(r); }
+  function hiSupPill(r) { return hiSupPill1(r) + '<div data-pkl="' + hiA(r.item_id) + '">' + hiPkLines(r.item_id) + '</div>' + hiOwnBox(r); }
+
+  /* ---- 1 Jan 2027 (owner: "three suppliers behind every listing: let me choose Supplier 2 and 3 from the ones below, or feed
+     them in by hand, and a box for what the lister has to know; all of it goes with the submission"). Kept on the engine per
+     listing, so every hunter sees the same choice. The main supplier stays what it was: the first proven one. ---- */
+  function hiPkPid(x) { if (!x) return ''; if (x.pid) return String(x.pid); var m = String(x.url || '').match(/\/item\/(\d{8,})/); return m ? m[1] : ''; }
+  function hiPkOf(id) { return (HI.picks || {})[id] || {}; }
+  /* the identical suppliers that can be used: they deliver, and free or by Choice (the order of the list is the engine's) */
+  function hiPkIdn(rows) {
+    var l = (rows || []).filter(function (c) { return c.ship_uk !== 0 && c.match === 'identical' && c.url && hiShipKind(c) !== 'paid'; }), p = l.filter(function (c) { return Number(c.price_gbp) > 0; });
+    return p.length ? p : l;
+  }
+  /* what goes with the hunt: the main one, then the chosen ones; a box nobody chose for takes the next identical supplier */
+  function hiPkSlots(id, idn) {
+    var k = hiPkOf(id), main = idn[0] || null, mp = hiPkPid(main), out = { main: main, 2: null, 3: null }, used = {};
+    [2, 3].forEach(function (n) { var p = k['s' + n]; if (p && p.url && !(mp && hiPkPid(p) === mp)) { out[n] = { x: p, hand: 1 }; used[hiPkPid(p) || p.url] = 1; } });
+    var rest = idn.slice(1).filter(function (r) { return !used[hiPkPid(r) || r.url]; });
+    [2, 3].forEach(function (n) { if (!out[n] && rest.length) out[n] = { x: rest.shift(), hand: 0 }; });
+    return out;
+  }
+  function hiPkLines(id) {
+    var k = hiPkOf(id);
+    return [2, 3].map(function (n) { var p = k['s' + n]; return p && p.url ? '<div class="hi-hint" style="margin:4px 0 0"><b style="color:var(--ok)">Supplier ' + n + '</b> <a class="hu-link" href="' + hiA(p.url) + '" target="_blank" rel="noopener noreferrer">' + (p.price_gbp > 0 ? hiGbp(p.price_gbp) : 'open') + ' \u2197</a></div>' : ''; }).join('') +
+      (k.note ? '<div class="hi-hint" style="margin:4px 0 0" title="' + hiA(k.note) + '">\u270E a note for the lister</div>' : '');
+  }
+  function hiPkFacts(x) { return [x.rating > 0 ? x.rating + '\u2605' : '', Number(x.sold) > 0 ? hiInt(x.sold) + ' sold' : '', hiPkPid(x) ? (x.title || x.match ? esc(hiShipTxt(x)) : 'AliExpress has not been read') : 'not an AliExpress link, so not read'].filter(Boolean).join(' \u00b7 '); }
+  function hiPkPanel(id) {
+    var idn = HI.idn[id] || [], s = hiPkSlots(id, idn), k = hiPkOf(id), busy = HI.pkBusy[id] || '', have = (s.main ? 1 : 0) + (s[2] ? 1 : 0) + (s[3] ? 1 : 0);
+    var line = function (name, x, tail) {
+      return '<div class="ln">' + (x && x.img ? '<a href="' + hiA(x.url) + '" target="_blank" rel="noopener noreferrer"><img src="' + hiA(x.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></a>' : '<span class="no"></span>') + '<span class="w">' + name + '</span>' +
+        (x ? '<span class="d"><a class="hu-link" href="' + hiA(x.url) + '" target="_blank" rel="noopener noreferrer"><b>' + (x.price_gbp > 0 ? hiGbp(x.price_gbp) : 'Open') + '</b>' + (hiPkPid(x) ? ' on AliExpress' : ' the page') + ' \u2197</a>' + (hiPkFacts(x) ? '<br>' + hiPkFacts(x) : '') + '</span>' : '') + tail + '</div>';
+    };
+    var h = '<div class="k">Suppliers for this hunt <span class="hi-pill ' + (have === 3 ? 'ok' : '') + '">' + have + ' of 3</span> ' +
+      hiInfo('How the three are chosen', 'The <b>main supplier</b> is the first proven one: the same photo, or confirmed by eye, with free or Choice delivery. It gives the cost. <b>Supplier 2</b> and <b>Supplier 3</b> are the backups: press the box under any supplier below, or paste a link here. A box nobody chose for takes the next supplier with the same photo by itself. All three go with the hunt as Product Link 1, 2 and 3, and the note goes to the lister.') + '</div>';
+    h += line('Main supplier', s.main, s.main ? '' : '<span class="d hi-hint" style="margin:0">None proven yet. Press <b>Same product</b> under a supplier below, or put your own link in the row\u2019s Supplier box.</span>');
+    [2, 3].forEach(function (n) {
+      var z = s[n], wait = busy === String(n);
+      h += line('Supplier ' + n, z ? z.x : null, wait ? '<span class="d hi-hint" style="margin:0"><span class="spinner" style="width:13px;height:13px;display:inline-block;vertical-align:middle;margin-right:6px"></span>Saving\u2026</span>'
+        : (z ? (z.hand ? '<span class="hi-pill ok">Chosen' + (z.x.by ? ' by ' + esc(z.x.by) : '') + '</span><button class="minibtn" data-pkx="' + n + '">Remove</button>' : '<span class="hi-pill" title="nobody chose for this box, so the next supplier with the same photo goes">Goes by itself</span>') : '') +
+          (z && z.hand ? '' : '<div class="hi-own"><input data-pki="' + n + '" value="' + hiA(HI.pkV[id + ':' + n] || '') + '" placeholder="' + (z ? 'Or paste another link' : 'Paste the link of Supplier ' + n) + '" aria-label="Link of Supplier ' + n + '"><button class="minibtn" data-pka="' + n + '">Add</button></div>'));
+    });
+    var dn = HI.pkNote[id], t = dn != null ? dn : (k.note || '');
+    h += '<div class="k" style="margin-top:10px">Note for the lister</div><textarea data-pkn="1" maxlength="1500" aria-label="Note for the lister" placeholder="What the lister has to know: which options to list or leave out, sizes and colours, what the pictures must show, anything you saw about this product.">' + esc(t) + '</textarea>' +
+      '<div class="hi-row" style="margin:6px 0 0"><button class="hi-box sm" data-pks="1">Save note</button><span class="hi-hint" data-pkt="1" style="margin:0">' + hiPkNoteTxt(id) + '</span></div>';
+    return h;
+  }
+  function hiPkNoteTxt(id) {
+    var k = hiPkOf(id), dn = HI.pkNote[id];
+    return HI.pkBusy[id] === 'note' ? 'Saving\u2026' : dn != null && hiS(dn) !== hiS(k.note) ? 'Not saved yet. It saves by itself when you leave the box.' : k.note ? 'Saved' + (k.note_by ? ' by ' + esc(k.note_by) : '') + '. It goes with the hunt to the lister.' : 'It goes with the hunt to the lister.';
+  }
+  /* the boxes under one supplier of the photo proof */
+  function hiPkBtns(id, r) {
+    if (r.match === 'different') return '';
+    var pid = hiPkPid(r), main = (HI.idn[id] || [])[0];
+    if (main && hiPkPid(main) === pid) return '<div class="hi-pkb"><span class="hi-pill ok">Main supplier</span></div>';
+    var k = hiPkOf(id);
+    return '<div class="hi-pkb">' + [2, 3].map(function (n) { var on = k['s' + n] && hiPkPid(k['s' + n]) === pid; return '<button class="minibtn' + (on ? ' on' : '') + '" data-pk="' + n + '" data-pid="' + hiA(pid) + '" title="' + (on ? 'press again to take it out' : 'keep this one as Supplier ' + n + '; it goes with the hunt') + '">' + (on ? '\u2713 ' : '') + 'Supplier ' + n + '</button>'; }).join('') + '</div>';
+  }
+  function hiPkPaint(id, all) {
+    document.querySelectorAll('[data-pkl="' + id + '"]').forEach(function (e) { e.innerHTML = hiPkLines(id); });
+    var el = $('hiPk_' + id); if (!el) return;
+    el.innerHTML = hiPkPanel(id); hiPkBind(id, el);
+    var det = $('hiDet_' + id); if (!det || all === false) return;
+    det.querySelectorAll('[data-pkc]').forEach(function (c) { c.innerHTML = hiPkBtns(id, { pid: c.getAttribute('data-pkc'), match: 'x' }); });
+    hiPkBindBtns(id, det);
+  }
+  function hiPkBindBtns(id, det) {
+    det.querySelectorAll('[data-pk]').forEach(function (b) { b.onclick = function () {
+      var n = Number(b.getAttribute('data-pk')), pid = b.getAttribute('data-pid'), p = hiPkOf(id)['s' + n];
+      hiPkSave(id, p && hiPkPid(p) === pid ? { slot: n, clear: 1 } : { slot: n, pid: pid }, String(n));
+    }; });
+  }
+  function hiPkBind(id, el) {
+    el.querySelectorAll('[data-pkx]').forEach(function (b) { b.onclick = function () { var n = Number(b.getAttribute('data-pkx')); hiPkSave(id, { slot: n, clear: 1 }, String(n)); }; });
+    var add = function (n) {
+      var i = el.querySelector('[data-pki="' + n + '"]'), v = hiS(i && i.value); if (!v) { toast('Paste the supplier\u2019s product link first.'); if (i) i.focus(); return; }
+      hiPkSave(id, { slot: n, url: v }, String(n));
+    };
+    el.querySelectorAll('[data-pka]').forEach(function (b) { b.onclick = function () { add(Number(b.getAttribute('data-pka'))); }; });
+    el.querySelectorAll('[data-pki]').forEach(function (i) { var n = Number(i.getAttribute('data-pki')); i.oninput = function () { HI.pkV[id + ':' + n] = i.value; }; i.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); add(n); } }; });
+    var t = el.querySelector('[data-pkn]'), say = function () { var s = el.querySelector('[data-pkt]'); if (s) s.innerHTML = hiPkNoteTxt(id); };
+    if (t) { t.oninput = function () { HI.pkNote[id] = t.value; say(); }; t.onchange = function () { hiPkNoteSave(id).catch(function () {}); }; }
+    var sb = el.querySelector('[data-pks]'); if (sb) sb.onclick = function () { hiPkNoteSave(id).catch(function () {}); };
+  }
+  function hiPkNoteSave(id) {
+    var v = HI.pkNote[id]; if (v == null || hiS(v) === hiS(hiPkOf(id).note)) return Promise.resolve();
+    return hiPkSave(id, { note: v }, 'note');
+  }
+  function hiPkSave(id, ask, what) {
+    if (HI.pkBusy[id] && what !== 'note') { toast('One moment, the last choice is still being saved.'); return Promise.resolve(); }
+    var mine = what !== 'note' || !HI.pkBusy[id]; if (mine) HI.pkBusy[id] = what;
+    var main = (HI.idn[id] || [])[0], note = ask.note;
+    var txt = function () { var el = $('hiPk_' + id), s = el && el.querySelector('[data-pkt]'); if (s) s.innerHTML = hiPkNoteTxt(id); };
+    if (what === 'note') txt(); else hiPkPaint(id, false);
+    return api('hiPickSet', Object.assign({ item_id: id, main: hiPkPid(main) }, ask)).then(function (a) {
+      if (mine) delete HI.pkBusy[id];
+      HI.picks = HI.picks || {}; HI.picks[id] = a.pick || {};
+      if (what === 'note') { if (HI.pkNote[id] === note) delete HI.pkNote[id]; txt(); document.querySelectorAll('[data-pkl="' + id + '"]').forEach(function (e) { e.innerHTML = hiPkLines(id); }); return; }
+      if (ask.url) delete HI.pkV[id + ':' + ask.slot];
+      hiPkPaint(id);
+      toast(a.said || (ask.clear ? 'Supplier ' + ask.slot + ' is taken out.' : 'Kept as Supplier ' + ask.slot + '.'));
+    }).catch(function (e) { if (mine) delete HI.pkBusy[id]; if (what === 'note') txt(); else hiPkPaint(id); toast('Not saved: ' + e.message); if (what === 'note') throw e; });
+  }
+  /* asked with the page, and again for one product at the moment it is finalised */
+  function hiPicksLoad(id) {
+    return api('hiPicks', id ? { item_id: id } : {}).then(function (a) {
+      var got = a.picks || {}, was = HI.picks || {};
+      if (id) { HI.picks = was; if (got[id]) was[id] = got[id]; else delete was[id]; }
+      else { HI.picks = got; Object.keys(got).forEach(function (x) { document.querySelectorAll('[data-pkl="' + x + '"]').forEach(function (e) { e.innerHTML = hiPkLines(x); }); var p = $('hiPk_' + x); if (p && !p.contains(document.activeElement)) hiPkPaint(x); }); }
+    });
+  }
   function hiSupPill1(r) { var c = hiChgPill((r.sup || {}).chg); return hiSupPill0(r) + (c ? '<div style="margin:4px 0 0">' + c + '</div>' : ''); }
   function hiSupPill0(r) {
     var s = r.sup || {}, b = (s.reader || [])[0];
@@ -1303,8 +1417,13 @@
     /* a product the violation study keeps away from is not sent to the form by one click */
     if (hiRisk(r)) { toast('Not sent: violation risk \u2014 ' + r.sc.viol.t + ' (\u201c' + r.sc.viol.hit + '\u201d). If you are certain it is safe, fill the Product Hunt Page by hand and say why.'); return; }
     if (btn) btn.disabled = true;
-    var sup = r.sup || {}, sc = r.sc || {}, w = r.win || {};
-    var links = (sup.reader || []).filter(function (c) { return c.ship_uk !== 0 && c.match === 'identical' && c.url && hiShipKind(c) !== 'paid'; }).map(function (c) { return { url: c.url, price: c.price_gbp > 0 && !c.pack ? c.price_gbp : '', proof: c.proof }; });
+    /* the note still in the box is saved first, and the choice is read again: another hunter may have made it */
+    hiPkNoteSave(id).then(function () { return hiPicksLoad(id); }).then(function () { hiFinaliseGo(r, id); }, function (e) { if (btn) btn.disabled = false; toast('Not sent: the chosen suppliers could not be read (' + e.message + '). Press it again.'); });
+  }
+  function hiFinaliseGo(r, id) {
+    var sup = r.sup || {}, sc = r.sc || {}, w = r.win || {}, idn = hiPkIdn(sup.reader), sl = hiPkSlots(id, idn), pk = hiPkOf(id);
+    var links = idn.map(function (c) { return { url: c.url, price: c.price_gbp > 0 && !c.pack ? c.price_gbp : '', proof: c.proof }; });
+    var two = sl[2] ? sl[2].x.url : '', three = sl[3] ? sl[3].x.url : '', note = hiS(pk.note), hand = [2, 3].filter(function (n) { return sl[n] && sl[n].hand; });
     var rl = (((HI.data || HI.done || HI.win || HI.fresh || {}).rules || {})[HI.preset] || {}).label || HI.preset, top = links[0] || null;
     var kw = String(r.kw || '').indexOf('seller:') === 0 || String(r.kw || '').indexOf('prime:') === 0 ? '' : r.kw;
     var fill = {
@@ -1312,15 +1431,16 @@
       columns: {
         'Title': r.title, 'Main Keyword Terapeak link': kw, 'Category': r.category || '', 'Ebay Link': r.url, 'Prime Competitor Selling Price': Number(r.price) ? Number(r.price).toFixed(2) : '',
         'Total Competitors on main keyword': Number(r.competitors) >= 0 ? String(r.competitors) : '', 'E-Bey Caluclator + £4': Number(r.price) ? Number(r.price).toFixed(2) : '',
-        'Product Link 1 Main supplier': links[0] ? links[0].url : '', 'Product Link 2': links[1] ? links[1].url : '', 'Product Link 3': links[2] ? links[2].url : '', 'Source Price': top && top.price ? String(top.price) : '', 'Image Link': r.image || '',
-        'Comment': 'Finalised on the Hunting page: score ' + r.score + '/100 (' + rl + ') · eBay item ' + id + (Number(r.sold) >= 0 ? ' · ' + r.sold + ' sold' : '') + (w.s30 >= 0 ? ' · ' + w.s15 + ' in 15 days, ' + w.s30 + ' in 30 (' + w.basis + ')' : '') +
-          (top ? ' · identical supplier: ' + (top.proof === 'eye' ? 'confirmed by eye' : 'same photo') + (links.length > 1 ? ' (' + links.length + ' identical)' : '') : ' · no identical supplier proven yet') +
+        'Product Link 1 Main supplier': links[0] ? links[0].url : '', 'Product Link 2': two, 'Product Link 3': three, 'Source Price': top && top.price ? String(top.price) : '', 'Image Link': r.image || '',
+        'Comment': (note ? '[For the lister] ' + note + '\n\n[Portal note] ' : '') + 'Finalised on the Hunting page: score ' + r.score + '/100 (' + rl + ') · eBay item ' + id + (Number(r.sold) >= 0 ? ' · ' + r.sold + ' sold' : '') + (w.s30 >= 0 ? ' · ' + w.s15 + ' in 15 days, ' + w.s30 + ' in 30 (' + w.basis + ')' : '') +
+          (top ? ' · identical supplier: ' + (top.proof === 'eye' ? 'confirmed by eye' : 'same photo') + (links.length > 1 ? ' (' + links.length + ' identical)' : '') : ' · no identical supplier proven yet') + (hand.length ? ' · Supplier ' + hand.join(' and ') + ' chosen by the hunter' : '') +
           (sc.proven ? ' · our price ' + (sc.px && sc.px.hi > sc.px.lo ? hiGbp(sc.px.lo) + ' to ' + hiGbp(sc.px.hi) : hiGbp(sc.px ? sc.px.hi : r.price)) + ' (theirs ' + hiGbp(hiTheir(r)) + ') · actual profit at ' + hiGbp(sc.px ? sc.px.hi : r.price) + ': CPC ' + hiGbp(sc.p_cpc) + ', General ' + hiGbp(sc.p_gen) + (sc.ladder && sc.px.hi > sc.px.lo ? ' · at ' + hiGbp(sc.px.lo) + ': CPC ' + hiGbp(sc.ladder.lo.cpc) + ', General ' + hiGbp(sc.ladder.lo.gen) : '') : '')
       }
     };
     fill.autofill_ebay = r.url || ('https://www.ebay.co.uk/itm/' + id);
     fill.autofill_ali = links[0] ? links[0].url : '';
-    fill.identical = links.length;
+    fill.identical = (links.length ? 1 : 0) + (two ? 1 : 0) + (three ? 1 : 0);
+    fill.hand = hand.map(function (n) { return 'Product Link ' + n; });   /* a person chose these: the research does not replace them */
     /* a clean start on the hunt form: nothing left of another product's research or typing */
     try { localStorage.removeItem('m98m:huAf'); if (typeof draftClear === 'function') draftClear('hunting'); localStorage.setItem('m98m:hiPrefill', JSON.stringify(fill)); } catch (e) {}
     location.hash = 'hunting';
@@ -1417,8 +1537,10 @@
         return '<div class="hi-shot"><div class="h">' + hiMatchPill(r) + '</div>' + (r.img ? '<a href="' + hiA(r.url) + '" target="_blank" rel="noopener noreferrer"><img src="' + hiA(r.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></a>' : '<div style="height:150px;display:grid;place-items:center;color:var(--text-3);font-size:11px;background:var(--panel-2);border-radius:8px;margin-bottom:6px;text-align:center">no photo kept<br>(found by words)</div>') +
           '<a class="hu-link" href="' + hiA(r.url) + '" target="_blank" rel="noopener noreferrer"><b>' + (r.price_gbp > 0 ? hiGbp(r.price_gbp) : esc(r.price || 'open')) + '</b> on AliExpress \u2197</a><br>' + [r.rating ? r.rating + '\u2605' : '', hiInt(r.sold) + ' sold', esc(hiShipTxt(r))].filter(Boolean).join(' \u00b7 ') +
           '<div class="hi-hint" style="margin:2px 0 0" title="' + hiA(hiTrendTip(r)) + '">' + [hiStockTxt(r), hiLandTxt(r.ae) ? 'from ' + esc(hiLandTxt(r.ae)) : '', esc(hiStoreTxt(r)), hiTrendTxt(r) === '\u2014' ? '' : hiTrendTxt(r)].filter(function (x) { return x && x !== '\u2014'; }).join(' \u00b7 ') + '</div>' +
-          looked + (r.verdict === 'same' ? '' : '<div class="hi-vd"><button class="minibtn ok" data-vd="same" data-pid="' + hiA(r.pid) + '" title="you looked at both photos: it is the same product">\u2713 Same product</button><button class="minibtn bad" data-vd="diff" data-pid="' + hiA(r.pid) + '" title="it is not the same product: never show or cost it for this listing">\u2717 Not the same</button></div>') + '</div>';
+          looked + (r.verdict === 'same' ? '' : '<div class="hi-vd"><button class="minibtn ok" data-vd="same" data-pid="' + hiA(r.pid) + '" title="you looked at both photos: it is the same product">\u2713 Same product</button><button class="minibtn bad" data-vd="diff" data-pid="' + hiA(r.pid) + '" title="it is not the same product: never show or cost it for this listing">\u2717 Not the same</button></div>') + '<div data-pkc="' + hiA(r.pid) + '">' + hiPkBtns(id, r) + '</div></div>';
       };
+      HI.idn[id] = hiPkIdn(d.reader);
+      h += '<div class="hi-card hi-pk" id="hiPk_' + hiA(id) + '">' + hiPkPanel(id) + '</div>';
       h += '<div class="hi-card" style="margin-top:10px"><div class="k">Photo proof \u2014 the identical product only ' + hiInfo('How a supplier is proven', '<b>Same photo</b> = the supplier\u2019s picture and the eBay picture are the same image. <b>Confirmed by eye</b> = a person or the checking agent looked at both photos. Only these two give a cost. <b>Picture match \u00b7 to check</b> = found in the first six places of AliExpress\u2019s search by picture and the titles agree: the likeliest supplier, but a lead. A <b>lead</b> (a picture match, a look-alike, or a page found by words) is never costed until someone presses \u201cSame product\u201d. <b>Pack size to check</b> = the listing sells a pack the supplier\u2019s page does not name, so its price gives no cost. \u201cNot the same\u201d removes a page for good.') + '</div><div class="hi-proof">' +
         '<div class="hi-shot me"><div class="h">eBay listing</div>' + (c.image ? '<a href="' + hiA(String(c.image).replace(/s-l\d+\./, 's-l1600.')) + '" target="_blank" rel="noopener noreferrer"><img src="' + hiA(String(c.image).replace(/s-l\d+\./, 's-l500.')) + '" alt="" loading="lazy"></a>' : '') + '<b>' + hiGbp(price) + '</b> \u00b7 ' + hiInt(c.sold) + ' sold<br><span style="color:var(--text-3)">' + esc(c.seller || '') + '</span></div>' +
         idn.slice(0, 4).map(shot).join('') +
@@ -1528,6 +1650,7 @@
       var hb = el2.querySelector('[data-dhunt]'); if (hb) hb.onclick = function () { hiFinalise(id, hb); };
       var xb = el2.querySelector('[data-dclose]'); if (xb) xb.onclick = function () { delete HI.open[id]; if ($('hiBody')) hiPaintBody(); };
       var cb = el2.querySelector('[data-dcalc]'); if (cb) cb.onclick = function () { hiOpenCalc(price, sc.cost, mgmt ? sc.ad_cost : null, c.title, sc.cat_i, 'eBay item ' + c.item_id); };
+      hiPkBind(id, $('hiPk_' + id)); hiPkBindBtns(id, el2);
       el2.querySelectorAll('[data-vd]').forEach(function (b) { b.onclick = function () { hiVerdict(id, b.getAttribute('data-pid'), b.getAttribute('data-vd'), b); }; });
       el2.querySelectorAll('[data-dsell]').forEach(function (b) {
         b.onclick = function () { var what = b.getAttribute('data-dsell'); hiSellerAct(sname, what === 'watch' ? 'watch' : '', what === 'mine', b, function () { if (what === 'mine') { HI.win = null; hiLoadWin(true); } }); };

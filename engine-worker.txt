@@ -40244,7 +40244,7 @@ async function hiTrack(env, opts) {
   try {
     if (ukHourAt(t0) === 2) {
       const d = ukDate(''), m = await hiMetaGet(env, 'kwmine:day');
-      if (!m || m.v !== d) { await hiMetaSet(env, 'kwmine:day', d); await env.DB.prepare("DELETE FROM hi_meta WHERE k >= 'cb:' AND k < ?1").bind('cb:' + new Date(t0 - 14 * 86400000).toISOString().slice(0, 10)).run().catch(() => {}); out.kw_mined = (await hiMineKeywords(env)).added; }
+      if (!m || m.v !== d) { await hiMetaSet(env, 'kwmine:day', d); await env.DB.prepare("DELETE FROM hi_meta WHERE k >= 'pick:' AND k < 'pick;' AND at < ?1").bind(new Date(t0 - 120 * 86400000).toISOString()).run().catch(() => {}); await env.DB.prepare("DELETE FROM hi_meta WHERE k >= 'cb:' AND k < ?1").bind('cb:' + new Date(t0 - 14 * 86400000).toISOString().slice(0, 10)).run().catch(() => {}); out.kw_mined = (await hiMineKeywords(env)).added; }
     }
   } catch (e) { out.kw_note = String(e && e.message || e).slice(0, 120); }
   /* 22 Dec (owner: "never a product we already list"): 3,000 candidates an hour are checked against every title we
@@ -45419,6 +45419,7 @@ function lsTeamFace(face) {
 async function lsFaceFor(env, face, w, as) {
   if (!face || !face.file) return face;
   const tk = face.file.task_id ? await env.DB.prepare('SELECT account, lower(assigned_to) AS who, status, created_at, deadline_pkt FROM tasks WHERE task_id = ?1').bind(face.file.task_id).first().catch(() => null) : null;
+  if (face.file.hunt_id) face.hunter_note = (await hiListerNotes(env, [face.file.hunt_id]))[face.file.hunt_id] || '';
   face.task = tk ? { account: tk.account || '', who: String(tk.who || '').split('@')[0], status: tk.status || '', sent_at: tk.created_at || '', due: tk.deadline_pkt || '' } : null;
   if (!w.all || as) { const s = await hiMetaGet(env, 'ls:staffai'); face.staffai = !!(s && s.v === 'on'); }
   return (!w.all || as) ? lsTeamFace(face) : face;
@@ -47541,6 +47542,76 @@ async function hiOwnLink(env, p, who) {
   ]);
   HOTMEM.delete('hi:board'); HOTMEM.delete('hi:proofq'); HOTMEM.delete('hi:status');
   return { item_id: id, pid, title: f.title, price: f.price, delivery: haSupShip(f), ship_kind: aeShipKind(f), on_sale: !!f.on_sale, ship_uk: f.ship_uk, no_cost: haSupWhy(f), found: more ? more.found : 0, searched: more ? 1 : 0, at: now };
+}
+/* SUPPLIER 2, SUPPLIER 3 AND THE NOTE FOR THE LISTER (owner, 1 Jan 2027: "I keep three suppliers behind every listing: let me
+   choose Supplier 2 and 3 from the ones below, or feed them in by hand, and a box for what the lister has to know; all of it
+   goes with the submission"). Kept per listing in hi_meta ('pick:<item>'), so every hunter sees the same choice. A supplier
+   already read for the listing costs no call; a link typed in is read once from AliExpress. Nothing here changes the cost. */
+const HI_LS_MARK = '[For the lister] ', HI_SYS_MARK = '[Portal note] ';
+const hiPickJson = v => { try { const o = JSON.parse(v || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } };
+async function hiPicks(env, p) {
+  await ensureHiSchema(env);
+  const id = String((p && p.item_id) || '').replace(/\D/g, ''), picks = {};
+  const rs = id ? await env.DB.prepare('SELECT k, v FROM hi_meta WHERE k = ?1').bind('pick:' + id).all()
+    : await env.DB.prepare("SELECT k, v FROM hi_meta WHERE k >= 'pick:' AND k < 'pick;' ORDER BY at DESC LIMIT 800").all();
+  for (const r of (rs.results || [])) picks[r.k.slice(5)] = hiPickJson(r.v);
+  return { picks };
+}
+async function hiPickSet(env, p, who) {
+  await ensureHiSchema(env);
+  const id = String((p && p.item_id) || '').replace(/\D/g, ''), by = String(who || '').split('@')[0].slice(0, 40), now = new Date().toISOString();
+  if (!/^\d{9,15}$/.test(id)) throw new Error('SAY: which listing?');
+  if (!(await env.DB.prepare('SELECT item_id FROM hi_candidates WHERE item_id = ?1').bind(id).first())) throw new Error('SAY: that listing is not on record');
+  const slot = Number(p.slot) || 0, patch = {}; let said = '';
+  if (slot) {
+    if (slot !== 2 && slot !== 3) throw new Error('SAY: only Supplier 2 and Supplier 3 are chosen here');
+    if (p.clear) patch['s' + slot] = null;
+    else {
+      const raw = String(p.url || p.pid || '').trim(), pid = aePid(raw);
+      if (!pid && !/^https:\/\/[a-z0-9.\-]+\.[a-z]{2,}\/\S{1,500}$/i.test(raw)) throw new Error('SAY: paste the supplier\u2019s product link, starting with https://');
+      let s = { pid: '', url: raw.slice(0, 560) };
+      if (pid) {
+        if (pid === String(p.main || '').replace(/\D/g, '')) throw new Error('SAY: this is the main supplier already. Supplier ' + slot + ' has to be another one');
+        let f = await env.DB.prepare("SELECT * FROM hi_supplier_cands WHERE item_id = ?1 AND pid = ?2 AND title != ''").bind(id, pid).first().catch(() => null);
+        if (!f) {
+          let x = null; try { x = await aeRead(env, pid, {}); } catch (e) { said = 'The link is kept. AliExpress did not answer, so its price and delivery are not shown.'; }
+          if (x && !x.exists) throw new Error('SAY: AliExpress says this product no longer exists');
+          if (x) { f = hiFindRow(x, 0, 0); f.ship_uk = x.ship_uk === true ? 1 : x.ship_uk === false ? 0 : -1; f.free_ship = f.free_ship ? 1 : 0; f.choice = f.choice ? 1 : 0; const w = haSupWhy(x); if (w) said = 'Kept, but mind this: it ' + (/^(no|out|UK|rated|price)/.test(w) ? 'is not ready to use (' + w + ')' : w) + '.'; }
+        }
+        s = { pid, url: 'https://www.aliexpress.com/item/' + pid + '.html' };
+        if (f) Object.assign(s, { title: String(f.title || '').slice(0, 140), price_gbp: Number(f.price_gbp) > 0 ? Number(f.price_gbp) : 0, rating: Number(f.rating) || 0, sold: Number(f.sold) || 0, img: String(f.img || '').slice(0, 300), ship_uk: Number(f.ship_uk), free_ship: Number(f.free_ship) || 0, choice: Number(f.choice) || 0, ship_kind: String(f.ship_kind || ''), delivery: String(f.delivery || '').slice(0, 120) });
+      }
+      patch['s' + slot] = Object.assign(s, { by, at: now });
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(p, 'note')) {
+    const t = String(p.note || '').split(HI_LS_MARK.trim()).join('').split(HI_SYS_MARK.trim()).join('').replace(/\r/g, '').trim().slice(0, 1500);
+    patch.note = t || null; patch.note_by = t ? by : null; patch.note_at = t ? now : null;
+  }
+  if (!Object.keys(patch).length) throw new Error('SAY: nothing was given to save');
+  /* read again just before it is written: a link typed in took seconds to read and someone else may have chosen meanwhile */
+  const was = await hiMetaGet(env, 'pick:' + id), k = was ? hiPickJson(was.v) : {};
+  for (const x of Object.keys(patch)) { if (patch[x] === null) delete k[x]; else k[x] = patch[x]; }
+  const a = k['s' + slot], o = slot === 2 ? 's3' : 's2';
+  if (slot && a && k[o] && (a.pid ? a.pid === k[o].pid : a.url === k[o].url)) delete k[o];   /* the same supplier in both boxes: it moves */
+  if (Object.keys(k).length) await env.DB.prepare('INSERT INTO hi_meta (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET v = ?2, at = ?3').bind('pick:' + id, JSON.stringify(k), now).run();
+  else await env.DB.prepare('DELETE FROM hi_meta WHERE k = ?1').bind('pick:' + id).run();
+  return { item_id: id, pick: k, said };
+}
+/* the hunter's note for the lister, out of the hunt's Comment column; nothing else of that column reaches a lister */
+function hiListerNote(v) {
+  const s = String(v || ''), i = s.indexOf(HI_LS_MARK); if (i < 0) return '';
+  const t = s.slice(i + HI_LS_MARK.length), j = t.indexOf(HI_SYS_MARK);
+  return (j >= 0 ? t.slice(0, j) : t).trim().slice(0, 1600);
+}
+async function hiListerNotes(env, ids) {
+  const out = {}, l = [...new Set((ids || []).map(x => String(x || '')).filter(Boolean))];
+  for (let i = 0; i < l.length; i += 90) {
+    const ch = l.slice(i, i + 90);
+    const rs = await env.DB.prepare("SELECT hunt_id, json_extract(vals, '$.Comment') AS c FROM hunt_rows WHERE hunt_id IN (" + ch.map((_, j) => '?' + (j + 1)).join(',') + ')').bind(...ch).all().catch(() => ({ results: [] }));
+    for (const r of (rs.results || [])) { const t = hiListerNote(r.c); if (t) out[r.hunt_id] = t; }
+  }
+  return out;
 }
 /* REJECT (owner, 30 Dec 2026): the product leaves the system and does not come back. The listing is marked ended by a person
    (no scan, search, photo look or list takes it again, and the 60-day clean-up leaves the mark), and so is every other
@@ -55766,6 +55837,9 @@ const ROUTES = {
           dl: isFinite(dl) ? dl : Infinity, act: isFinite(act) ? act : 0 };
       });
       rows.sort((a, b) => (a.dl !== b.dl ? a.dl - b.dl : b.act - a.act));
+      const hid = (r) => { const d = r.rec.type === 'listing_new' && r.rec.status !== 'Completed' ? lstParseDetails(r.rec.details) : null; return d && d.hunt_id ? String(d.hunt_id) : ''; };
+      const hnotes = await hiListerNotes(ctx.env, rows.map(hid));
+      rows.forEach((r) => { const h = hid(r); if (h && hnotes[h]) r.rec.hunter_note = hnotes[h]; });
       return { tasks: rows.map((r) => r.rec) };
     },
   },
@@ -56338,7 +56412,7 @@ const ROUTES = {
         if (t.type === 'listing_new') {
           const parsed = lstParseDetails(t.details);
           rec.listing = lstLimited(lstPack(parsed));
-          if (parsed) rec.details_text = '';
+          if (parsed) { rec.details_text = ''; if (parsed.hunt_id) rec.hunt_id = String(parsed.hunt_id); }
           listings.push(rec);
         } else {
           rec.is_72h = String(t.title || '').indexOf('listing_revision_72h') === 0;
@@ -56348,6 +56422,8 @@ const ROUTES = {
       const bySoonest = (a, b) => (isNaN(a.sort) ? Infinity : a.sort) - (isNaN(b.sort) ? Infinity : b.sort);
       listings.sort(bySoonest); revisions.sort(bySoonest);
       [listings, revisions].forEach((set) => set.forEach((r) => { delete r.sort; }));
+      const hnotes = await hiListerNotes(ctx.env, listings.map((r) => r.hunt_id));   /* 1 Jan 2027: what the hunter wants the lister to know */
+      listings.forEach((r) => { if (r.hunt_id && hnotes[r.hunt_id]) r.hunter_note = hnotes[r.hunt_id]; });
       return { listings, revisions,
         columns: LST_LIMITED_MAP.map((c) => c.to),
         timing: lstTiming() };
@@ -56532,7 +56608,7 @@ const ROUTES = {
       const huntId = String((pv2 && pv2.hunt_id) || out.hunt_id || '');
       if (huntId) {
         const hr = await ctx.env.DB.prepare('SELECT vals FROM hunt_rows WHERE hunt_id = ?1').bind(huntId).first().catch(() => null);
-        if (hr) { try { const v = JSON.parse(hr.vals || '{}'); h = { l1: v['Product Link 1 Main supplier'] || '', l2: v['Product Link 2'] || '', l3: v['Product Link 3'] || '', temu: v['Temu Link'] || '' }; } catch (e) { h = null; } }
+        if (hr) { try { const v = JSON.parse(hr.vals || '{}'); h = { l1: v['Product Link 1 Main supplier'] || '', l2: v['Product Link 2'] || '', l3: v['Product Link 3'] || '', temu: v['Temu Link'] || '' }; out.hunter_note = hiListerNote(v['Comment']); } catch (e) { h = null; } }
         out.hunt_id = huntId;
       }
       if (pv2 && pv2.hunter_email) {
@@ -56686,7 +56762,8 @@ const ROUTES = {
       }
       const mgmt = ['Management', 'Ops Head'].indexOf(role) >= 0 || !!ctx.user.super;
       const can_act = !!(mgmt && task.type === 'listing_new' && !String(task.item_id || '').trim() && task.status !== 'Completed');
-      return { task, listing, details_text, hunt_id: huntId, hunt, can_act };
+      const hunter_note = huntId ? (await hiListerNotes(ctx.env, [huntId]))[huntId] || '' : '';
+      return { task, listing, details_text, hunt_id: huntId, hunt, can_act, hunter_note };
     },
   },
 
@@ -62131,6 +62208,19 @@ const ROUTES = {
     auth: 'any', fn: async (p, ctx) => {
       if (!ctx.user.super && HI_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
       return await hiOwnLink(ctx.env, p || {}, String(ctx.email || ctx.user.email || ''));
+    },
+  },
+  /* 1 Jan 2027: Supplier 2, Supplier 3 and the note for the lister, per listing */
+  hiPicks: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!ctx.user.super && HI_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
+      return await hiPicks(ctx.env, p || {});
+    },
+  },
+  hiPickSet: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!ctx.user.super && HI_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
+      return await hiPickSet(ctx.env, p || {}, String(ctx.email || ctx.user.email || ''));
     },
   },
   /* how many finished products a day (0 = the photo check looks at our own listings only) */

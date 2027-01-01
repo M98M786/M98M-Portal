@@ -510,6 +510,7 @@
         lsFlagBanner(j, id, status) +
         lsItemIdBox(j, id, status) +
         lsListerBar(j, id, status) +
+        (lsStr(j.hunter_note) ? '<div class="ls-box"><div class="k">Note from the hunter</div><div class="ls-txt">' + lsText(j.hunter_note) + '</div></div>' : '') +
         lsMediaRow(idx, id) +
         lsCopyBlock(id, 'title', 'Title', lsStr(lsVal(idx, LS_H.title))) +
         lsCopyBlock(id, 'desc', 'DESCRIPTION', lsRaw(lsVal(idx, LS_H.desc))) +

@@ -1010,7 +1010,7 @@
     }
     if (details) {
       extra += '<div class="tk-box tk-det hidden" data-details="' + tkAttr(id) + '"><div class="k">Details</div>' +
-        '<div class="tk-txt">' + tkDetailsHtml(details) + '</div></div>';
+        (tkStr(t.hunter_note) ? '<div class="k">Note from the hunter</div><div class="tk-txt" style="margin-bottom:10px">' + tkText(tkStr(t.hunter_note)) + '</div>' : '') + '<div class="tk-txt">' + tkDetailsHtml(details) + '</div></div>';
     }
     if (lad) {
       extra += '<div class="tk-box hidden" data-ladres="' + tkAttr(id) + '" data-laditem="' + tkAttr(lad.item) + '" data-ladstage="' + tkAttr(lad.stage) + '"></div>';
