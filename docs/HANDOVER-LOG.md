@@ -4781,3 +4781,10 @@ headings on the Team tab and the lister's desk; `.ael` (view-zz-aliLive.js) may 
 **Checks.** Scratch tests: 44 new (specifics, counts, finder, heal, Terapeak, face) plus the earlier 55 / 31 / 42 and the page dry run
 in both views, all passing.
 **Files.** engine/worker.js, frontend/view-listStudio.js, view-zz-aliLive.js, view-instructions.js, src/shell.html, build outputs.
+**Same day, after the first look at the real screen.** (1) Opening a file took 4 to 12 s: `lsOpen` looked up Terapeak for five
+keywords on every opening of a waiting file (116 of them) and now recounted as well. The Terapeak look-up at the opening is kept
+for a file's first two hours only (`lsTpTick` brings the rest), and the recount is asked by the page after the file is on screen
+(`lsCount` with `soft`). (2) The studio's `.ls-facts`, `.ls-in` and `.ls-steps` were also the Go-live desk's names (view-listing.js),
+each page bending the other's boxes: the studio's are now `.ls-fx`, `.ls-nw`, `.ls-sbar`. (3) An old "Brown, Khaki, White" in a
+field that takes several values is shown as three values. (4) `LS_HEAL_N` 5, so the 37 files without a competitor are read again
+inside about an hour and a half. Probe on the live Engine: "b22 bulbs" 25,028 with no filter, 21,130 with the team's three.

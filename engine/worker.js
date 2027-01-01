@@ -44885,7 +44885,7 @@ async function lsCount(env, p, w) {
     try { for (const k of Object.keys(ways)) { const pr = { q, limit: 1 }; if (ways[k]) pr.filter = ways[k]; try { out[k] = Number((await hiBrowse(env, 'item_summary/search', pr, run, 'studio')).total) || 0; } catch (e) { out[k] = String((e && e.message) || e).slice(0, 60); } } } finally { await hiRunFlush(env, run).catch(() => {}); }
     return { q, at: lsNow(), counts: out };
   }
-  await lsMine(env, w, p.id); const F = await lsGet(env, p.id); await lsCountsFresh(env, F, true);
+  await lsMine(env, w, p.id); const F = await lsGet(env, p.id); await lsCountsFresh(env, F, !p.soft);
   return { mains: F.facts.mains || [], total: F.facts.total || 0, total_at: F.facts.total_at || '', totals: F.facts.totals || {} };
 }
 /* ---- THE LISTING A FILE STARTS FROM, WHEN THE HUNT BRINGS NO EBAY LINK. Our own live listing of the same supplier product
@@ -44921,10 +44921,10 @@ async function lsCatSuggest(env, title) {
 /* ---- WHAT A FIRST PASS LEFT EMPTY IS FILLED BY ITSELF (owner, 1 Jan 2027: "the supplier and the listing we start from must
    be at your fingertips; why is anything still pending?"). Until now a part that failed at the first pass (eBay's allowance
    for the day used up on 30 Dec, a hunt without an eBay link, a first supplier link AliExpress took down) stayed empty for
-   good: nothing asked again. Every turn now reads two such files again, the sent ones first, at most LS_HEAL_TRIES times
+   good: nothing asked again. Every turn now reads up to LS_HEAL_N such files again, the sent ones first, at most LS_HEAL_TRIES times
    each and never twice inside half an hour; a prepared file keeps everything it had (opt.heal). A sent listing that was read
    and never written goes to the writer, while "Prepare what I send by itself" is on. */
-const LS_HEAL_N = 2, LS_HEAL_TRIES = 6;
+const LS_HEAL_N = 5, LS_HEAL_TRIES = 6;
 async function lsHealTick(env) {
   await lsSchema(env); const t0 = Date.now(), out = { read: 0, asked: 0 }, cut = new Date(t0 - 30 * 60000).toISOString(), sw = await hiMetaGet(env, 'ls:team'), team = !sw || sw.v === 'on';
   /* a sent listing whose hunt carries no link at all says so, instead of standing as "not prepared yet" */
@@ -45107,7 +45107,8 @@ function lsSpecFace(F, rows, mine) {
     if (n.vals) { o.vals = n.vals; if (n.sel) o.sel = 1; }
     if (n.more) o.more = n.more;
     if (!o.v && n.v) { o.v = n.v; o.from = n.from; }
-    const own = !!mine && mine[x.n] != null, vs = lsVals(own ? mine[x.n] : o.v);
+    /* a value written before 1 Jan 2027 as "Brown, Khaki, White" in a field that takes several is three values, not one */
+    const own = !!mine && mine[x.n] != null, old = !own && o.multi && typeof o.v === 'string' && o.v.indexOf('|') < 0 && /,\s/.test(o.v) ? o.v.split(/,\s+/) : null, vs = lsVals(own ? mine[x.n] : old || o.v);
     return Object.assign(o, { vs, v: vs.join(', ') }, own ? { from: 'you' } : {});
   });
 }
@@ -45134,15 +45135,17 @@ async function lsFace(env, F) {
 }
 async function lsOpen(env, id, who) {
   let F = await lsGet(env, id);
-  /* Terapeak's reading arrives after the first pass: the bank, the titles and the scores are worked again with it */
-  if (F.row.tp === 'wait' && F.row.read_at && F.row.kw) {
+  /* Terapeak's reading arrives after the first pass: the bank, the titles and the scores are worked again with it. Looked for
+     at the opening only while the file is fresh (two hours), when the reading is due any minute; after that the ten-minute
+     turn (lsTpTick) brings it, so that opening an older file does not wait on fifteen look-ups (1 Jan 2027: 4 to 12 s) */
+  if (F.row.tp === 'wait' && F.row.read_at && F.row.kw && Date.now() - Date.parse(F.row.read_at) < 2 * 3600000) {
     const tp = await lsTpRead(env, F.row.kw, F.row.ebay_item), had = JSON.stringify(F.facts.mains || []), first = !!tp && !(F.work || {}).tp;
     const wait = await lsMainsFill(env, F.facts, (F.work || {}).bank || { rows: [] }, tp, null, who, false, false).catch(() => true);
     const done = (!!tp && !wait) || Date.now() - Date.parse(F.row.read_at) > 2 * 86400000;
     if (first || done || JSON.stringify(F.facts.mains || []) !== had) { if (first) F.work = lsWork(F.facts, tp, F.work, await lsStudy(env)); F.row.tp = done ? 'yes' : 'wait'; const st = [env.DB.prepare('UPDATE ls_data SET facts = ?2, work = ?3 WHERE id = ?1').bind(F.row.id, JSON.stringify(F.facts), JSON.stringify(F.work)), env.DB.prepare('UPDATE ls_files SET tp = ?2 WHERE id = ?1').bind(F.row.id, F.row.tp)]; if (first) st.push(lsLogSql(env, F.row.id, who, 'Terapeak arrived', 'the keywords were scored again')); await env.DB.batch(st); }
   }
-  /* the counts beside the keywords are a day old at most when a file is opened, and counted the way the team searches */
-  try { await lsCountsFresh(env, F, false); } catch (e) { /* the counts it has stand, each with its own time */ }
+  /* the counts beside the keywords: the page asks for them again right after the file is on screen (lsCount, soft) when
+     they are a day old or were counted the old way, so the opening itself never waits on eBay */
   return await lsFace(env, F);
 }
 /* a person's words, kept part by part; null takes a part back to what was built */
