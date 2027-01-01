@@ -1,3 +1,8 @@
+## 1 Jan 2027 — Market graphs: an estimate for products with no last year; 13 weeks is now 14
+
+- The 12-month and 2-year market graphs had no estimate for a product with under about 15 months of sales, and did not say why. Such a product now shows a rough estimate from its last 4 weeks with a shaded range; with too little to go by, the page gives the reason. The two answers do not use it.
+- Every 13-week span of the market analysis is 14 weeks: the trend, the season, the life-cycle stage, the next weeks, what a listing could sell, and the words around them.
+
 ## 1 Jan 2027 — Profit after ads: losing listings split by launch age; the page is pinned
 
 - Seven boxes split the group you pick by time since launch: 1, 2 and 3 weeks, 1, 2 and 3 months, and over 3 months. Each shows listings, money lost or kept, and ad spend; a click narrows the list and the ads map.

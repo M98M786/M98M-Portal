@@ -4834,3 +4834,12 @@ group picked; rows carry `age`, `born`, `born_src`; map points are now [id, acco
 The page repeats the edges in `ageKey` (the test holds both). `profitAds` is in `PIN_GROUPS` after `dashboard`.
 **Later the same evening: the owner's word, "Make it default".** `LS_SKIN_FROM` (1 Jan 2027, 20:45 UTC): `lsDraftOf` answers
 `tpl: 'auto'` for a file made from that moment with no layout pressed; earlier files keep the plain layout. No DDL. Two tests added.
+
+**1 Jan 2027, market brief: 14 weeks and the estimate with no last year (owner).** `haLife`: every 13-week span is 14 (`l14`, `p14`, `yoy14`,
+`r14`, `forecast14`; `market14` in `haPotential`); a year-apart pair needs 66 weeks of sales (was 65), introduction is under 28 (was 26), the
+season marks are 43% / 33% (were 40% / 31%: the same lift over an even year, whose share is now 27%). `est` = 'year' | 'recent' | '' with
+`est_why`; 'recent' = the pace of the last 4 whole weeks, range `HA_ROUGH` 0.6 to 2.5, in `near`; it never sets `forecast14` or `outlook`, so
+map, verdict and potential do not read it. Tried on the kept reads, 14 weeks ahead: last year's method missed by 10% in the middle case
+(465 keywords), the 4-week pace by about 67% on products with no last year (26 keywords; 48% ended inside the range, 23% under, 29% over).
+The range is likely a little generous upward: the keywords kept are those that still sell. `hbPlot` has a new series kind 'range' ({v: upper, lo}).
+Of 583 keywords, the change of span alters the first answer of 21 and the stage of 10.
