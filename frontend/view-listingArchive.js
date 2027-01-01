@@ -154,7 +154,7 @@
     var id = laStr(r.item_id);
     var card = '';
     if (window.M98M_taskDetailsHtml && d.listing) {
-      card = window.M98M_taskDetailsHtml(JSON.stringify({ limited: d.listing, hunt_id: laStr(d.hunt_id) || laStr(r.hunt_id) }));
+      card = (laStr(d.hunter_note) ? '<div style="margin-bottom:8px;font-size:12.5px;white-space:pre-wrap"><b>Note from the hunter:</b> ' + esc(laStr(d.hunter_note)) + '</div>' : '') + window.M98M_taskDetailsHtml(JSON.stringify({ limited: d.listing, hunt_id: laStr(d.hunt_id) || laStr(r.hunt_id) }));
     }
     /* the live supplier record, in the card's own grid and pill styles so it reads as one card */
     var rows = [];

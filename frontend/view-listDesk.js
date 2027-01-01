@@ -347,7 +347,7 @@
     var d = st.data || {}, t = d.task || {};
     var card = '';
     if (typeof window.M98M_taskDetailsHtml === 'function' && d.listing) {
-      card = window.M98M_taskDetailsHtml(JSON.stringify({ limited: d.listing, hunt_id: ldS(d.hunt_id) }));
+      card = (ldS(d.hunter_note) ? '<div style="margin-bottom:8px;font-size:12.5px;white-space:pre-wrap"><b>Note from the hunter:</b> ' + esc(ldS(d.hunter_note)) + '</div>' : '') + window.M98M_taskDetailsHtml(JSON.stringify({ limited: d.listing, hunt_id: ldS(d.hunt_id) }));
     } else if (d.details_text) {
       card = '<div style="white-space:pre-wrap;word-break:break-word;font-size:12px">' + esc(ldS(d.details_text)) + '</div>';
     } else {

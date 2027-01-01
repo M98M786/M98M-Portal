@@ -757,7 +757,7 @@ function apiRetrySingly(batch){
    Engine's plug can never break a screen. Everything not listed keeps its old path untouched. */
 var ENGINE_ACTIONS = ['supplierLookup','huntListings','ordersProcessing','refundLedger','staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csRefundProbe', 'csRefundSheetDecide', 'csCaseRefundRetry', 'csReplacementRepaint', 'csReplacementVariation', 'csCancelRepaint', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct', 'csPostOrderDone','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingListingSpeed', 'supplierProblems', 'supplierLinkCheck', 'supplierEyesQueue', 'supplierEyesReport', 'supplierAltPick','supFillRun','supSwap', 'supplierReaderKeySet','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','profitAdsBoard','profitAdsItems','soldRoasBoard','soldRoasRefresh','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adtoolPpcDayReport','adtoolRevisionBoard','adtoolListingRevisions','adtoolApprovalBoard','adtoolApprovalDecide','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve',
   /* 19 Dec 2026: Hunting intelligence */
-  'hiBoard','hiDone','hiOwnLink','hiDoneSet','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','hiApiPace','huntAutofill','huntAutofillJob','huntSuppliers','huntLanes','huntBrief','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote','hiMarket','hiSupNow','hiNightSet','hiWideGet','hiWideSet','hiTeamDesk',
+  'hiBoard','hiDone','hiOwnLink','hiPicks','hiPickSet','hiDoneSet','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','hiApiPace','huntAutofill','huntAutofillJob','huntSuppliers','huntLanes','huntBrief','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote','hiMarket','hiSupNow','hiNightSet','hiWideGet','hiWideSet','hiTeamDesk',
   /* 26 Dec 2026: Local Hunting (UK suppliers) */
   'lhDesk','lhBrief','lhDecide','lhSupplierSave','aeLive',
   'lsDesk','lsAdd','lsRead','lsOpen','lsSave','lsAsk','lsDecide','lsLive','lsCards','lsPicPut','lsPicGone','lsPicFile','lsCount','lsMake','lsSwitch','lsLib','lsLibPut','lsLibSet','lsSheetSet','lsSheetRun','lsQRun','lsTake','lsTeam','lsTeamSet','lsPicsAuto',
@@ -789,14 +789,14 @@ var ENGINE_MISSING = {};
    failure while the Engine finishes the change — the read path's resilience trick becomes a
    lie on a mutation. The Engine is the ONLY server that knows these actions. */
 var ENGINE_WRITE_ACTIONS = ['soldRoasRefresh','aeOrdPlan','aeOrdPlace','aeOrdCheck','aeOrdSettle','staffEvalSave','staffDaySave','staffDocUpload','staffNoteSave','priceDecide','campaignRemoveItem','autoMsgSet','ackViolation','csReply','csRefund','csPostOrderAct', 'csPostOrderDone','returnsBridgeSet','returnsSheetRun','csCaseReplacement','csCaseRefund','csAutoRun','csAutoSwitch','csRefundBox','csRefundBoxSend', 'csRefundProbe','csRefundSheetDecide','csCaseRefundRetry','csReplacementRepaint','csReplacementVariation','csCancelRepaint','csCancelAct','csStepIn','csStepInSend','csStepInSet','ebaySubmitConsent','orderAddAliLink','orderPushTracking','listingCorrectionRaise','listingCorrectionResolve','trackingNotifySend','csShadowExecute','heldMsgDone',
-  'hiOwnLink','hiDoneSet','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiTimeMark','hiRunNow','hiApiPace','hiSupNow','hiNightSet','hiWideSet','supFillRun','supSwap','huntAutofill','hiResearch',
+  'hiOwnLink','hiPickSet','hiDoneSet','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiTimeMark','hiRunNow','hiApiPace','hiSupNow','hiNightSet','hiWideSet','supFillRun','supSwap','huntAutofill','hiResearch',
   'lhDecide','lhSupplierSave','mkApply','mkHold',
   'lsAdd','lsRead','lsSave','lsAsk','lsDecide','lsPicPut','lsPicGone','lsMake','lsSwitch','lsLibPut','lsLibSet','lsSheetSet','lsSheetRun','lsQRun','lsTake','lsTeamSet','lsPicsAuto',   /* 30 Dec: the listing studio's writes are never sent twice */
   'aeKeysSave','aeConnectUrl','aeConnectFinish','aeForget',
   'abbKeysSave','abbConnectUrl','abbConnectFinish','abbForget'];
 /* 20 Dec 2026: writes that do eBay work take longer than 15 s — "Scan now" (20 keywords + 28 sold counts) and
    instant keyword research gave up early and the button looked dead. */
-var ENGINE_SLOW_WRITES = { soldRoasRefresh: 75000, aeOrdPlan: 120000, aeOrdPlace: 150000, aeOrdCheck: 60000, aeOrdSettle: 30000, huntAutofill: 45000, hiResearch: 45000, hiRunNow: 90000, hiOwnLink: 60000, hiSupNow: 60000 /* 28 Dec: one listing's picture search, started by opening its row */, supFillRun: 120000, supSwap: 120000, mkApply: 60000, aeKeysSave: 30000, aeConnectFinish: 30000, abbKeysSave: 30000, abbConnectFinish: 30000, lsAdd: 30000, lsRead: 120000, lsSave: 30000, lsDecide: 30000, lsPicPut: 60000, lsLibPut: 60000, lsSheetRun: 120000, lsQRun: 60000 };   /* 27 Dec 2026: a Marketing play reads eBay's promotions afresh before it writes anything */
+var ENGINE_SLOW_WRITES = { soldRoasRefresh: 75000, aeOrdPlan: 120000, aeOrdPlace: 150000, aeOrdCheck: 60000, aeOrdSettle: 30000, huntAutofill: 45000, hiResearch: 45000, hiRunNow: 90000, hiOwnLink: 60000, hiPickSet: 40000, hiSupNow: 60000 /* 28 Dec: one listing's picture search, started by opening its row */, supFillRun: 120000, supSwap: 120000, mkApply: 60000, aeKeysSave: 30000, aeConnectFinish: 30000, abbKeysSave: 30000, abbConnectFinish: 30000, lsAdd: 30000, lsRead: 120000, lsSave: 30000, lsDecide: 30000, lsPicPut: 60000, lsLibPut: 60000, lsSheetRun: 120000, lsQRun: 60000 };   /* 27 Dec 2026: a Marketing play reads eBay's promotions afresh before it writes anything */
 /* The Engine's address is stable infrastructure — baked as the fallback so sign-in and config
    can reach it BEFORE any config exists (the AS front door proved it can vanish under everyone). */
 var ENGINE_URL_DEFAULT = 'https://m98m-engine.m98m786.workers.dev/';
@@ -1133,7 +1133,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270101-1325';
+var BUILD = '20270101-1326';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -28634,7 +28634,7 @@ VIEWS.dashboard = {
   var HI_ROLES = ['Product Hunter', 'Team Lead', 'Ops Head', 'Management'];
   var HI_MGMT = ['Management', 'Ops Head', 'Team Lead'];
   var HI_OWNER = ['Management', 'Ops Head'];
-  var HI = { preset: 'general', tab: 'opps', view: 'done', day: '', done: null, own: {}, lastRej: null, data: null, f: { status: 'all', score: 0, kw: '', q: '', sup: 'all', c: {} }, watch: 'stock', open: {}, busy: {}, mk: {}, now: {} };
+  var HI = { preset: 'general', tab: 'opps', view: 'done', day: '', done: null, own: {}, picks: null, pkBusy: {}, pkV: {}, pkNote: {}, idn: {}, lastRej: null, data: null, f: { status: 'all', score: 0, kw: '', q: '', sup: 'all', c: {} }, watch: 'stock', open: {}, busy: {}, mk: {}, now: {} };
 
   VIEW_CSS.push(
     '.hi-tiles{display:grid;gap:11px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:12px 0 14px}' +
@@ -28680,6 +28680,9 @@ VIEWS.dashboard = {
     '.hi-card{border:1px solid var(--gold-line);border-radius:12px;padding:11px 13px;background:var(--panel);min-width:0}' +
     '.hi-card>.k{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);font-weight:800;margin-bottom:7px}' +
     '.hi-proof{display:flex;gap:10px;flex-wrap:wrap;align-items:stretch}' +
+    '.hi-pk{margin-top:10px}.hi-pk .ln{display:flex;gap:10px;align-items:center;border-top:1px solid var(--gold-line);padding:8px 0;flex-wrap:wrap}.hi-pk .ln:first-of-type{border-top:0}.hi-pk .ln img,.hi-pk .ln .no{width:46px;height:46px;object-fit:contain;background:#fff;border-radius:8px;flex:none}.hi-pk .ln .no{background:var(--panel-2)}' +
+    '.hi-pk .ln .w{width:96px;font-weight:800;font-size:12.5px;flex:none}.hi-pk .ln .d{flex:1 1 220px;min-width:0;font-size:12px;line-height:1.4;overflow-wrap:anywhere}.hi-pk .hi-own{flex:1 1 260px;margin:0}.hi-pk textarea{width:100%;min-height:72px;border:1px solid var(--gold-line);border-radius:9px;background:var(--panel);color:var(--text);font:inherit;font-size:12.5px;padding:8px 10px;resize:vertical;box-sizing:border-box}' +
+    '.hi-pkb{display:flex;gap:5px;margin-top:5px}.hi-pkb .minibtn{flex:1;padding:4px 5px;font-size:10.5px;white-space:normal;line-height:1.2}.hi-pkb .minibtn.on{border-color:var(--ok);color:var(--ok);font-weight:800}' +
     '.hi-shot{border:1px solid var(--gold-line);border-radius:12px;padding:8px;background:var(--panel);width:168px;font-size:11.5px;line-height:1.35}.hi-shot.me{border-color:var(--gold-a)}' +
     '.hi-shot img{width:100%;height:150px;object-fit:contain;background:#fff;border-radius:8px;display:block;margin-bottom:6px}.hi-shot .h{font-size:10px;text-transform:uppercase;letter-spacing:.07em;font-weight:900;color:var(--text-3);margin-bottom:5px}' +
     '.hi-sum .r{display:flex;justify-content:space-between;gap:10px;font-size:12px;padding:3px 0;color:var(--text-2);font-weight:600}.hi-sum .r b{font-variant-numeric:tabular-nums;color:var(--text)}' +
@@ -28968,6 +28971,7 @@ VIEWS.dashboard = {
   }
   function hiLoad(force) {
     var p = hiParams(), seq = ++HI_SEQ; HI.boardErr = '';
+    if (!HI.picksAt || force || Date.now() - HI.picksAt > 300000) { HI.picksAt = Date.now(); hiPicksLoad().catch(function () { HI.picksAt = 0; }); }
     /* 24 Dec (measured live: the page waited 5 s for the whole board before it drew anything): the winners kept on
        this device are on screen at once, the fresh winners replace them in about a second, and the board's own
        figures fill in when it lands — nothing waits for the slowest answer any more */
@@ -29424,7 +29428,117 @@ VIEWS.dashboard = {
       if ($('hiDet_' + id)) hiLoadDetail(id, true);
     }).catch(function (e) { HI.own[id] = { v: v, note: e.message, bad: 1 }; if (repaint) repaint(); });
   }
-  function hiSupPill(r) { return hiSupPill1(r) + hiOwnBox(r); }
+  function hiSupPill(r) { return hiSupPill1(r) + '<div data-pkl="' + hiA(r.item_id) + '">' + hiPkLines(r.item_id) + '</div>' + hiOwnBox(r); }
+
+  /* ---- 1 Jan 2027 (owner: "three suppliers behind every listing: let me choose Supplier 2 and 3 from the ones below, or feed
+     them in by hand, and a box for what the lister has to know; all of it goes with the submission"). Kept on the engine per
+     listing, so every hunter sees the same choice. The main supplier stays what it was: the first proven one. ---- */
+  function hiPkPid(x) { if (!x) return ''; if (x.pid) return String(x.pid); var m = String(x.url || '').match(/\/item\/(\d{8,})/); return m ? m[1] : ''; }
+  function hiPkOf(id) { return (HI.picks || {})[id] || {}; }
+  /* the identical suppliers that can be used: they deliver, and free or by Choice (the order of the list is the engine's) */
+  function hiPkIdn(rows) {
+    var l = (rows || []).filter(function (c) { return c.ship_uk !== 0 && c.match === 'identical' && c.url && hiShipKind(c) !== 'paid'; }), p = l.filter(function (c) { return Number(c.price_gbp) > 0; });
+    return p.length ? p : l;
+  }
+  /* what goes with the hunt: the main one, then the chosen ones; a box nobody chose for takes the next identical supplier */
+  function hiPkSlots(id, idn) {
+    var k = hiPkOf(id), main = idn[0] || null, mp = hiPkPid(main), out = { main: main, 2: null, 3: null }, used = {};
+    [2, 3].forEach(function (n) { var p = k['s' + n]; if (p && p.url && !(mp && hiPkPid(p) === mp)) { out[n] = { x: p, hand: 1 }; used[hiPkPid(p) || p.url] = 1; } });
+    var rest = idn.slice(1).filter(function (r) { return !used[hiPkPid(r) || r.url]; });
+    [2, 3].forEach(function (n) { if (!out[n] && rest.length) out[n] = { x: rest.shift(), hand: 0 }; });
+    return out;
+  }
+  function hiPkLines(id) {
+    var k = hiPkOf(id);
+    return [2, 3].map(function (n) { var p = k['s' + n]; return p && p.url ? '<div class="hi-hint" style="margin:4px 0 0"><b style="color:var(--ok)">Supplier ' + n + '</b> <a class="hu-link" href="' + hiA(p.url) + '" target="_blank" rel="noopener noreferrer">' + (p.price_gbp > 0 ? hiGbp(p.price_gbp) : 'open') + ' \u2197</a></div>' : ''; }).join('') +
+      (k.note ? '<div class="hi-hint" style="margin:4px 0 0" title="' + hiA(k.note) + '">\u270E a note for the lister</div>' : '');
+  }
+  function hiPkFacts(x) { return [x.rating > 0 ? x.rating + '\u2605' : '', Number(x.sold) > 0 ? hiInt(x.sold) + ' sold' : '', hiPkPid(x) ? (x.title || x.match ? esc(hiShipTxt(x)) : 'AliExpress has not been read') : 'not an AliExpress link, so not read'].filter(Boolean).join(' \u00b7 '); }
+  function hiPkPanel(id) {
+    var idn = HI.idn[id] || [], s = hiPkSlots(id, idn), k = hiPkOf(id), busy = HI.pkBusy[id] || '', have = (s.main ? 1 : 0) + (s[2] ? 1 : 0) + (s[3] ? 1 : 0);
+    var line = function (name, x, tail) {
+      return '<div class="ln">' + (x && x.img ? '<a href="' + hiA(x.url) + '" target="_blank" rel="noopener noreferrer"><img src="' + hiA(x.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></a>' : '<span class="no"></span>') + '<span class="w">' + name + '</span>' +
+        (x ? '<span class="d"><a class="hu-link" href="' + hiA(x.url) + '" target="_blank" rel="noopener noreferrer"><b>' + (x.price_gbp > 0 ? hiGbp(x.price_gbp) : 'Open') + '</b>' + (hiPkPid(x) ? ' on AliExpress' : ' the page') + ' \u2197</a>' + (hiPkFacts(x) ? '<br>' + hiPkFacts(x) : '') + '</span>' : '') + tail + '</div>';
+    };
+    var h = '<div class="k">Suppliers for this hunt <span class="hi-pill ' + (have === 3 ? 'ok' : '') + '">' + have + ' of 3</span> ' +
+      hiInfo('How the three are chosen', 'The <b>main supplier</b> is the first proven one: the same photo, or confirmed by eye, with free or Choice delivery. It gives the cost. <b>Supplier 2</b> and <b>Supplier 3</b> are the backups: press the box under any supplier below, or paste a link here. A box nobody chose for takes the next supplier with the same photo by itself. All three go with the hunt as Product Link 1, 2 and 3, and the note goes to the lister.') + '</div>';
+    h += line('Main supplier', s.main, s.main ? '' : '<span class="d hi-hint" style="margin:0">None proven yet. Press <b>Same product</b> under a supplier below, or put your own link in the row\u2019s Supplier box.</span>');
+    [2, 3].forEach(function (n) {
+      var z = s[n], wait = busy === String(n);
+      h += line('Supplier ' + n, z ? z.x : null, wait ? '<span class="d hi-hint" style="margin:0"><span class="spinner" style="width:13px;height:13px;display:inline-block;vertical-align:middle;margin-right:6px"></span>Saving\u2026</span>'
+        : (z ? (z.hand ? '<span class="hi-pill ok">Chosen' + (z.x.by ? ' by ' + esc(z.x.by) : '') + '</span><button class="minibtn" data-pkx="' + n + '">Remove</button>' : '<span class="hi-pill" title="nobody chose for this box, so the next supplier with the same photo goes">Goes by itself</span>') : '') +
+          (z && z.hand ? '' : '<div class="hi-own"><input data-pki="' + n + '" value="' + hiA(HI.pkV[id + ':' + n] || '') + '" placeholder="' + (z ? 'Or paste another link' : 'Paste the link of Supplier ' + n) + '" aria-label="Link of Supplier ' + n + '"><button class="minibtn" data-pka="' + n + '">Add</button></div>'));
+    });
+    var dn = HI.pkNote[id], t = dn != null ? dn : (k.note || '');
+    h += '<div class="k" style="margin-top:10px">Note for the lister</div><textarea data-pkn="1" maxlength="1500" aria-label="Note for the lister" placeholder="What the lister has to know: which options to list or leave out, sizes and colours, what the pictures must show, anything you saw about this product.">' + esc(t) + '</textarea>' +
+      '<div class="hi-row" style="margin:6px 0 0"><button class="hi-box sm" data-pks="1">Save note</button><span class="hi-hint" data-pkt="1" style="margin:0">' + hiPkNoteTxt(id) + '</span></div>';
+    return h;
+  }
+  function hiPkNoteTxt(id) {
+    var k = hiPkOf(id), dn = HI.pkNote[id];
+    return HI.pkBusy[id] === 'note' ? 'Saving\u2026' : dn != null && hiS(dn) !== hiS(k.note) ? 'Not saved yet. It saves by itself when you leave the box.' : k.note ? 'Saved' + (k.note_by ? ' by ' + esc(k.note_by) : '') + '. It goes with the hunt to the lister.' : 'It goes with the hunt to the lister.';
+  }
+  /* the boxes under one supplier of the photo proof */
+  function hiPkBtns(id, r) {
+    if (r.match === 'different') return '';
+    var pid = hiPkPid(r), main = (HI.idn[id] || [])[0];
+    if (main && hiPkPid(main) === pid) return '<div class="hi-pkb"><span class="hi-pill ok">Main supplier</span></div>';
+    var k = hiPkOf(id);
+    return '<div class="hi-pkb">' + [2, 3].map(function (n) { var on = k['s' + n] && hiPkPid(k['s' + n]) === pid; return '<button class="minibtn' + (on ? ' on' : '') + '" data-pk="' + n + '" data-pid="' + hiA(pid) + '" title="' + (on ? 'press again to take it out' : 'keep this one as Supplier ' + n + '; it goes with the hunt') + '">' + (on ? '\u2713 ' : '') + 'Supplier ' + n + '</button>'; }).join('') + '</div>';
+  }
+  function hiPkPaint(id, all) {
+    document.querySelectorAll('[data-pkl="' + id + '"]').forEach(function (e) { e.innerHTML = hiPkLines(id); });
+    var el = $('hiPk_' + id); if (!el) return;
+    el.innerHTML = hiPkPanel(id); hiPkBind(id, el);
+    var det = $('hiDet_' + id); if (!det || all === false) return;
+    det.querySelectorAll('[data-pkc]').forEach(function (c) { c.innerHTML = hiPkBtns(id, { pid: c.getAttribute('data-pkc'), match: 'x' }); });
+    hiPkBindBtns(id, det);
+  }
+  function hiPkBindBtns(id, det) {
+    det.querySelectorAll('[data-pk]').forEach(function (b) { b.onclick = function () {
+      var n = Number(b.getAttribute('data-pk')), pid = b.getAttribute('data-pid'), p = hiPkOf(id)['s' + n];
+      hiPkSave(id, p && hiPkPid(p) === pid ? { slot: n, clear: 1 } : { slot: n, pid: pid }, String(n));
+    }; });
+  }
+  function hiPkBind(id, el) {
+    el.querySelectorAll('[data-pkx]').forEach(function (b) { b.onclick = function () { var n = Number(b.getAttribute('data-pkx')); hiPkSave(id, { slot: n, clear: 1 }, String(n)); }; });
+    var add = function (n) {
+      var i = el.querySelector('[data-pki="' + n + '"]'), v = hiS(i && i.value); if (!v) { toast('Paste the supplier\u2019s product link first.'); if (i) i.focus(); return; }
+      hiPkSave(id, { slot: n, url: v }, String(n));
+    };
+    el.querySelectorAll('[data-pka]').forEach(function (b) { b.onclick = function () { add(Number(b.getAttribute('data-pka'))); }; });
+    el.querySelectorAll('[data-pki]').forEach(function (i) { var n = Number(i.getAttribute('data-pki')); i.oninput = function () { HI.pkV[id + ':' + n] = i.value; }; i.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); add(n); } }; });
+    var t = el.querySelector('[data-pkn]'), say = function () { var s = el.querySelector('[data-pkt]'); if (s) s.innerHTML = hiPkNoteTxt(id); };
+    if (t) { t.oninput = function () { HI.pkNote[id] = t.value; say(); }; t.onchange = function () { hiPkNoteSave(id).catch(function () {}); }; }
+    var sb = el.querySelector('[data-pks]'); if (sb) sb.onclick = function () { hiPkNoteSave(id).catch(function () {}); };
+  }
+  function hiPkNoteSave(id) {
+    var v = HI.pkNote[id]; if (v == null || hiS(v) === hiS(hiPkOf(id).note)) return Promise.resolve();
+    return hiPkSave(id, { note: v }, 'note');
+  }
+  function hiPkSave(id, ask, what) {
+    if (HI.pkBusy[id] && what !== 'note') { toast('One moment, the last choice is still being saved.'); return Promise.resolve(); }
+    var mine = what !== 'note' || !HI.pkBusy[id]; if (mine) HI.pkBusy[id] = what;
+    var main = (HI.idn[id] || [])[0], note = ask.note;
+    var txt = function () { var el = $('hiPk_' + id), s = el && el.querySelector('[data-pkt]'); if (s) s.innerHTML = hiPkNoteTxt(id); };
+    if (what === 'note') txt(); else hiPkPaint(id, false);
+    return api('hiPickSet', Object.assign({ item_id: id, main: hiPkPid(main) }, ask)).then(function (a) {
+      if (mine) delete HI.pkBusy[id];
+      HI.picks = HI.picks || {}; HI.picks[id] = a.pick || {};
+      if (what === 'note') { if (HI.pkNote[id] === note) delete HI.pkNote[id]; txt(); document.querySelectorAll('[data-pkl="' + id + '"]').forEach(function (e) { e.innerHTML = hiPkLines(id); }); return; }
+      if (ask.url) delete HI.pkV[id + ':' + ask.slot];
+      hiPkPaint(id);
+      toast(a.said || (ask.clear ? 'Supplier ' + ask.slot + ' is taken out.' : 'Kept as Supplier ' + ask.slot + '.'));
+    }).catch(function (e) { if (mine) delete HI.pkBusy[id]; if (what === 'note') txt(); else hiPkPaint(id); toast('Not saved: ' + e.message); if (what === 'note') throw e; });
+  }
+  /* asked with the page, and again for one product at the moment it is finalised */
+  function hiPicksLoad(id) {
+    return api('hiPicks', id ? { item_id: id } : {}).then(function (a) {
+      var got = a.picks || {}, was = HI.picks || {};
+      if (id) { HI.picks = was; if (got[id]) was[id] = got[id]; else delete was[id]; }
+      else { HI.picks = got; Object.keys(got).forEach(function (x) { document.querySelectorAll('[data-pkl="' + x + '"]').forEach(function (e) { e.innerHTML = hiPkLines(x); }); var p = $('hiPk_' + x); if (p && !p.contains(document.activeElement)) hiPkPaint(x); }); }
+    });
+  }
   function hiSupPill1(r) { var c = hiChgPill((r.sup || {}).chg); return hiSupPill0(r) + (c ? '<div style="margin:4px 0 0">' + c + '</div>' : ''); }
   function hiSupPill0(r) {
     var s = r.sup || {}, b = (s.reader || [])[0];
@@ -29906,9 +30020,17 @@ VIEWS.dashboard = {
     if (!r) { toast('Open it from a list to finalise it.'); return; }
     /* a product the violation study keeps away from is not sent to the form by one click */
     if (hiRisk(r)) { toast('Not sent: violation risk \u2014 ' + r.sc.viol.t + ' (\u201c' + r.sc.viol.hit + '\u201d). If you are certain it is safe, fill the Product Hunt Page by hand and say why.'); return; }
+    if (HI.pkBusy[id] && HI.pkBusy[id] !== 'note') { toast('Supplier ' + HI.pkBusy[id] + ' is still being saved. Press it again in a moment.'); return; }
+    var typed = [2, 3].filter(function (n) { return hiS(HI.pkV[id + ':' + n]); });
+    if (typed.length) { toast('A link is typed for Supplier ' + typed.join(' and ') + ' but not added. Press Add, or empty the box.'); return; }
     if (btn) btn.disabled = true;
-    var sup = r.sup || {}, sc = r.sc || {}, w = r.win || {};
-    var links = (sup.reader || []).filter(function (c) { return c.ship_uk !== 0 && c.match === 'identical' && c.url && hiShipKind(c) !== 'paid'; }).map(function (c) { return { url: c.url, price: c.price_gbp > 0 && !c.pack ? c.price_gbp : '', proof: c.proof }; });
+    /* the note still in the box is saved first, and the choice is read again: another hunter may have made it */
+    hiPkNoteSave(id).then(function () { return hiPicksLoad(id); }).then(function () { hiFinaliseGo(r, id); }, function (e) { if (btn) btn.disabled = false; toast('Not sent: the chosen suppliers could not be read (' + e.message + '). Press it again.'); });
+  }
+  function hiFinaliseGo(r, id) {
+    var sup = r.sup || {}, sc = r.sc || {}, w = r.win || {}, idn = hiPkIdn(sup.reader), sl = hiPkSlots(id, idn), pk = hiPkOf(id);
+    var links = idn.map(function (c) { return { url: c.url, price: c.price_gbp > 0 && !c.pack ? c.price_gbp : '', proof: c.proof }; });
+    var two = sl[2] ? sl[2].x.url : '', three = sl[3] ? sl[3].x.url : '', note = hiS(pk.note), hand = [2, 3].filter(function (n) { return sl[n] && sl[n].hand; });
     var rl = (((HI.data || HI.done || HI.win || HI.fresh || {}).rules || {})[HI.preset] || {}).label || HI.preset, top = links[0] || null;
     var kw = String(r.kw || '').indexOf('seller:') === 0 || String(r.kw || '').indexOf('prime:') === 0 ? '' : r.kw;
     var fill = {
@@ -29916,15 +30038,16 @@ VIEWS.dashboard = {
       columns: {
         'Title': r.title, 'Main Keyword Terapeak link': kw, 'Category': r.category || '', 'Ebay Link': r.url, 'Prime Competitor Selling Price': Number(r.price) ? Number(r.price).toFixed(2) : '',
         'Total Competitors on main keyword': Number(r.competitors) >= 0 ? String(r.competitors) : '', 'E-Bey Caluclator + £4': Number(r.price) ? Number(r.price).toFixed(2) : '',
-        'Product Link 1 Main supplier': links[0] ? links[0].url : '', 'Product Link 2': links[1] ? links[1].url : '', 'Product Link 3': links[2] ? links[2].url : '', 'Source Price': top && top.price ? String(top.price) : '', 'Image Link': r.image || '',
-        'Comment': 'Finalised on the Hunting page: score ' + r.score + '/100 (' + rl + ') · eBay item ' + id + (Number(r.sold) >= 0 ? ' · ' + r.sold + ' sold' : '') + (w.s30 >= 0 ? ' · ' + w.s15 + ' in 15 days, ' + w.s30 + ' in 30 (' + w.basis + ')' : '') +
-          (top ? ' · identical supplier: ' + (top.proof === 'eye' ? 'confirmed by eye' : 'same photo') + (links.length > 1 ? ' (' + links.length + ' identical)' : '') : ' · no identical supplier proven yet') +
+        'Product Link 1 Main supplier': links[0] ? links[0].url : '', 'Product Link 2': two, 'Product Link 3': three, 'Source Price': top && top.price ? String(top.price) : '', 'Image Link': r.image || '',
+        'Comment': (note ? '[For the lister] ' + note + '\n\n[Portal note] ' : '') + 'Finalised on the Hunting page: score ' + r.score + '/100 (' + rl + ') · eBay item ' + id + (Number(r.sold) >= 0 ? ' · ' + r.sold + ' sold' : '') + (w.s30 >= 0 ? ' · ' + w.s15 + ' in 15 days, ' + w.s30 + ' in 30 (' + w.basis + ')' : '') +
+          (top ? ' · identical supplier: ' + (top.proof === 'eye' ? 'confirmed by eye' : 'same photo') + (links.length > 1 ? ' (' + links.length + ' identical)' : '') : ' · no identical supplier proven yet') + (hand.length ? ' · Supplier ' + hand.join(' and ') + ' chosen by the hunter' : '') +
           (sc.proven ? ' · our price ' + (sc.px && sc.px.hi > sc.px.lo ? hiGbp(sc.px.lo) + ' to ' + hiGbp(sc.px.hi) : hiGbp(sc.px ? sc.px.hi : r.price)) + ' (theirs ' + hiGbp(hiTheir(r)) + ') · actual profit at ' + hiGbp(sc.px ? sc.px.hi : r.price) + ': CPC ' + hiGbp(sc.p_cpc) + ', General ' + hiGbp(sc.p_gen) + (sc.ladder && sc.px.hi > sc.px.lo ? ' · at ' + hiGbp(sc.px.lo) + ': CPC ' + hiGbp(sc.ladder.lo.cpc) + ', General ' + hiGbp(sc.ladder.lo.gen) : '') : '')
       }
     };
     fill.autofill_ebay = r.url || ('https://www.ebay.co.uk/itm/' + id);
     fill.autofill_ali = links[0] ? links[0].url : '';
-    fill.identical = links.length;
+    fill.identical = (links.length ? 1 : 0) + (two ? 1 : 0) + (three ? 1 : 0);
+    fill.hand = hand.map(function (n) { return 'Product Link ' + n; });   /* a person chose these: the research does not replace them */
     /* a clean start on the hunt form: nothing left of another product's research or typing */
     try { localStorage.removeItem('m98m:huAf'); if (typeof draftClear === 'function') draftClear('hunting'); localStorage.setItem('m98m:hiPrefill', JSON.stringify(fill)); } catch (e) {}
     location.hash = 'hunting';
@@ -30021,8 +30144,10 @@ VIEWS.dashboard = {
         return '<div class="hi-shot"><div class="h">' + hiMatchPill(r) + '</div>' + (r.img ? '<a href="' + hiA(r.url) + '" target="_blank" rel="noopener noreferrer"><img src="' + hiA(r.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></a>' : '<div style="height:150px;display:grid;place-items:center;color:var(--text-3);font-size:11px;background:var(--panel-2);border-radius:8px;margin-bottom:6px;text-align:center">no photo kept<br>(found by words)</div>') +
           '<a class="hu-link" href="' + hiA(r.url) + '" target="_blank" rel="noopener noreferrer"><b>' + (r.price_gbp > 0 ? hiGbp(r.price_gbp) : esc(r.price || 'open')) + '</b> on AliExpress \u2197</a><br>' + [r.rating ? r.rating + '\u2605' : '', hiInt(r.sold) + ' sold', esc(hiShipTxt(r))].filter(Boolean).join(' \u00b7 ') +
           '<div class="hi-hint" style="margin:2px 0 0" title="' + hiA(hiTrendTip(r)) + '">' + [hiStockTxt(r), hiLandTxt(r.ae) ? 'from ' + esc(hiLandTxt(r.ae)) : '', esc(hiStoreTxt(r)), hiTrendTxt(r) === '\u2014' ? '' : hiTrendTxt(r)].filter(function (x) { return x && x !== '\u2014'; }).join(' \u00b7 ') + '</div>' +
-          looked + (r.verdict === 'same' ? '' : '<div class="hi-vd"><button class="minibtn ok" data-vd="same" data-pid="' + hiA(r.pid) + '" title="you looked at both photos: it is the same product">\u2713 Same product</button><button class="minibtn bad" data-vd="diff" data-pid="' + hiA(r.pid) + '" title="it is not the same product: never show or cost it for this listing">\u2717 Not the same</button></div>') + '</div>';
+          looked + (r.verdict === 'same' ? '' : '<div class="hi-vd"><button class="minibtn ok" data-vd="same" data-pid="' + hiA(r.pid) + '" title="you looked at both photos: it is the same product">\u2713 Same product</button><button class="minibtn bad" data-vd="diff" data-pid="' + hiA(r.pid) + '" title="it is not the same product: never show or cost it for this listing">\u2717 Not the same</button></div>') + '<div data-pkc="' + hiA(r.pid) + '">' + hiPkBtns(id, r) + '</div></div>';
       };
+      HI.idn[id] = hiPkIdn(d.reader);
+      h += '<div class="hi-card hi-pk" id="hiPk_' + hiA(id) + '">' + hiPkPanel(id) + '</div>';
       h += '<div class="hi-card" style="margin-top:10px"><div class="k">Photo proof \u2014 the identical product only ' + hiInfo('How a supplier is proven', '<b>Same photo</b> = the supplier\u2019s picture and the eBay picture are the same image. <b>Confirmed by eye</b> = a person or the checking agent looked at both photos. Only these two give a cost. <b>Picture match \u00b7 to check</b> = found in the first six places of AliExpress\u2019s search by picture and the titles agree: the likeliest supplier, but a lead. A <b>lead</b> (a picture match, a look-alike, or a page found by words) is never costed until someone presses \u201cSame product\u201d. <b>Pack size to check</b> = the listing sells a pack the supplier\u2019s page does not name, so its price gives no cost. \u201cNot the same\u201d removes a page for good.') + '</div><div class="hi-proof">' +
         '<div class="hi-shot me"><div class="h">eBay listing</div>' + (c.image ? '<a href="' + hiA(String(c.image).replace(/s-l\d+\./, 's-l1600.')) + '" target="_blank" rel="noopener noreferrer"><img src="' + hiA(String(c.image).replace(/s-l\d+\./, 's-l500.')) + '" alt="" loading="lazy"></a>' : '') + '<b>' + hiGbp(price) + '</b> \u00b7 ' + hiInt(c.sold) + ' sold<br><span style="color:var(--text-3)">' + esc(c.seller || '') + '</span></div>' +
         idn.slice(0, 4).map(shot).join('') +
@@ -30132,6 +30257,7 @@ VIEWS.dashboard = {
       var hb = el2.querySelector('[data-dhunt]'); if (hb) hb.onclick = function () { hiFinalise(id, hb); };
       var xb = el2.querySelector('[data-dclose]'); if (xb) xb.onclick = function () { delete HI.open[id]; if ($('hiBody')) hiPaintBody(); };
       var cb = el2.querySelector('[data-dcalc]'); if (cb) cb.onclick = function () { hiOpenCalc(price, sc.cost, mgmt ? sc.ad_cost : null, c.title, sc.cat_i, 'eBay item ' + c.item_id); };
+      hiPkBind(id, $('hiPk_' + id)); hiPkBindBtns(id, el2);
       el2.querySelectorAll('[data-vd]').forEach(function (b) { b.onclick = function () { hiVerdict(id, b.getAttribute('data-pid'), b.getAttribute('data-vd'), b); }; });
       el2.querySelectorAll('[data-dsell]').forEach(function (b) {
         b.onclick = function () { var what = b.getAttribute('data-dsell'); hiSellerAct(sname, what === 'watch' ? 'watch' : '', what === 'mine', b, function () { if (what === 'mine') { HI.win = null; hiLoadWin(true); } }); };
@@ -32100,7 +32226,7 @@ VIEWS.dashboard = {
             if (fill.auto) { if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; } HU_AF = null; HU_AF_SET = {}; HU_AF_SRC = {}; huResetForm(); }
             HU_DEPT = 'Consistent'; huApplyDept();
             huFillFromRec(fill.columns, false);
-            if (fill.auto) { Object.keys(fill.columns).forEach(function (c) { var hv = huStr(fill.columns[c]); if (hv && c !== 'Comment') { HU_AF_SET[c] = hv; } }); }
+            if (fill.auto) { Object.keys(fill.columns).forEach(function (c) { var hv = huStr(fill.columns[c]); if (hv && c !== 'Comment' && (fill.hand || []).indexOf(c) < 0) { HU_AF_SET[c] = hv; } }); }   /* 1 Jan 2027: fill.hand = suppliers a person chose; the research leaves them */
             HU_HI_ITEM = huStr(fill.item_id);
             huCalcSoon();
             /* 20 Dec: the eBay link goes into Auto-fill too, so the eBay side and Terapeak research start at once.
@@ -32173,7 +32299,7 @@ VIEWS.dashboard = {
       return;
     }
     huAutoBand('<b>Finalising this hunt\u2026</b> the research runs by itself (eBay, Terapeak, the supplier, the writing). The hunt is submitted once every required box is full' +
-      (Number(fill.identical) < 3 ? ' \u2014 ' + (Number(fill.identical) || 1) + ' identical supplier(s) came with it, so Product Link ' + (Number(fill.identical) >= 2 ? '3 is' : '2 and 3 are') + ' yours to add' : '') +
+      (Number(fill.identical) < 3 ? ' \u2014 ' + (Number(fill.identical) || 1) + ' supplier(s) came with it, so Product Link ' + (Number(fill.identical) >= 2 ? '3 is' : '2 and 3 are') + ' yours to add' : '') +
       '. <button type="button" class="minibtn" id="huAutoStop">Stop \u2014 I will submit myself</button>', 'run');
     HU_AUTO.timer = setInterval(huAutoTick, 2000);
   }
@@ -33217,7 +33343,9 @@ VIEWS.dashboard = {
         f.opts.map(function (o) { return '<option value="' + huAttr(o) + '">' + esc(o) + '</option>'; }).join('') +
         '</select>';
     } else if (f.type === 'area') {
-      body = '<textarea class="hu-ta" id="' + huAttr(f.id) + '"' + (f.ph ? ' placeholder="' + huAttr(f.ph) + '"' : '') + '></textarea>' + (f.col === 'Comment' ? '<div id="huSysNote"></div>' : '');
+      body = '<textarea class="hu-ta" id="' + huAttr(f.id) + '"' + (f.ph ? ' placeholder="' + huAttr(f.ph) + '"' : '') + '></textarea>' + (f.col === 'Comment' ? '<div id="huSysNote"></div>' +
+        /* 1 Jan 2027 (owner): what the lister has to know. It rides in the same Comment column under its own mark, and only this part of the column reaches the lister */
+        '<label for="huLsNote" style="display:block;margin-top:12px">Note for the lister</label><textarea class="hu-ta" id="huLsNote" maxlength="1500" placeholder="Which options to list or leave out, sizes and colours, what the pictures must show. The lister reads this on the listing job."></textarea>' : '');
     } else {
       body = '<input class="hu-in" id="' + huAttr(f.id) + '" type="text" autocomplete="off">';
     }
@@ -33312,6 +33440,7 @@ VIEWS.dashboard = {
     var i, el;
     for (i = 0; i < HU_FLAT.length; i++) { el = huEl(HU_FLAT[i].id); if (el) { el.value = ''; } }
     el = huEl('huShip'); if (el) { el.value = ''; }
+    el = huEl('huLsNote'); if (el) { el.value = ''; }
     el = huEl('huTheirShip'); if (el) { el.value = ''; } HU_BR.shipSet = '';
     el = huEl('huPvBand'); if (el) { el.style.display = 'none'; el.innerHTML = ''; }
     el = huEl('huCpcSug'); if (el) { el.innerHTML = ''; }
@@ -33443,6 +33572,8 @@ VIEWS.dashboard = {
       v = huValue(col);
       if (v) { payload.columns[col] = v; }
     }
+    var lsn = huStr(huEl('huLsNote') ? huEl('huLsNote').value : '');
+    if (lsn) { payload.columns['Comment'] = (payload.columns['Comment'] ? payload.columns['Comment'] + '\n\n' : '') + HU_LS_MARK + lsn; }
     if (HU_SYS) { payload.columns['Comment'] = (payload.columns['Comment'] ? payload.columns['Comment'] + '\n\n' : '') + HU_SYS_MARK + HU_SYS; }
     payload.columns['Seasonal'] = HU_DEPT;   // the department rides the existing column
     /* 19 Dec 2026 (owner): Zik Analytics is retired from the system. The live Apps Script still lists it in the New/Seasonal
@@ -33580,11 +33711,14 @@ VIEWS.dashboard = {
 
   /* what the hunter wrote and what the portal adds (a finalised product's score, sales and supplier) share one sheet
      column; they are kept apart here so the hunter's box holds only the hunter's words */
-  var HU_SYS = '', HU_SYS_MARK = '[Portal note] ';
+  var HU_SYS = '', HU_SYS_MARK = '[Portal note] ', HU_LS_MARK = '[For the lister] ';
   function huNote(v) {
-    var s = huStr(v), i = s.indexOf(HU_SYS_MARK);
-    if (i >= 0) { return { own: huStr(s.slice(0, i)), sys: huStr(s.slice(i + HU_SYS_MARK.length)) }; }
-    return s.indexOf('Finalised on the Hunting page') === 0 ? { own: '', sys: s } : { own: s, sys: '' };
+    var s = huStr(v), i = s.indexOf(HU_SYS_MARK), own = s, sys = '', ls = '';
+    if (i >= 0) { own = huStr(s.slice(0, i)); sys = huStr(s.slice(i + HU_SYS_MARK.length)); }
+    else if (s.indexOf('Finalised on the Hunting page') === 0) { own = ''; sys = s; }
+    i = own.indexOf(HU_LS_MARK);
+    if (i >= 0) { ls = huStr(own.slice(i + HU_LS_MARK.length)); own = huStr(own.slice(0, i)); }
+    return { own: own, sys: sys, lister: ls };
   }
   function huSysPaint() { var el = huEl('huSysNote'); if (el) { el.innerHTML = HU_SYS ? '<div class="hu-hint">The portal adds: ' + esc(HU_SYS) + '</div>' : ''; } }
 
@@ -33592,6 +33726,7 @@ VIEWS.dashboard = {
     if (!rec) { return; }
     var i, f, el, nt = huNote(rec['Comment']);
     if (!onlyEmpty || !HU_SYS) { HU_SYS = nt.sys; huSysPaint(); }
+    el = huEl('huLsNote'); if (el && !(onlyEmpty && huStr(el.value) !== '')) { el.value = nt.lister; }
     for (i = 0; i < HU_FLAT.length; i++) {
       f = HU_FLAT[i]; el = huEl(f.id);
       if (!el) { continue; }
@@ -33669,7 +33804,7 @@ VIEWS.dashboard = {
     var account = huStr(rec['Account Selected']);
     var adv = huStr(rec['CPC Selling Chance']);
     var status = huStr(rec['Listing Status']);
-    var mine = huNote(rec['Comment']).own;         // column AG — the hunter's own words
+    var mineN = huNote(rec['Comment']), mine = mineN.own;         // column AG — the hunter's own words
 
     return '<div class="hu-item">' +
       '<div class="hu-h"><span class="hu-t">' + esc(huStr(rec['Title']) || huStr(rec.hunt_id)) + '</span>' +
@@ -33690,6 +33825,7 @@ VIEWS.dashboard = {
         '<div class="hu-txt">' + esc(comment) + '</div></div>' : '') +
       (!decided ? huFlags(rec.criteria_flags) : '') +
       (mine ? '<div class="hu-box"><div class="k">Your suggestions</div><div class="hu-txt">' + esc(mine) + '</div></div>' : '') +
+      (mineN.lister ? '<div class="hu-box"><div class="k">Note for the lister</div><div class="hu-txt">' + esc(mineN.lister) + '</div></div>' : '') +
       /* R7-5 (Hasib): "the hunter can revise the information if he think there is something
          wrong, before the approval" — pending and sent-back rows carry the button. */
       (revisable ? '<div class="hu-btns" style="margin-top:10px"><button class="minibtn' +
@@ -34519,6 +34655,7 @@ VIEWS.dashboard = {
         esc(fmtPkt(rec.ts, true) || huStr(rec['Date Added'])) + '</div>' +
       /* 25 Dec 2026: the hunter's own words come first; the violation judgement lands with the scorecard */
       (note.own ? '<div class="hu-box" style="border-color:var(--gold-a)"><div class="k" style="color:var(--gold-a)">Hunter\u2019s suggestions</div><div class="hu-txt">' + esc(note.own) + '</div></div>' : '') +
+      (note.lister ? '<div class="hu-box"><div class="k">Note for the lister</div><div class="hu-txt">' + esc(note.lister) + '</div></div>' : '') +
 
       huFlags(rec.criteria_flags) +
       huCpcSuggestHtml(rec['TOP THREE SALES']) +
@@ -37865,7 +38002,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'A rule that has been replaced is <b>deleted</b>, not left running quietly beside its replacement.' ] }
       ] },
 
-    { key: 'listing', label: 'Assigned listings', checked: '22 Dec 2026',
+    { key: 'listing', label: 'Assigned listings', checked: '1 Jan 2027',
       detail: [
         { h: 'What a lister is judged on', items: [
           'Entering the Item ID is the step that matters \u2014 everything downstream waits on it.',
@@ -37876,6 +38013,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['The two-stage clock', 'What keeps a job moving rather than sitting.'],
           ['The Item ID gate', 'Entering the number completes the listing task, creates the campaign task for the Advertising Manager and starts the day-7 and day-14 checks.'],
           ['The column names', 'The live sheet\u2019s own, typos included \u2014 this screen only reads them, and correcting them here would break the match.'],
+          ['Note from the hunter (1 January 2027)', 'When the hunter left a note for the lister, it stands on the job card: read it before you start.'],
           ['Money', 'No profit, ROI or analysis is sent to a lister. The <b>source price and the intended selling price are shown</b>, because the listing needs them.'] ] },
         { h: 'Before you decide', items: [
           'The top-up deals the oldest approvals first with a two-day deadline, and never deals to Rabia\u2019s or Yaseen\u2019s accounts unless the owner picked them.'] }
@@ -37986,7 +38124,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'The <b>Hunting page works its profit with this same sum</b> (24 December): one formula, held together by a test across every category. A Hunting row opens this calculator filled in \u2014 price, supplier cost, our ad cost per order, title and category.' ] }
       ] },
 
-    { key: 'huntDesk', label: 'Hunting dashboard & intelligence', checked: '30 Dec 2026',
+    { key: 'huntDesk', label: 'Hunting dashboard & intelligence', checked: '1 Jan 2027',
       detail: [
         { h: 'What the page is for', items: [
           'Find what UK drop shippers are selling now, prove a supplier sells the <b>identical</b> product, and know the profit before anyone hunts it.',
@@ -37997,6 +38135,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['Opportunities \u00b7 Finished products (opens first, 30 December)', 'The products whose research is complete: a supplier <b>proven</b> to be the same product, with free delivery or Choice; up to <b>three AliExpress links</b>; the market data (Terapeak and the listing\u2019s own sales); and an actual profit of <b>\u00a32 or more</b> at our price. Each stands under the UK day it was finished, newest first, with a line and the day\u2019s count between the days. The same product from another seller is not counted again. A line on top says how many more wait only for their market data. Management sets the number a day in Research status: Off, 200, 300, 450, 600.'],
           ['The day boxes (30 December)', 'All days, Today, Yesterday, the five days before, and any other date. On Finished products a day is the day a product was finished; on the other two lists it is the day its sold count was first read (that is when it came to this page). Sorting by a heading takes the day lines away; the list in its own order has them.'],
           ['Your own link (30 December)', 'Every Supplier cell has a box. Paste an AliExpress product link and press <b>Use</b>: AliExpress is asked for its price, stock and delivery to the UK, it becomes the first supplier and the cost of the row, its own cover photo is searched for up to two more sellers of the same product, and the market data under the row is worked with that cost. If its delivery is charged outside Choice the cell says so, and it gives no cost.'],
+          ['Suppliers for this hunt (1 January 2027)', 'At the top of an opened product: the <b>main supplier</b>, <b>Supplier 2</b> and <b>Supplier 3</b>, one under another. Press <b>Supplier 2</b> or <b>Supplier 3</b> under any supplier in the photo proof or the leads to choose it, press again (or Remove) to take it out. Or paste a link in the empty box and press <b>Add</b>; an AliExpress link is read once for its price and delivery. A box nobody chose for takes the next supplier with the same photo by itself. The choice belongs to the product, so every hunter sees it, and it stands under the main supplier in the list as well. It does not change the cost: that is the main supplier\u2019s.'],
+          ['Note for the lister (1 January 2027)', 'The box under the three suppliers: which options to list or leave out, sizes and colours, what the pictures must show. It saves by itself when you leave the box. With Finalise &amp; hunt the three suppliers and the note go into the hunt, and the lister reads the note on the listing job. No profit figure goes with it. A choice left unused for 120 days is cleared.'],
           ['Reject and Skip (30 December)', '<b>Reject</b> takes the product out of the system for good: it, and the other sellers of the same product, are not shown, searched or read again. <b>Undo</b> stands above the list for ten minutes. <b>Skip</b> only puts it aside.'],
           ['Opportunities \u00b7 Drop-ship winners', 'UK listings that sold <b>30+ in 15 days or 60+ in 30 days</b> \u2014 or are under 30 days old and on that pace (Rising) \u2014 from sellers <b>under 50,000 feedback</b> (the Criteria figure), any category, never a product of ours. Shown at once; the Supplier cell shows a supplier only when it sells the <b>identical</b> product (Confirmed by eye \u00b7 Same photo). Otherwise it says \u201cNo identical supplier yet\u201d, with a lead to check where there is one.'],
           ['Opportunities \u00b7 All selling products', 'Every UK listing that has sold <b>5 or more</b> and is not ours \u2014 up to 1,000 at a time, the proven ones first, then by how they sell. A product with no identical supplier yet is still shown, with <b>no cost and no profit</b>: only what the supplier may cost at most for the profit bar.'],
@@ -38207,7 +38347,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           '<b>Ending or changing an eBay listing from the stock guard</b>: the box suggests, a person acts.' ] }
       ] },
 
-    { key: 'hunting', label: 'Product Hunt Page', checked: '30 Dec 2026',
+    { key: 'hunting', label: 'Product Hunt Page', checked: '1 Jan 2027',
       detail: [
         { h: 'The 33 columns exist because', items: [
           'Every refusal reason the reviewers use maps to one of them \u2014 a blank column is usually the reason a hunt comes back.',
@@ -38230,6 +38370,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['A product finalised on the Hunting dashboard', 'Arrives filled in, with both links already in Auto-fill, and the research starts by itself. A band at the top says what is happening. The hunt is <b>submitted by itself once every required box is full</b> \u2014 the same required boxes and the same checks as a press on Submit. If the research ends and a box is still empty (often Product Link 2 and 3, when fewer than three identical suppliers are known), it stops and lists the boxes. Typing in the form, or \u201cStop \u2014 I will submit myself\u201d, hands it back to the hunter.'],
           ['8 \u00b7 Ways to sell', 'Inside the form, above the Comment box; it replaced the old Projected profit card (26 December). The profit of <b>CPC</b>, <b>General</b>, <b>Sale event + CPC</b> and <b>Sale event + General</b> at three prices: their price, their price + \u00a32 and their price + \u00a33, plus the hunter\u2019s own proposed price when it is none of the three. Click boxes set the sale event at 5, 10, 15 or 20% off. One line names the way most likely to work for us, and a last column gives the lowest price at which each way pays. Every figure is the hunters\u2019 calculator\u2019s own sum, to the penny.'],
           ['9 \u00b7 Comment box', 'The last box before Submit (owner, 26 December; it was \u201cYour suggestions\u201d from the 25th), optional: comments, ideas, anything the hunter wants to mention. It goes with the hunt in the sheet\u2019s Comment column, and Management reads it first on the approval card. What the portal itself adds to a finalised product is kept apart from the hunter\u2019s words.'],
+          ['Note for the lister (1 January 2027)', 'The second box of block 9, optional. Management reads it on the approval card, and after the approval the lister reads it on the listing job, in the archive and in the Listing studio. Only this note reaches the lister, never the rest of the comments.'],
+          ['Product Link 2 and 3 a hunter chose (1 January 2027)', 'Chosen on the Hunting page, they arrive filled in and the research does not replace them.'],
           ['The violation warning', 'Title, keyword and description are judged against every notice eBay has sent us. A warning stops the first Submit and says what was found, why eBay stops it and how to stay safe; a second Submit goes through, for a product that is genuinely safe.'],
           ['My hunts', 'Shown only to someone who has hunted; the closed box counts what was sent back to fix. This is where a hunter reads the decision and presses Revise. Test rows are not shown.'],
           ['The gate', 'A person. The <b>\u00a34 profit principle</b> is a refusal reason the reviewer can choose; the system blocks nothing on profit.'],
@@ -40427,7 +40569,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     var d = st.data || {}, t = d.task || {};
     var card = '';
     if (typeof window.M98M_taskDetailsHtml === 'function' && d.listing) {
-      card = window.M98M_taskDetailsHtml(JSON.stringify({ limited: d.listing, hunt_id: ldS(d.hunt_id) }));
+      card = (ldS(d.hunter_note) ? '<div style="margin-bottom:8px;font-size:12.5px;white-space:pre-wrap"><b>Note from the hunter:</b> ' + esc(ldS(d.hunter_note)) + '</div>' : '') + window.M98M_taskDetailsHtml(JSON.stringify({ limited: d.listing, hunt_id: ldS(d.hunt_id) }));
     } else if (d.details_text) {
       card = '<div style="white-space:pre-wrap;word-break:break-word;font-size:12px">' + esc(ldS(d.details_text)) + '</div>';
     } else {
@@ -40815,6 +40957,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     h += '<div class="hgroup enter d1" style="margin-bottom:12px"><button class="minibtn" data-ls="back">← All files</button><h1 style="font-size:19px;flex:1 1 300px;line-height:1.3">' + esc(D.title || f.title) + '</h1>' +
       '<span class="hi-pill ' + (C.bad ? 'bad' : 'ok') + '">' + (C.bad ? C.bad + ' to fix' : 'Nothing red') + '</span><span class="hi-pill ' + (f.item_id || f.state === 'approved' ? 'ok' : '') + '">' + (f.item_id ? 'Live' : f.state === 'approved' ? 'Approved' : 'Open') + '</span></div>';
     if (F.task) { h += '<div class="hi-row"><span class="lab">Account</span><span class="hi-pill ls-acc">' + esc(F.task.account || 'none') + '</span><span class="hi-pill">sent ' + esc(when(F.task.sent_at)) + '</span>' + (F.team ? '' : '<span class="hi-pill">with ' + esc(F.task.who || 'nobody') + '</span>') + (S.as ? '<span class="hi-pill warn">shown as the lister sees it</span>' : '') + '</div>'; }
+    if (F.hunter_note) { h += card('Note from the hunter', '<div class="ls-kv" style="white-space:pre-wrap">' + esc(F.hunter_note) + '</div>'); }
     if (S.busy) { h += '<div class="hi-row"><span class="hi-pill warn">' + esc(S.busy) + '</span></div>'; }
     else if (!f.read_at) { h += '<div class="hi-row"><button class="ls-go" data-ls="read">Prepare this listing now</button><span class="hi-pill ' + (f.read_no ? 'bad' : 'warn') + '">' + (f.read_no ? (F.team ? 'It could not be prepared yet' : 'It could not be read') : f.want === 'auto' ? 'It is in the line and will be prepared by itself' : 'The pages have not been read yet') + '</span>' + (f.read_no && !F.team ? fold('rno', 'Why', esc(nc(f.read_no))) : '') + '</div>'; }
     else if (F.team && !F.staffai && (f.ai === 'fail' || !f.ai)) { h += '<div class="hi-row"><span class="hi-pill">This one is not written yet. Management starts the writing from their page; the portal’s own titles and keywords are here</span></div>'; }
@@ -41722,6 +41865,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         lsFlagBanner(j, id, status) +
         lsItemIdBox(j, id, status) +
         lsListerBar(j, id, status) +
+        (lsStr(j.hunter_note) ? '<div class="ls-box"><div class="k">Note from the hunter</div><div class="ls-txt">' + lsText(j.hunter_note) + '</div></div>' : '') +
         lsMediaRow(idx, id) +
         lsCopyBlock(id, 'title', 'Title', lsStr(lsVal(idx, LS_H.title))) +
         lsCopyBlock(id, 'desc', 'DESCRIPTION', lsRaw(lsVal(idx, LS_H.desc))) +
@@ -42459,7 +42603,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     var id = laStr(r.item_id);
     var card = '';
     if (window.M98M_taskDetailsHtml && d.listing) {
-      card = window.M98M_taskDetailsHtml(JSON.stringify({ limited: d.listing, hunt_id: laStr(d.hunt_id) || laStr(r.hunt_id) }));
+      card = (laStr(d.hunter_note) ? '<div style="margin-bottom:8px;font-size:12.5px;white-space:pre-wrap"><b>Note from the hunter:</b> ' + esc(laStr(d.hunter_note)) + '</div>' : '') + window.M98M_taskDetailsHtml(JSON.stringify({ limited: d.listing, hunt_id: laStr(d.hunt_id) || laStr(r.hunt_id) }));
     }
     /* the live supplier record, in the card's own grid and pill styles so it reads as one card */
     var rows = [];
@@ -60900,7 +61044,7 @@ function saveSchedule() {
     }
     if (details) {
       extra += '<div class="tk-box tk-det hidden" data-details="' + tkAttr(id) + '"><div class="k">Details</div>' +
-        '<div class="tk-txt">' + tkDetailsHtml(details) + '</div></div>';
+        (tkStr(t.hunter_note) ? '<div class="k">Note from the hunter</div><div class="tk-txt" style="margin-bottom:10px">' + tkText(tkStr(t.hunter_note)) + '</div>' : '') + '<div class="tk-txt">' + tkDetailsHtml(details) + '</div></div>';
     }
     if (lad) {
       extra += '<div class="tk-box hidden" data-ladres="' + tkAttr(id) + '" data-laditem="' + tkAttr(lad.item) + '" data-ladstage="' + tkAttr(lad.stage) + '"></div>';

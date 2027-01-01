@@ -2243,7 +2243,7 @@
           'A rule that has been replaced is <b>deleted</b>, not left running quietly beside its replacement.' ] }
       ] },
 
-    { key: 'listing', label: 'Assigned listings', checked: '22 Dec 2026',
+    { key: 'listing', label: 'Assigned listings', checked: '1 Jan 2027',
       detail: [
         { h: 'What a lister is judged on', items: [
           'Entering the Item ID is the step that matters \u2014 everything downstream waits on it.',
@@ -2254,6 +2254,7 @@
           ['The two-stage clock', 'What keeps a job moving rather than sitting.'],
           ['The Item ID gate', 'Entering the number completes the listing task, creates the campaign task for the Advertising Manager and starts the day-7 and day-14 checks.'],
           ['The column names', 'The live sheet\u2019s own, typos included \u2014 this screen only reads them, and correcting them here would break the match.'],
+          ['Note from the hunter (1 January 2027)', 'When the hunter left a note for the lister, it stands on the job card: read it before you start.'],
           ['Money', 'No profit, ROI or analysis is sent to a lister. The <b>source price and the intended selling price are shown</b>, because the listing needs them.'] ] },
         { h: 'Before you decide', items: [
           'The top-up deals the oldest approvals first with a two-day deadline, and never deals to Rabia\u2019s or Yaseen\u2019s accounts unless the owner picked them.'] }
@@ -2364,7 +2365,7 @@
           'The <b>Hunting page works its profit with this same sum</b> (24 December): one formula, held together by a test across every category. A Hunting row opens this calculator filled in \u2014 price, supplier cost, our ad cost per order, title and category.' ] }
       ] },
 
-    { key: 'huntDesk', label: 'Hunting dashboard & intelligence', checked: '30 Dec 2026',
+    { key: 'huntDesk', label: 'Hunting dashboard & intelligence', checked: '1 Jan 2027',
       detail: [
         { h: 'What the page is for', items: [
           'Find what UK drop shippers are selling now, prove a supplier sells the <b>identical</b> product, and know the profit before anyone hunts it.',
@@ -2375,6 +2376,8 @@
           ['Opportunities \u00b7 Finished products (opens first, 30 December)', 'The products whose research is complete: a supplier <b>proven</b> to be the same product, with free delivery or Choice; up to <b>three AliExpress links</b>; the market data (Terapeak and the listing\u2019s own sales); and an actual profit of <b>\u00a32 or more</b> at our price. Each stands under the UK day it was finished, newest first, with a line and the day\u2019s count between the days. The same product from another seller is not counted again. A line on top says how many more wait only for their market data. Management sets the number a day in Research status: Off, 200, 300, 450, 600.'],
           ['The day boxes (30 December)', 'All days, Today, Yesterday, the five days before, and any other date. On Finished products a day is the day a product was finished; on the other two lists it is the day its sold count was first read (that is when it came to this page). Sorting by a heading takes the day lines away; the list in its own order has them.'],
           ['Your own link (30 December)', 'Every Supplier cell has a box. Paste an AliExpress product link and press <b>Use</b>: AliExpress is asked for its price, stock and delivery to the UK, it becomes the first supplier and the cost of the row, its own cover photo is searched for up to two more sellers of the same product, and the market data under the row is worked with that cost. If its delivery is charged outside Choice the cell says so, and it gives no cost.'],
+          ['Suppliers for this hunt (1 January 2027)', 'At the top of an opened product: the <b>main supplier</b>, <b>Supplier 2</b> and <b>Supplier 3</b>, one under another. Press <b>Supplier 2</b> or <b>Supplier 3</b> under any supplier in the photo proof or the leads to choose it, press again (or Remove) to take it out. Or paste a link in the empty box and press <b>Add</b>; an AliExpress link is read once for its price and delivery. A box nobody chose for takes the next supplier with the same photo by itself. The choice belongs to the product, so every hunter sees it, and it stands under the main supplier in the list as well. It does not change the cost: that is the main supplier\u2019s.'],
+          ['Note for the lister (1 January 2027)', 'The box under the three suppliers: which options to list or leave out, sizes and colours, what the pictures must show. It saves by itself when you leave the box. With Finalise &amp; hunt the three suppliers and the note go into the hunt, and the lister reads the note on the listing job. No profit figure goes with it. A choice left unused for 120 days is cleared.'],
           ['Reject and Skip (30 December)', '<b>Reject</b> takes the product out of the system for good: it, and the other sellers of the same product, are not shown, searched or read again. <b>Undo</b> stands above the list for ten minutes. <b>Skip</b> only puts it aside.'],
           ['Opportunities \u00b7 Drop-ship winners', 'UK listings that sold <b>30+ in 15 days or 60+ in 30 days</b> \u2014 or are under 30 days old and on that pace (Rising) \u2014 from sellers <b>under 50,000 feedback</b> (the Criteria figure), any category, never a product of ours. Shown at once; the Supplier cell shows a supplier only when it sells the <b>identical</b> product (Confirmed by eye \u00b7 Same photo). Otherwise it says \u201cNo identical supplier yet\u201d, with a lead to check where there is one.'],
           ['Opportunities \u00b7 All selling products', 'Every UK listing that has sold <b>5 or more</b> and is not ours \u2014 up to 1,000 at a time, the proven ones first, then by how they sell. A product with no identical supplier yet is still shown, with <b>no cost and no profit</b>: only what the supplier may cost at most for the profit bar.'],
@@ -2585,7 +2588,7 @@
           '<b>Ending or changing an eBay listing from the stock guard</b>: the box suggests, a person acts.' ] }
       ] },
 
-    { key: 'hunting', label: 'Product Hunt Page', checked: '30 Dec 2026',
+    { key: 'hunting', label: 'Product Hunt Page', checked: '1 Jan 2027',
       detail: [
         { h: 'The 33 columns exist because', items: [
           'Every refusal reason the reviewers use maps to one of them \u2014 a blank column is usually the reason a hunt comes back.',
@@ -2608,6 +2611,8 @@
           ['A product finalised on the Hunting dashboard', 'Arrives filled in, with both links already in Auto-fill, and the research starts by itself. A band at the top says what is happening. The hunt is <b>submitted by itself once every required box is full</b> \u2014 the same required boxes and the same checks as a press on Submit. If the research ends and a box is still empty (often Product Link 2 and 3, when fewer than three identical suppliers are known), it stops and lists the boxes. Typing in the form, or \u201cStop \u2014 I will submit myself\u201d, hands it back to the hunter.'],
           ['8 \u00b7 Ways to sell', 'Inside the form, above the Comment box; it replaced the old Projected profit card (26 December). The profit of <b>CPC</b>, <b>General</b>, <b>Sale event + CPC</b> and <b>Sale event + General</b> at three prices: their price, their price + \u00a32 and their price + \u00a33, plus the hunter\u2019s own proposed price when it is none of the three. Click boxes set the sale event at 5, 10, 15 or 20% off. One line names the way most likely to work for us, and a last column gives the lowest price at which each way pays. Every figure is the hunters\u2019 calculator\u2019s own sum, to the penny.'],
           ['9 \u00b7 Comment box', 'The last box before Submit (owner, 26 December; it was \u201cYour suggestions\u201d from the 25th), optional: comments, ideas, anything the hunter wants to mention. It goes with the hunt in the sheet\u2019s Comment column, and Management reads it first on the approval card. What the portal itself adds to a finalised product is kept apart from the hunter\u2019s words.'],
+          ['Note for the lister (1 January 2027)', 'The second box of block 9, optional. Management reads it on the approval card, and after the approval the lister reads it on the listing job, in the archive and in the Listing studio. Only this note reaches the lister, never the rest of the comments.'],
+          ['Product Link 2 and 3 a hunter chose (1 January 2027)', 'Chosen on the Hunting page, they arrive filled in and the research does not replace them.'],
           ['The violation warning', 'Title, keyword and description are judged against every notice eBay has sent us. A warning stops the first Submit and says what was found, why eBay stops it and how to stay safe; a second Submit goes through, for a product that is genuinely safe.'],
           ['My hunts', 'Shown only to someone who has hunted; the closed box counts what was sent back to fix. This is where a hunter reads the decision and presses Revise. Test rows are not shown.'],
           ['The gate', 'A person. The <b>\u00a34 profit principle</b> is a refusal reason the reviewer can choose; the system blocks nothing on profit.'],

@@ -705,7 +705,7 @@
             if (fill.auto) { if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; } HU_AF = null; HU_AF_SET = {}; HU_AF_SRC = {}; huResetForm(); }
             HU_DEPT = 'Consistent'; huApplyDept();
             huFillFromRec(fill.columns, false);
-            if (fill.auto) { Object.keys(fill.columns).forEach(function (c) { var hv = huStr(fill.columns[c]); if (hv && c !== 'Comment') { HU_AF_SET[c] = hv; } }); }
+            if (fill.auto) { Object.keys(fill.columns).forEach(function (c) { var hv = huStr(fill.columns[c]); if (hv && c !== 'Comment' && (fill.hand || []).indexOf(c) < 0) { HU_AF_SET[c] = hv; } }); }   /* 1 Jan 2027: fill.hand = suppliers a person chose; the research leaves them */
             HU_HI_ITEM = huStr(fill.item_id);
             huCalcSoon();
             /* 20 Dec: the eBay link goes into Auto-fill too, so the eBay side and Terapeak research start at once.
@@ -778,7 +778,7 @@
       return;
     }
     huAutoBand('<b>Finalising this hunt\u2026</b> the research runs by itself (eBay, Terapeak, the supplier, the writing). The hunt is submitted once every required box is full' +
-      (Number(fill.identical) < 3 ? ' \u2014 ' + (Number(fill.identical) || 1) + ' identical supplier(s) came with it, so Product Link ' + (Number(fill.identical) >= 2 ? '3 is' : '2 and 3 are') + ' yours to add' : '') +
+      (Number(fill.identical) < 3 ? ' \u2014 ' + (Number(fill.identical) || 1) + ' supplier(s) came with it, so Product Link ' + (Number(fill.identical) >= 2 ? '3 is' : '2 and 3 are') + ' yours to add' : '') +
       '. <button type="button" class="minibtn" id="huAutoStop">Stop \u2014 I will submit myself</button>', 'run');
     HU_AUTO.timer = setInterval(huAutoTick, 2000);
   }
@@ -1822,7 +1822,9 @@
         f.opts.map(function (o) { return '<option value="' + huAttr(o) + '">' + esc(o) + '</option>'; }).join('') +
         '</select>';
     } else if (f.type === 'area') {
-      body = '<textarea class="hu-ta" id="' + huAttr(f.id) + '"' + (f.ph ? ' placeholder="' + huAttr(f.ph) + '"' : '') + '></textarea>' + (f.col === 'Comment' ? '<div id="huSysNote"></div>' : '');
+      body = '<textarea class="hu-ta" id="' + huAttr(f.id) + '"' + (f.ph ? ' placeholder="' + huAttr(f.ph) + '"' : '') + '></textarea>' + (f.col === 'Comment' ? '<div id="huSysNote"></div>' +
+        /* 1 Jan 2027 (owner): what the lister has to know. It rides in the same Comment column under its own mark, and only this part of the column reaches the lister */
+        '<label for="huLsNote" style="display:block;margin-top:12px">Note for the lister</label><textarea class="hu-ta" id="huLsNote" maxlength="1500" placeholder="Which options to list or leave out, sizes and colours, what the pictures must show. The lister reads this on the listing job."></textarea>' : '');
     } else {
       body = '<input class="hu-in" id="' + huAttr(f.id) + '" type="text" autocomplete="off">';
     }
@@ -1917,6 +1919,7 @@
     var i, el;
     for (i = 0; i < HU_FLAT.length; i++) { el = huEl(HU_FLAT[i].id); if (el) { el.value = ''; } }
     el = huEl('huShip'); if (el) { el.value = ''; }
+    el = huEl('huLsNote'); if (el) { el.value = ''; }
     el = huEl('huTheirShip'); if (el) { el.value = ''; } HU_BR.shipSet = '';
     el = huEl('huPvBand'); if (el) { el.style.display = 'none'; el.innerHTML = ''; }
     el = huEl('huCpcSug'); if (el) { el.innerHTML = ''; }
@@ -2048,6 +2051,8 @@
       v = huValue(col);
       if (v) { payload.columns[col] = v; }
     }
+    var lsn = huStr(huEl('huLsNote') ? huEl('huLsNote').value : '');
+    if (lsn) { payload.columns['Comment'] = (payload.columns['Comment'] ? payload.columns['Comment'] + '\n\n' : '') + HU_LS_MARK + lsn; }
     if (HU_SYS) { payload.columns['Comment'] = (payload.columns['Comment'] ? payload.columns['Comment'] + '\n\n' : '') + HU_SYS_MARK + HU_SYS; }
     payload.columns['Seasonal'] = HU_DEPT;   // the department rides the existing column
     /* 19 Dec 2026 (owner): Zik Analytics is retired from the system. The live Apps Script still lists it in the New/Seasonal
@@ -2185,11 +2190,14 @@
 
   /* what the hunter wrote and what the portal adds (a finalised product's score, sales and supplier) share one sheet
      column; they are kept apart here so the hunter's box holds only the hunter's words */
-  var HU_SYS = '', HU_SYS_MARK = '[Portal note] ';
+  var HU_SYS = '', HU_SYS_MARK = '[Portal note] ', HU_LS_MARK = '[For the lister] ';
   function huNote(v) {
-    var s = huStr(v), i = s.indexOf(HU_SYS_MARK);
-    if (i >= 0) { return { own: huStr(s.slice(0, i)), sys: huStr(s.slice(i + HU_SYS_MARK.length)) }; }
-    return s.indexOf('Finalised on the Hunting page') === 0 ? { own: '', sys: s } : { own: s, sys: '' };
+    var s = huStr(v), i = s.indexOf(HU_SYS_MARK), own = s, sys = '', ls = '';
+    if (i >= 0) { own = huStr(s.slice(0, i)); sys = huStr(s.slice(i + HU_SYS_MARK.length)); }
+    else if (s.indexOf('Finalised on the Hunting page') === 0) { own = ''; sys = s; }
+    i = own.indexOf(HU_LS_MARK);
+    if (i >= 0) { ls = huStr(own.slice(i + HU_LS_MARK.length)); own = huStr(own.slice(0, i)); }
+    return { own: own, sys: sys, lister: ls };
   }
   function huSysPaint() { var el = huEl('huSysNote'); if (el) { el.innerHTML = HU_SYS ? '<div class="hu-hint">The portal adds: ' + esc(HU_SYS) + '</div>' : ''; } }
 
@@ -2197,6 +2205,7 @@
     if (!rec) { return; }
     var i, f, el, nt = huNote(rec['Comment']);
     if (!onlyEmpty || !HU_SYS) { HU_SYS = nt.sys; huSysPaint(); }
+    el = huEl('huLsNote'); if (el && !(onlyEmpty && huStr(el.value) !== '')) { el.value = nt.lister; }
     for (i = 0; i < HU_FLAT.length; i++) {
       f = HU_FLAT[i]; el = huEl(f.id);
       if (!el) { continue; }
@@ -2274,7 +2283,7 @@
     var account = huStr(rec['Account Selected']);
     var adv = huStr(rec['CPC Selling Chance']);
     var status = huStr(rec['Listing Status']);
-    var mine = huNote(rec['Comment']).own;         // column AG — the hunter's own words
+    var mineN = huNote(rec['Comment']), mine = mineN.own;         // column AG — the hunter's own words
 
     return '<div class="hu-item">' +
       '<div class="hu-h"><span class="hu-t">' + esc(huStr(rec['Title']) || huStr(rec.hunt_id)) + '</span>' +
@@ -2295,6 +2304,7 @@
         '<div class="hu-txt">' + esc(comment) + '</div></div>' : '') +
       (!decided ? huFlags(rec.criteria_flags) : '') +
       (mine ? '<div class="hu-box"><div class="k">Your suggestions</div><div class="hu-txt">' + esc(mine) + '</div></div>' : '') +
+      (mineN.lister ? '<div class="hu-box"><div class="k">Note for the lister</div><div class="hu-txt">' + esc(mineN.lister) + '</div></div>' : '') +
       /* R7-5 (Hasib): "the hunter can revise the information if he think there is something
          wrong, before the approval" — pending and sent-back rows carry the button. */
       (revisable ? '<div class="hu-btns" style="margin-top:10px"><button class="minibtn' +
@@ -3124,6 +3134,7 @@
         esc(fmtPkt(rec.ts, true) || huStr(rec['Date Added'])) + '</div>' +
       /* 25 Dec 2026: the hunter's own words come first; the violation judgement lands with the scorecard */
       (note.own ? '<div class="hu-box" style="border-color:var(--gold-a)"><div class="k" style="color:var(--gold-a)">Hunter\u2019s suggestions</div><div class="hu-txt">' + esc(note.own) + '</div></div>' : '') +
+      (note.lister ? '<div class="hu-box"><div class="k">Note for the lister</div><div class="hu-txt">' + esc(note.lister) + '</div></div>' : '') +
 
       huFlags(rec.criteria_flags) +
       huCpcSuggestHtml(rec['TOP THREE SALES']) +
