@@ -45033,13 +45033,17 @@ async function lsVoice(env, kw) {
 async function lsMainsFill(env, f, bank, tp, run, who, fg, ask) {
   const old = {}; for (const m of (f.mains || [])) old[m.k] = m;
   const out = []; let wait = false, rm = null;
-  for (const x of lsMains(bank)) {
-    /* the count a row carries says when it was taken and the way it was counted (tat, tv): one counted the old way is
-       counted again as soon as eBay may be asked, and stands until then */
-    const was = old[x.k], keep = was && was.total ? { n: was.total, at: was.tat || '', v: was.tv || 0 } : null; let cnt = keep && keep.v === LS_KW_V ? keep : null, t = x.main && tp ? tp : null;
-    if (!cnt && run) { try { const c = await lsKwCount(env, x.p, run); if (c.n > 0) cnt = c; } catch (e) { cnt = null; } }
-    cnt = cnt || keep; const total = cnt ? cnt.n : null;
-    if (!t) t = await lsTpRead(env, x.p, '').catch(() => null);
+  /* the count a row carries says when it was taken and the way it was counted (tat, tv): one counted the old way is
+     counted again as soon as eBay may be asked, and stands until then.
+     1 Jan 2027, night (owner: "make it fast"): the five keywords are counted and their Terapeak readings fetched side by side;
+     they were asked one after the other. What each row gets is what it got before. */
+  const list = lsMains(bank), pre = await Promise.all(list.map(async x => {
+    const was = old[x.k], keep = was && was.total ? { n: was.total, at: was.tat || '', v: was.tv || 0 } : null, good = keep && keep.v === LS_KW_V ? keep : null;
+    const [c, t] = await Promise.all([!good && run ? lsKwCount(env, x.p, run).then(c => (c.n > 0 ? c : null), () => null) : null, x.main && tp ? tp : lsTpRead(env, x.p, '').catch(() => null)]);
+    return { was, cnt: good || c || keep, t };
+  }));
+  for (let i = 0; i < list.length; i++) {
+    const x = list[i], was = pre[i].was, cnt = pre[i].cnt, t = pre[i].t, total = cnt ? cnt.n : null;
     if (!t) { wait = true; if (ask && !x.main) { try { rm = rm || await haTpRoom(env); if (!rm.until && (fg || rm.bg_ok)) await haTpQueue(env, who || 'studio', '', x.p, ''); } catch (e) { /* the row says that it waits */ } } }
     out.push(Object.assign(t ? lsKwRow(x, total, t) : was && was.tp ? Object.assign({}, was, x, { total }) : lsKwRow(x, total, null), { tat: cnt ? cnt.at : '', tv: cnt ? cnt.v : 0 }));
   }
@@ -45237,6 +45241,9 @@ async function lsTpTick(env) {
 async function lsRead(env, id, who, opt) {
   opt = opt || {}; const F = await lsGet(env, id), row = F.row, t0 = Date.now(), miss = [], f = { at: lsNow(), missing: miss };
   const note = (what, e) => miss.push(what + ': ' + String((e && e.message) || e || '').replace(/^SAY: /, '').slice(0, 140));
+  /* where the seconds of a reading go, said in its own log line (owner, 1 Jan 2027: "why is your output so slow?").
+     Parts that run side by side overlap, so the parts add up to more than the whole. */
+  const T = {}, tm = (k, p) => { const s = Date.now(); return Promise.resolve(p).finally(() => { T[k] = (T[k] || 0) + Date.now() - s; }); };
   const b = await hiBudget(env), run = hiRunOf(b, opt.fg ? b.cap : b.bg, opt.fg ? 'studio' : 'studiobg');
   const hunt = row.hunt_id ? await lsHuntRow(env, row.hunt_id) : null;
   if (hunt) f.hunt = { title: hunt.title, desc: hunt.desc, price: hunt.price, account: hunt.account };
@@ -45245,28 +45252,31 @@ async function lsRead(env, id, who, opt) {
     /* 1 Jan 2027: a hunt carries three supplier links. The first one that still sells the product is the main supplier, so a
        first link AliExpress has taken down no longer leaves the whole file unread */
     const pids = [...new Set([row.ae_pid].concat(hunt ? (hunt.links || []).map(u => u ? aePid(u) : '') : []).filter(Boolean))].slice(0, 3), pid0 = row.ae_pid, eb0 = row.ebay_item;
-    const alij = pids.length ? (async () => { let first = null; for (const pid of pids) { try { const x = await lsAli(env, pid, opt.fg); row.ae_pid = pid; return x; } catch (x) { first = first || x; } } note('The AliExpress product', first); return null; })() : Promise.resolve(null);
+    const alij = pids.length ? tm('supplier', (async () => { let first = null; for (const pid of pids) { try { const x = await lsAli(env, pid, opt.fg); row.ae_pid = pid; return x; } catch (x) { first = first || x; } } note('The AliExpress product', first); return null; })()) : Promise.resolve(null);
+    /* 1 Jan 2027, night (owner: "make it fast"): the hunt's second and third supplier are asked in the same moment as the first.
+       They were asked one after the other, after everything else. What they bring is used further down exactly as before. */
+    const altJ = {}; for (const pid of (hunt ? [...new Set((hunt.links || []).slice(1).map(u => u ? aePid(u) : '').filter(Boolean))] : []).filter(x => x !== pids[0]).slice(0, 2)) altJ[pid] = tm('others', lsAliPics(env, pid, opt.fg).then(x => ({ x }), err => ({ err })));
     let kw = row.kw || '', e = null;
     /* the hunt came without an eBay link (22 of the 120 sent listings on 1 Jan 2027, the "Duplicated" products among them):
        the listing it starts from is looked for, among our own live listings first and then on eBay UK by the hunt's title */
     if (!row.ebay_item && hunt && hunt.ebay) { const i = haItemId(hunt.ebay); if (i) row.ebay_item = i; }   /* a link the hunter added after the first pass */
-    if (!row.ebay_item) { try { const r = await lsFindRival(env, pids, (hunt && hunt.title) || row.title, run, row.hunt_id); if (r) { row.ebay_item = r.id; f.rival = { how: r.how, a: r.a || '' }; } } catch (x) { /* said below */ } }
+    if (!row.ebay_item) { try { const r = await tm('competitor', lsFindRival(env, pids, (hunt && hunt.title) || row.title, run, row.hunt_id)); if (r) { row.ebay_item = r.id; f.rival = { how: r.how, a: r.a || '' }; } } catch (x) { /* said below */ } }
     else if (F.facts && F.facts.rival) f.rival = F.facts.rival;
-    if (row.ebay_item) { try { e = f.ebay = await lsEbayRaw(env, row.ebay_item, run); } catch (x) { note('The competitor\u2019s listing', x); f.ebay_no = lsRivalNo(x); } }
+    if (row.ebay_item) { try { e = f.ebay = await tm('competitor', lsEbayRaw(env, row.ebay_item, run)); } catch (x) { note('The competitor\u2019s listing', x); f.ebay_no = lsRivalNo(x); } }
     else { f.ebay_no = 'The hunt carries no eBay link. No earlier hunt of this product has one, and no listing with its title was found on eBay UK.'; note('The competitor\u2019s listing', 'no eBay link on this hunt or an earlier one'); }
-    if (!kw && e) { try { const r = await haEbayFill(env, 'https://www.ebay.co.uk/itm/' + row.ebay_item, null, opt.fg ? 'studio' : 'studiobg'); kw = String(r.keyword || ''); f.best = (Array.isArray(r.reads) ? r.reads : []).filter(x => x.sold > 0).map(x => ({ t: lsS(x.title, 90), p: x.price, s: x.sold, u: x.url })); } catch (x) { note('The main keyword', x); } }
+    if (!kw && e) { try { const r = await tm('keyword', haEbayFill(env, 'https://www.ebay.co.uk/itm/' + row.ebay_item, null, opt.fg ? 'studio' : 'studiobg')); kw = String(r.keyword || ''); f.best = (Array.isArray(r.reads) ? r.reads : []).filter(x => x.sold > 0).map(x => ({ t: lsS(x.title, 90), p: x.price, s: x.sold, u: x.url })); } catch (x) { note('The main keyword', x); } }
     f.kw = kw;
     /* two searches: the main keyword as a buyer types it, and the product's own words inside its category */
     const own = e ? hiTokens(e.title.replace(HA_BRANDS, ' ')).slice(0, 6).join(' ') : '', seen = {}, rivals = [];
     const search = async (q, cat) => { const pr = { q, limit: 100 }; if (cat) pr.category_ids = cat; const s = await hiBrowse(env, 'item_summary/search', pr, run); if (!cat && q === kw) f.total = Number(s.total) || 0; for (const it of (s.itemSummaries || [])) { const iid = String(it.legacyItemId || (String(it.itemId || '').split('|')[1]) || ''); if (!it.title || seen[iid]) continue; seen[iid] = 1; rivals.push({ t: lsS(it.title, 90), p: hiNum(it.price), s: lsS(it.seller && it.seller.username, 40), i: iid, g: rivals.length < 40 ? String((it.image && it.image.imageUrl) || '').slice(0, 200) : undefined }); } };
     /* no competitor was read: eBay itself names the category for the hunt's title, so the specifics are still eBay's own list */
     let catId = e ? e.cat_id : '';
-    if (!catId) { try { const c = await lsCatSuggest(env, (hunt && hunt.title) || row.title || kw); if (c && c.id) { catId = c.id; f.cat = c; } } catch (x) { note('eBay\u2019s category for this product', x); } }
-    const [ali] = await Promise.all([alij, kw ? search(kw, '').catch(x => note('The search for "' + kw + '"', x)) : null, own && own !== kw ? search(own, e.cat_id).catch(x => note('The search in the category', x)) : null,
-      catId ? lsAspects(env, catId).then(x => { f.aspects = x; }).catch(x => note('eBay\u2019s item specifics', x)) : null,
-      kw ? lsOurs(env, kw).then(x => { f.ours = x; }).catch(x => note('Our own adverts', x)) : null,
-      kw ? lsAsked(env, kw).then(x => { f.asked = x; }).catch(x => note('Buyers\u2019 typed searches', x)) : null,
-      kw ? lsVoice(env, kw).then(x => { f.voice = x; }).catch(() => { f.voice = null; }) : null]);
+    if (!catId) { try { const c = await tm('specifics', lsCatSuggest(env, (hunt && hunt.title) || row.title || kw)); if (c && c.id) { catId = c.id; f.cat = c; } } catch (x) { note('eBay\u2019s category for this product', x); } }
+    const [ali] = await Promise.all([alij, kw ? tm('market', search(kw, '')).catch(x => note('The search for "' + kw + '"', x)) : null, own && own !== kw ? tm('market', search(own, e.cat_id)).catch(x => note('The search in the category', x)) : null,
+      catId ? tm('specifics', lsAspects(env, catId)).then(x => { f.aspects = x; }).catch(x => note('eBay\u2019s item specifics', x)) : null,
+      kw ? tm('adverts', lsOurs(env, kw)).then(x => { f.ours = x; }).catch(x => note('Our own adverts', x)) : null,
+      kw ? tm('searches', lsAsked(env, kw)).then(x => { f.asked = x; }).catch(x => note('Buyers\u2019 typed searches', x)) : null,
+      kw ? tm('buyers', lsVoice(env, kw)).then(x => { f.voice = x; }).catch(() => { f.voice = null; }) : null]);
     if (ali) f.ali = ali; f.rivals = rivals.slice(0, 200);
     /* THE MARKET'S NATURAL PHOTOS OF THIS PRODUCT (owner, 30 Dec: "research it in the market in every way, adopt the natural
        images of the product, and develop its pictures on that basis, so they are more realistic and robust"). The hunt's second
@@ -45276,19 +45286,22 @@ async function lsRead(env, id, who, opt) {
     if (f.ali && hunt) {
       try {
         const more = [...new Set((hunt.links || []).slice(1).map(aePid).filter(x => x && x !== row.ae_pid))].slice(0, 2), got = [];
-        for (const pid of more) { try { const x = await lsAliPics(env, pid, opt.fg); if (x.imgs.length) got.push(x); } catch (e) { /* that supplier is left out */ } }
+        /* one that did not answer when it was asked beside the first is asked once more here, as it always was */
+        for (const pid of more) { try { const r = altJ[pid] ? await altJ[pid] : null, x = r && r.x ? r.x : await tm('others', lsAliPics(env, pid, opt.fg)); if (x.imgs.length) got.push(x); } catch (e) { /* that supplier is left out */ } }
         f.ali.ximgs = [].concat(...got.map(x => x.imgs)); f.alt = got.map(x => ({ pid: x.pid, store: x.store, n: x.imgs.length, title: x.title, props: x.props, dtext: x.dtext, dimgs: x.dimgs, packs: x.packs }));
       } catch (e) { /* the file is read without them */ }
     }
     const tp = await lsTpRead(env, kw, row.ebay_item); let bank = lsBank(f, tp, (F.work || {}).ai || null);
     /* how many listings compete, for the six best phrases: counted the way the team searches (lsKwCount) */
     f.totals = {}; const ask = bank.rows.filter(x => x.w >= 2 && x.r >= 0.85 && x.place !== 'hold').slice(0, opt.fg ? 6 : 4);
-    await Promise.all(ask.map(x => lsKwCount(env, x.p, run).then(c => { if (c.n > 0) f.totals[x.k] = c.n; }).catch(() => {})));
+    /* the main keyword's own count is taken beside the others (1 Jan 2027, night; it was taken after them) */
+    const cntJ = {}, count1 = p => { const q = String(p || '').toLowerCase().trim(); return cntJ[q] || (cntJ[q] = lsKwCount(env, p, run)); };   /* the same phrase is asked of eBay once */
+    await tm('counts', Promise.all(ask.map(x => count1(x.p).then(c => { if (c.n > 0) f.totals[x.k] = c.n; }).catch(() => {})).concat([kw ? count1(kw).then(c => { if (c.n > 0) { f.total = c.n; f.total_at = c.at; } }).catch(() => { /* the search's own figure stands */ }) : null])));
     f.totals_v = LS_KW_V;
-    if (kw) { try { const c = await lsKwCount(env, kw, run); if (c.n > 0) { f.total = c.n; f.total_at = c.at; } } catch (x) { /* the search's own figure stands */ } }
     if (!tp && kw && row.ebay_item) { try { const rm = await haTpRoom(env); if (!rm.until && (opt.fg || rm.bg_ok)) await haTpQueue(env, who || 'studio', row.ebay_item, kw, e ? e.title : ''); } catch (x) { note('Terapeak', x); } }
     /* the team's research sheet, by itself: the five main keywords with the listings each finds and Terapeak's figures */
-    let waitM = false; try { waitM = await lsMainsFill(env, f, bank, tp, run, who, opt.fg, true); } catch (x) { note('The main keywords\u2019 figures', x); }
+    let waitM = false; try { waitM = await tm('mains', lsMainsFill(env, f, bank, tp, run, who, opt.fg, true)); } catch (x) { note('The main keywords\u2019 figures', x); }
+    const tW = Date.now();
     /* do we sell it already? The supplier's product number is proof; a title is only a hint */
     try { const own2 = row.ae_pid ? ((await env.DB.prepare("SELECT l.item_id, i.account, i.title, i.status FROM supplier_links l JOIN items_api i ON i.item_id = l.item_id WHERE l.pid = ?1 LIMIT 8").bind(row.ae_pid).all()).results || []) : []; f.mine = own2.filter(x => /active/i.test(x.status)).map(x => ({ i: x.item_id, a: x.account, t: lsS(x.title, 90) })); } catch (x) { f.mine = []; }
     /* the hint: live listings of ours whose title carries every word of the main keyword (the same product, or its neighbour) */
@@ -45303,7 +45316,7 @@ async function lsRead(env, id, who, opt) {
     await env.DB.batch([
       env.DB.prepare('UPDATE ls_data SET facts = ?2, work = ?3 WHERE id = ?1').bind(id, JSON.stringify(f), JSON.stringify(work)),
       env.DB.prepare('UPDATE ls_files SET title = ?2, image = ?3, kw = ?4, read_at = ?5, read_no = ?6, tries = tries + 1, tp = ?7, updated_at = ?8, cmp = ?9, cmp_at = ?8 WHERE id = ?1').bind(id, lsS(title, 160), (ali && ali.imgs[0]) || (e && e.image) || row.image, lsS(kw, 80), ok ? now : '', miss.join(' | ').slice(0, 600), tp && !waitM ? 'yes' : 'wait', now, ok ? 'wait' : String(row.cmp || '')),
-      lsLogSql(env, id, who, 'Read', Math.round((Date.now() - t0) / 100) / 10 + ' s, ' + (run.n) + ' eBay calls' + (miss.length ? '; missing: ' + miss.join('; ') : ''))]);
+      lsLogSql(env, id, who, 'Read', Math.round((Date.now() - t0) / 100) / 10 + ' s, ' + (run.n) + ' eBay calls' + (() => { T.work = Date.now() - tW; const l = [['supplier', 'supplier'], ['others', 'other suppliers'], ['competitor', 'competitor'], ['keyword', 'main keyword'], ['market', 'market'], ['specifics', 'specifics'], ['adverts', 'our adverts'], ['searches', 'typed searches'], ['buyers', 'buyers'], ['counts', 'counts'], ['mains', 'five keywords'], ['work', 'working out']].filter(x => T[x[0]] >= 50).map(x => x[1] + ' ' + Math.round(T[x[0]] / 100) / 10); return l.length ? ' (' + l.join(', ') + ')' : ''; })() + (miss.length ? '; missing: ' + miss.join('; ') : ''))]);
     return { id, ok, ms: Date.now() - t0, missing: miss };
   } finally { if (opt.fg) await aeFront(env, 0).catch(() => {}); try { await hiRunFlush(env, run); } catch (x) { /* counted with the next */ } }
 }
