@@ -141,7 +141,7 @@
     var notes = d.notes.slice(), uses = d.perfect.slice(), steps = d.steps.slice(), out = '', side = '', tabs = [], used = {};
     var formB = k === 't5' || k === 't7' || k === 't8', mark = formB ? 'n' : 'r';
     /* the line over the title */
-    if (k === 't4') { var pv = eb; if (pv) { out += '<div' + C('plate') + '><span>Specification plate</span><b>' + E(pv) + '</b></div>'; } }
+    if (k === 't4') { var pv = eb; if (pv) { out += '<div' + C('plate') + '><span>Made for</span><b>' + E(pv) + '</b></div>'; } }
     else if (k === 't6') { if (eb) { out += '<span' + C('tag') + '>' + E(eb) + '</span>'; } }
     else if (eb) { out += '<p' + C('eyebrow') + '>' + E(eb) + '</p>'; }
     out += '<h1' + C('title') + '>' + E(ttl) + (sub ? (formB ? '<span' + C('metal') + ' style="display:block;font-size:.5em;letter-spacing:0;margin-top:8px">' : '<br><span' + C('metal') + '>') + E(sub) + '</span>' : '') + '</h1>';
