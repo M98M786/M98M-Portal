@@ -43807,19 +43807,26 @@ function hbDays(s, atMs) {
 const hbSum = (a, i, j) => { let t = 0; for (let k = Math.max(0, i); k <= j && k < a.length; k++) t += Number(a[k]) || 0; return t; };
 const hbWavg = (q, a, i, j) => { let u = 0, m = 0; for (let k = Math.max(0, i); k <= j && k < q.length; k++) if (q[k] > 0 && a[k] != null) { u += q[k]; m += q[k] * a[k]; } return u ? m / u : null; };
 
-/* THE LIFE CYCLE (introduction, growth, maturity, decline) and the next 13 weeks, from Terapeak's 2-year weekly series.
+/* THE LIFE CYCLE (introduction, growth, maturity, decline) and the next 14 weeks, from Terapeak's 2-year weekly series.
    A product with a season cannot be judged by "this month against last month": December against November says
-   nothing about a dog coat. So the trend is the SAME WEEKS A YEAR APART (the last 13 whole weeks against the same 13
-   a year earlier, and every matched pair of weeks across the two years), and the outlook is what the following 13
+   nothing about a dog coat. So the trend is the SAME WEEKS A YEAR APART (the last 14 whole weeks against the same 14
+   a year earlier, and every matched pair of weeks across the two years), and the outlook is what the following 14
    weeks did last year, scaled by this year's level against last year's (kept between half and double).
-     introduction  its sales began under 26 weeks ago
-     growth        the last 13 weeks are 20% or more above the same weeks last year and the year is not below last year,
-                   or the year is 20% or more up and the last 13 weeks at least 10% up
+     introduction  its sales began under 28 weeks ago (two spans of 14 weeks)
+     growth        the last 14 weeks are 20% or more above the same weeks last year and the year is not below last year,
+                   or the year is 20% or more up and the last 14 weeks at least 10% up
      decline       35% or more below; or 20% or more below with the whole year down too; or the year 20% or more down
-                   and the last 13 weeks at least 10% down
+                   and the last 14 weeks at least 10% down
      maturity      everything between; "softening" under -5%, "still growing a little" over +5%
-   Under 65 whole weeks of history there is no same-season pair: the last 13 weeks are then read against the 13 before
-   (25% up = growth, 25% down = decline) and the brief says so. */
+   Under 66 whole weeks of history there is no same-season pair: the last 14 weeks are then read against the 14 before
+   (25% up = growth, 25% down = decline) and the brief says so.
+   THE ESTIMATE OF A PRODUCT WITH NO LAST YEAR (owner, 1 Jan 2027: "why is the projection the other graphs carry not on this
+   one?"). est says where the estimate comes from: 'year' = last year's weeks at this year's level, the only one that feeds
+   outlook, the map, the verdict and the potential; 'recent' = the pace of its last 4 whole weeks carried on, drawn with its range
+   (near) and feeding no answer; '' = none, and est_why says why. Tried on 1 Jan 2027 on the reads kept in the portal, 14 weeks
+   ahead: last year's weeks missed by 10% in the middle case (465 keywords); the 4-week pace missed by about two thirds on
+   products with no last year (26 keywords) and was the best of seven ways tried. HA_ROUGH is the middle half of those cases. */
+const HA_ROUGH = [0.6, 2.5];
 function haLife(tp, nowMs) {
   const at = Date.parse(tp && tp.at || '') || nowMs || Date.now();
   const w = hbWeeks(tp && tp.s730, at);
@@ -43830,27 +43837,27 @@ function haLife(tp, nowMs) {
   if (!(maxQ > 0)) return null;
   let first = lo; while (first < hi && q[first] < Math.max(1, maxQ * 0.05)) first++;
   const age = hi - first + 1, wk = i => t0 + i * W;
-  const l13 = hbSum(q, hi - 12, hi);
-  const o = { weeks, age_weeks: age, new_in_window: first > lo + 3, l13, through: hbDMY(wk(hi) + 6 * 864e5), yoy13: null, yoy_all: null, p13: null, pairs: 0, price_now: hbWavg(q, a, hi - 12, hi), price_then: null, price_yoy: null,
-    season: null, level: null, next: null, forecast13: null, outlook: null, peak: null, peak_prev: null };
+  const l14 = hbSum(q, hi - 13, hi);
+  const o = { weeks, age_weeks: age, new_in_window: first > lo + 3, l14, through: hbDMY(wk(hi) + 6 * 864e5), yoy14: null, yoy_all: null, p14: null, pairs: 0, price_now: hbWavg(q, a, hi - 13, hi), price_then: null, price_yoy: null,
+    season: null, level: null, next: null, forecast14: null, outlook: null, est: '', est_why: '', near: null, peak: null, peak_prev: null };
   /* a year-apart pair needs the product to have been selling through those earlier weeks: a keyword whose sales began
      inside the window is never compared with its own launch (it would read as endless growth) */
-  if (hi - 64 >= lo && age >= 65) {
-    o.p13 = hbSum(q, hi - 64, hi - 52);
-    if (o.p13 > 0) o.yoy13 = l13 / o.p13 - 1;
-    o.price_then = hbWavg(q, a, hi - 64, hi - 52);
+  if (hi - 65 >= lo && age >= 66) {
+    o.p14 = hbSum(q, hi - 65, hi - 52);
+    if (o.p14 > 0) o.yoy14 = l14 / o.p14 - 1;
+    o.price_then = hbWavg(q, a, hi - 65, hi - 52);
     if (o.price_now != null && o.price_then) o.price_yoy = o.price_now / o.price_then - 1;
   }
-  { let aNow = 0, aThen = 0, n = 0; for (let i = lo; i + 52 <= hi; i++) { aThen += q[i]; aNow += q[i + 52]; n++; } o.pairs = n; if (n >= 13 && aThen > 0 && !o.new_in_window) { o.yoy_all = aNow / aThen - 1; o.year_now = aNow; o.year_then = aThen; } }
+  { let aNow = 0, aThen = 0, n = 0; for (let i = lo; i + 52 <= hi; i++) { aThen += q[i]; aNow += q[i + 52]; n++; } o.pairs = n; if (n >= 14 && aThen > 0 && !o.new_in_window) { o.yoy_all = aNow / aThen - 1; o.year_now = aNow; o.year_then = aThen; } }
   if (weeks >= 52 && age >= 52) {
     const base = hi - 51, yq = q.slice(base, hi + 1), Y = yq.reduce((t, v) => t + v, 0);
     let best = -1, bi = 0;
-    for (let i = 0; i < 52; i++) { let t = 0; for (let k = 0; k < 13; k++) t += yq[(i + k) % 52]; if (t > best) { best = t; bi = i; } }
+    for (let i = 0; i < 52; i++) { let t = 0; for (let k = 0; k < 14; k++) t += yq[(i + k) % 52]; if (t > best) { best = t; bi = i; } }
     let pk = 0, lw = 0; yq.forEach((v, i) => { if (v > yq[pk]) pk = i; if (v < yq[lw]) lw = i; });
     const share = Y > 0 ? best / Y : 0, yearAvg = Y / 52;
     /* the season's dates as they will come round next: a week that already passed this year is given a year on */
     const nextRound = i => { let t = wk(base + i); while (t < at - 7 * 864e5) t += 52 * W; return t; };
-    o.season = { share, kind: share >= 0.40 ? 'strong' : share >= 0.31 ? 'some' : 'none', from: hbDM(wk(base + bi)), to: hbDM(wk(base + ((bi + 12) % 52)) + 6 * 864e5), in_now: ((51 - bi + 52) % 52) <= 12,
+    o.season = { share, kind: share >= 0.43 ? 'strong' : share >= 0.33 ? 'some' : 'none', from: hbDM(wk(base + bi)), to: hbDM(wk(base + ((bi + 13) % 52)) + 6 * 864e5), in_now: ((51 - bi + 52) % 52) <= 13,
       starts_next: hbDMY(nextRound(bi)), list_by: hbDMY(nextRound(bi) - 6 * W), weeks_since_peak: 51 - pk, year_units: Y };
     o.peak = { at: hbDMY(wk(base + pk)), units: yq[pk] }; o.low = { at: hbDMY(wk(base + lw)), units: yq[lw] };
     o.level = yearAvg > 0 ? (hbSum(q, hi - 3, hi) / 4) / yearAvg : null;
@@ -43859,23 +43866,32 @@ function haLife(tp, nowMs) {
       if (prev.length >= 40 && first <= pLo + 3) o.peak_prev = { at: hbDMY(wk(pLo + pp)), units: prev[pp], weeks_apart: Math.abs((base + pk) - (pLo + pp) - 52) };
     }
   }
-  if (hi - 52 >= lo && age >= 65) {
-    const f = hbClamp(o.yoy13 != null ? 1 + o.yoy13 : 1, 0.5, 2);
-    o.next = q.slice(hi - 51, hi - 38).map(v => Math.round(v * f));
-    o.forecast13 = o.next.reduce((t, v) => t + v, 0); o.factor = Math.round(f * 100) / 100;
-    o.outlook = l13 > 0 ? o.forecast13 / l13 : null;
-  }
-  if (age < 26) { o.stage = 'introduction'; o.tilt = ''; o.basis = 'its sales began about ' + age + ' weeks ago'; }
-  else if (o.yoy13 != null) {
-    const ya = o.yoy_all;
-    o.stage = ((o.yoy13 >= 0.20 && (ya == null || ya >= 0)) || (ya != null && ya >= 0.20 && o.yoy13 >= 0.10)) ? 'growth'
-      : (o.yoy13 <= -0.35 || (o.yoy13 <= -0.20 && ya != null && ya < 0) || (ya != null && ya <= -0.20 && o.yoy13 <= -0.10)) ? 'decline' : 'maturity';
-    o.tilt = o.stage !== 'maturity' ? '' : o.yoy13 >= 0.05 ? 'still growing a little' : o.yoy13 <= -0.05 ? 'softening' : 'flat';
-    o.basis = 'the last 13 whole weeks against the same 13 weeks a year earlier';
+  if (hi - 52 >= lo && age >= 66) {
+    const f = hbClamp(o.yoy14 != null ? 1 + o.yoy14 : 1, 0.5, 2);
+    o.next = q.slice(hi - 51, hi - 37).map(v => Math.round(v * f));
+    o.forecast14 = o.next.reduce((t, v) => t + v, 0); o.factor = Math.round(f * 100) / 100;
+    o.outlook = l14 > 0 ? o.forecast14 / l14 : null; o.est = 'year';
   } else {
-    const b = hbSum(q, hi - 25, hi - 13), r = b > 0 ? l13 / b : null;
+    const pace = hbSum(q, hi - 3, hi) / 4;
+    if (age < 14) o.est_why = 'only ' + age + ' week' + (age === 1 ? '' : 's') + ' of sales so far; an estimate needs 14';
+    else if (!(pace > 0)) o.est_why = 'nothing sold in the last 4 weeks';
+    else {
+      const ten = v => Math.round(v * 10) / 10, all = k => Math.round(pace * 14 * k);
+      o.est = 'recent'; o.next = Array(14).fill(ten(pace));
+      o.near = { pace: ten(pace), lo_wk: ten(pace * HA_ROUGH[0]), hi_wk: ten(pace * HA_ROUGH[1]), mid: all(1), lo: all(HA_ROUGH[0]), hi: all(HA_ROUGH[1]) };
+    }
+  }
+  if (age < 28) { o.stage = 'introduction'; o.tilt = ''; o.basis = 'its sales began about ' + age + ' weeks ago'; }
+  else if (o.yoy14 != null) {
+    const ya = o.yoy_all;
+    o.stage = ((o.yoy14 >= 0.20 && (ya == null || ya >= 0)) || (ya != null && ya >= 0.20 && o.yoy14 >= 0.10)) ? 'growth'
+      : (o.yoy14 <= -0.35 || (o.yoy14 <= -0.20 && ya != null && ya < 0) || (ya != null && ya <= -0.20 && o.yoy14 <= -0.10)) ? 'decline' : 'maturity';
+    o.tilt = o.stage !== 'maturity' ? '' : o.yoy14 >= 0.05 ? 'still growing a little' : o.yoy14 <= -0.05 ? 'softening' : 'flat';
+    o.basis = 'the last 14 whole weeks against the same 14 weeks a year earlier';
+  } else {
+    const b = hbSum(q, hi - 27, hi - 14), r = b > 0 ? l14 / b : null;
     o.stage = r == null ? 'introduction' : r >= 1.25 ? 'growth' : r <= 0.75 ? 'decline' : 'maturity';
-    o.tilt = ''; o.r13 = r; o.basis = 'under 65 weeks of sales, so no same-season pair: the last 13 weeks against the 13 before';
+    o.tilt = ''; o.r14 = r; o.basis = 'under 66 weeks of sales, so no same-season pair: the last 14 weeks against the 14 before';
   }
   /* where the marker sits on the life-cycle curve, 0 (launch) to 1 (gone) */
   o.pos = o.stage === 'introduction' ? 0.1 : o.stage === 'growth' ? 0.3 : o.stage === 'decline' ? 0.88 : o.tilt === 'still growing a little' ? 0.5 : o.tilt === 'softening' ? 0.7 : 0.6;
@@ -43962,26 +43978,30 @@ function haFind(tp, life, nowMs) {
   const L = life;
   if (L && L.season) {
     const s = L.season;
-    out.r365.push({ k: 'Season', s: s.kind === 'strong' ? 'Seasonal: ' + hbPct(s.share) + ' of the year sells from ' + s.from + ' to ' + s.to : s.kind === 'some' ? 'Sells all year, best from ' + s.from + ' to ' + s.to : 'Sells all year, no season', v: hbPct(s.share) + ' of the year\u2019s ' + hbInt(s.year_units) + ' sales fall in the 13 weeks from ' + s.from + ' to ' + s.to + ' (an even year would put 25% there): ' + (s.kind === 'strong' ? 'a seasonal product' : s.kind === 'some' ? 'all-year sales with a seasonal lift' : 'no real season') + '.', tone: '' });
+    out.r365.push({ k: 'Season', s: s.kind === 'strong' ? 'Seasonal: ' + hbPct(s.share) + ' of the year sells from ' + s.from + ' to ' + s.to : s.kind === 'some' ? 'Sells all year, best from ' + s.from + ' to ' + s.to : 'Sells all year, no season', v: hbPct(s.share) + ' of the year\u2019s ' + hbInt(s.year_units) + ' sales fall in the 14 weeks from ' + s.from + ' to ' + s.to + ' (an even year would put 27% there): ' + (s.kind === 'strong' ? 'a seasonal product' : s.kind === 'some' ? 'all-year sales with a seasonal lift' : 'no real season') + '.', tone: '' });
     if (L.peak && L.low) out.r365.push({ k: 'High and low', s: 'Best week ' + L.peak.at + ' (' + hbInt(L.peak.units) + '), slowest ' + L.low.at + ' (' + hbInt(L.low.units) + ')', v: 'Best week ' + L.peak.at + ' (' + hbInt(L.peak.units) + '), weakest ' + L.low.at + ' (' + hbInt(L.low.units) + ')' + (L.low.units > 0 ? ': the best week sells ' + (L.peak.units / L.low.units).toFixed(1) + ' times the weakest' : '') + '.', tone: '' });
     if (L.level != null) out.r365.push({ k: 'Now', s: 'Selling at ' + hbPct(L.level) + ' of a normal week', v: 'The last 4 whole weeks ran at ' + hbPct(L.level) + ' of the year\u2019s average week; the best week was ' + s.weeks_since_peak + ' week' + (s.weeks_since_peak === 1 ? '' : 's') + ' ago.', tone: L.level >= 1.15 ? 'up' : L.level <= 0.85 ? 'down' : 'flat' });
     const w = hbWeeks(tp.s730, at);
     if (w) { const ps = []; for (let i = w.hi - 51; i <= w.hi; i++) if (w.q[i] > 0 && w.a[i] != null) ps.push(Number(w.a[i])); if (ps.length >= 20) out.r365.push({ k: 'Price', s: 'Between ' + hbGbp(Math.min.apply(null, ps)) + ' and ' + hbGbp(Math.max.apply(null, ps)) + ' over the year', v: 'The weekly average sold price moved between ' + hbGbp(Math.min.apply(null, ps)) + ' and ' + hbGbp(Math.max.apply(null, ps)) + ' over the year.', tone: '' }); }
   }
   if (L) {
-    if (L.yoy13 != null) out.r730.push({ k: 'Same weeks, a year apart', s: hbInt(L.l13) + ' in the last 13 weeks, ' + hbInt(L.p13) + ' a year ago: ' + word(L.yoy13), v: hbInt(L.l13) + ' sold in the last 13 whole weeks against ' + hbInt(L.p13) + ' in the same weeks a year earlier: ' + word(L.yoy13) + '.', tone: tone(L.yoy13) });
+    if (L.yoy14 != null) out.r730.push({ k: 'Same weeks, a year apart', s: hbInt(L.l14) + ' in the last 14 weeks, ' + hbInt(L.p14) + ' a year ago: ' + word(L.yoy14), v: hbInt(L.l14) + ' sold in the last 14 whole weeks against ' + hbInt(L.p14) + ' in the same weeks a year earlier: ' + word(L.yoy14) + '.', tone: tone(L.yoy14) });
     if (L.yoy_all != null) out.r730.push({ k: 'Year on year', s: hbInt(L.year_now) + ' this year, ' + hbInt(L.year_then) + ' last year: ' + word(L.yoy_all, 0.05), v: hbInt(L.year_now) + ' sold over the latest ' + L.pairs + ' weeks against ' + hbInt(L.year_then) + ' over the same weeks the year before: ' + word(L.yoy_all, 0.05) + '.', tone: tone(L.yoy_all, 0.05) });
     if (L.peak && L.peak_prev) out.r730.push({ k: 'Peak against peak', s: 'Best week: ' + hbInt(L.peak.units) + ' sold this year, ' + hbInt(L.peak_prev.units) + ' last year', v: 'This year\u2019s best week ' + L.peak.at + ' sold ' + hbInt(L.peak.units) + '; the year before, ' + L.peak_prev.at + ' sold ' + hbInt(L.peak_prev.units) + ' (' + word(L.peak_prev.units > 0 ? L.peak.units / L.peak_prev.units - 1 : null) + ')' + (L.peak_prev.weeks_apart <= 3 ? '. The peak came in the same weeks both years' + (L.season && L.season.kind && L.season.kind !== 'none' ? ': the season repeats' : '') : '') + '.', tone: tone(L.peak_prev.units > 0 ? L.peak.units / L.peak_prev.units - 1 : null) });
     if (L.price_yoy != null) out.r730.push({ k: 'Price', s: hbGbp(L.price_now) + ' now, ' + hbGbp(L.price_then) + ' a year ago', v: 'Average sold price ' + hbGbp(L.price_then) + ' a year ago, ' + hbGbp(L.price_now) + ' now (' + hbPct(L.price_yoy, true) + ').', tone: tone(L.price_yoy, 0.03) });
-    if (L.outlook != null) out.r730.push({ k: 'Next 13 weeks', s: 'About ' + hbInt(L.forecast13) + ' sales expected, ' + hbInt(L.l13) + ' in the last 13: ' + word(L.outlook - 1), v: 'Last year the 13 weeks that followed sold ' + hbInt(L.forecast13 / (L.factor || 1)) + '; at this year\u2019s level (' + (L.factor || 1).toFixed(2) + ' times last year) that is about ' + hbInt(L.forecast13) + ' against ' + hbInt(L.l13) + ' in the last 13: ' + word(L.outlook - 1) + '.', tone: tone(L.outlook - 1) });
-    if (!out.r730.length && L.r13 != null) out.r730.push({ k: 'Short history', s: 'Too new to compare with last year. Last 13 weeks: ' + hbInt(L.l13) + ' sold', v: 'Under 65 whole weeks of sales: no same-season comparison yet. The last 13 weeks sold ' + hbInt(L.l13) + ', ' + word(L.r13 - 1) + ' on the 13 before.', tone: tone(L.r13 - 1) });
-    /* the concluding principle: what kind of product, which way it is going, what the next 13 weeks hold, so what to do */
+    if (L.outlook != null) out.r730.push({ k: 'Next 14 weeks', s: 'About ' + hbInt(L.forecast14) + ' sales expected, ' + hbInt(L.l14) + ' in the last 14: ' + word(L.outlook - 1), v: 'Last year the 14 weeks that followed sold ' + hbInt(L.forecast14 / (L.factor || 1)) + '; at this year\u2019s level (' + (L.factor || 1).toFixed(2) + ' times last year) that is about ' + hbInt(L.forecast14) + ' against ' + hbInt(L.l14) + ' in the last 14: ' + word(L.outlook - 1) + '.', tone: tone(L.outlook - 1) });
+    const nr = L.near, nrS = nr ? hbInt(nr.lo) + ' to ' + hbInt(nr.hi) : '';
+    if (nr) { const it = { k: 'Next 14 weeks', s: 'Rough: ' + nrS + ' sales. No last year to go by', v: 'At the pace of its last 4 weeks (' + hbInt(nr.pace) + ' a week) about ' + hbInt(nr.mid) + ' would sell. There is no last year to check that against, so the range is wide: ' + nrS + '.', tone: '' }; out.r365.push(it); out.r730.push(it); }
+    else if (L.est_why) { const it = { k: 'Next 14 weeks', s: 'No estimate: ' + L.est_why, v: 'No estimate: ' + L.est_why + '.', tone: '' }; out.r365.push(it); out.r730.push(it); }
+    if (L.r14 != null) out.r730.push({ k: 'Short history', s: 'Too new to compare with last year. Last 14 weeks: ' + hbInt(L.l14) + ' sold', v: 'Under 66 whole weeks of sales: no same-season comparison yet. The last 14 weeks sold ' + hbInt(L.l14) + ', ' + word(L.r14 - 1) + ' on the 14 before.', tone: tone(L.r14 - 1) });
+    /* the concluding principle: what kind of product, which way it is going, what the next 14 weeks hold, so what to do */
     const s = L.season, c = out.conclude, oz = L.outlook;
     /* 30 Dec 2026 (owner: "crisper, simpler language, in one box"): the same conclusion in a few words each, and what to do */
     out.say = [];
     if (s) out.say.push({ k: 'When it sells', s: s.kind === 'strong' ? 'Mostly from ' + s.from + ' to ' + s.to : s.kind === 'some' ? 'All year, best from ' + s.from + ' to ' + s.to : 'All year round', tone: '' });
-    out.say.push({ k: 'Trend', s: (L.stage === 'introduction' ? 'New product, no last year to compare with' : L.stage === 'growth' ? 'Growing' : L.stage === 'decline' ? 'Falling' : 'Steady') + (L.stage !== 'introduction' && L.yoy13 != null ? ': ' + hbPct(L.yoy13, true) + ' on last year' : ''), tone: L.stage === 'growth' ? 'up' : L.stage === 'decline' ? 'down' : 'flat' });
-    if (oz != null) out.say.push({ k: 'Next 13 weeks', s: (oz >= 1.1 ? 'Demand should rise' : oz >= 0.9 ? 'Demand should hold' : oz >= 0.6 ? 'Demand eases' : 'The season is ending') + ': about ' + hbInt(L.forecast13) + ' sales, ' + hbInt(L.l13) + ' in the last 13', tone: oz >= 1.1 ? 'up' : oz >= 0.9 ? 'flat' : 'down' });
+    out.say.push({ k: 'Trend', s: (L.stage === 'introduction' ? 'New product, no last year to compare with' : L.stage === 'growth' ? 'Growing' : L.stage === 'decline' ? 'Falling' : 'Steady') + (L.stage !== 'introduction' && L.yoy14 != null ? ': ' + hbPct(L.yoy14, true) + ' on last year' : ''), tone: L.stage === 'growth' ? 'up' : L.stage === 'decline' ? 'down' : 'flat' });
+    if (oz != null) out.say.push({ k: 'Next 14 weeks', s: (oz >= 1.1 ? 'Demand should rise' : oz >= 0.9 ? 'Demand should hold' : oz >= 0.6 ? 'Demand eases' : 'The season is ending') + ': about ' + hbInt(L.forecast14) + ' sales, ' + hbInt(L.l14) + ' in the last 14', tone: oz >= 1.1 ? 'up' : oz >= 0.9 ? 'flat' : 'down' });
+    else if (nr) out.say.push({ k: 'Next 14 weeks', s: 'Rough: ' + nrS + ' sales, from its last 4 weeks only', tone: '' });
     out.todo = L.stage === 'introduction' ? 'Test it with one listing for 2 weeks before adding more.'
       : oz != null && oz < 0.6 ? 'List it now only if it already pays at their price + \u00a32. If not, keep it for next season' + (s && s.kind !== 'none' ? ' and list it by ' + s.list_by : '') + '.'
       : L.stage === 'decline' ? 'List it only if it pays the full \u00a33.'
@@ -43990,16 +44010,16 @@ function haFind(tp, life, nowMs) {
       : 'List it if it pays at their price + \u00a32 to + \u00a33.';
     if (s) c.push(s.kind === 'strong' ? 'A seasonal product: ' + hbPct(s.share) + ' of its year sells between ' + s.from + ' and ' + s.to + '.' : s.kind === 'some' ? 'It sells all year, with a lift between ' + s.from + ' and ' + s.to + '.' : 'It sells all year round; there is no real season.');
     c.push(L.stage === 'introduction' ? 'It is new: ' + L.basis + ', so there is no last year to compare with.'
-      : L.stage === 'growth' ? 'It is growing' + (L.yoy13 != null ? ': ' + hbPct(L.yoy13, true) + ' on the same weeks last year' : ': the last 13 weeks are well above the 13 before') + '.'
-      : L.stage === 'decline' ? 'It is in decline' + (L.yoy13 != null ? ': ' + hbPct(L.yoy13, true) + ' on the same weeks last year' + (L.yoy_all != null ? ' and ' + hbPct(L.yoy_all, true) + ' across the year' : '') : ': the last 13 weeks are well below the 13 before') + '.'
-      : 'It is a mature product' + (L.yoy13 != null ? ': ' + hbPct(L.yoy13, true) + ' on the same weeks last year (' + L.tilt + ')' : '') + '.');
-    if (oz != null) c.push(oz >= 1.1 ? 'Demand should rise over the next 13 weeks: about ' + hbInt(L.forecast13) + ' sales against ' + hbInt(L.l13) + ' in the last 13.' : oz >= 0.9 ? 'Demand should hold over the next 13 weeks: about ' + hbInt(L.forecast13) + ' sales against ' + hbInt(L.l13) + '.' : oz >= 0.6 ? 'Demand eases over the next 13 weeks, by about ' + hbPct(1 - oz) + ' (' + hbInt(L.forecast13) + ' against ' + hbInt(L.l13) + ').' : 'The selling weeks are ending: demand should fall by about ' + hbPct(1 - oz) + ' over the next 13 weeks (' + hbInt(L.forecast13) + ' against ' + hbInt(L.l13) + ').');
+      : L.stage === 'growth' ? 'It is growing' + (L.yoy14 != null ? ': ' + hbPct(L.yoy14, true) + ' on the same weeks last year' : ': the last 14 weeks are well above the 14 before') + '.'
+      : L.stage === 'decline' ? 'It is in decline' + (L.yoy14 != null ? ': ' + hbPct(L.yoy14, true) + ' on the same weeks last year' + (L.yoy_all != null ? ' and ' + hbPct(L.yoy_all, true) + ' across the year' : '') : ': the last 14 weeks are well below the 14 before') + '.'
+      : 'It is a mature product' + (L.yoy14 != null ? ': ' + hbPct(L.yoy14, true) + ' on the same weeks last year (' + L.tilt + ')' : '') + '.');
+    if (oz != null) c.push(oz >= 1.1 ? 'Demand should rise over the next 14 weeks: about ' + hbInt(L.forecast14) + ' sales against ' + hbInt(L.l14) + ' in the last 14.' : oz >= 0.9 ? 'Demand should hold over the next 14 weeks: about ' + hbInt(L.forecast14) + ' sales against ' + hbInt(L.l14) + '.' : oz >= 0.6 ? 'Demand eases over the next 14 weeks, by about ' + hbPct(1 - oz) + ' (' + hbInt(L.forecast14) + ' against ' + hbInt(L.l14) + ').' : 'The selling weeks are ending: demand should fall by about ' + hbPct(1 - oz) + ' over the next 14 weeks (' + hbInt(L.forecast14) + ' against ' + hbInt(L.l14) + ').');
     out.principle = L.stage === 'introduction' ? 'Early days: test it with one listing and read its first 2 weeks before adding more.'
       : oz != null && oz < 0.6 ? 'Its season is closing. List it now only if it already pays at their price + \u00a32; otherwise keep it for next season' + (s && s.kind !== 'none' ? ' and have it live by ' + s.list_by + ', 6 weeks before the selling weeks begin' : '') + '.'
       : L.stage === 'decline' ? 'A falling product: it is worth a listing only if it pays the full \u00a33 inside our price band, and it should not be a product to build on.'
-      : L.stage === 'growth' && (oz == null || oz >= 0.9) ? 'Demand is climbing and the next 13 weeks hold: list it now, inside the band of their price + \u00a32 to + \u00a33.'
-      : L.stage === 'growth' ? 'It is growing year on year but the next 13 weeks are its quieter weeks: list it if it pays at their price + \u00a32 and expect a slower start.'
-      : oz != null && oz < 0.9 ? 'Demand eases over the next 13 weeks: list it only if it pays at their price + \u00a32, and expect a slower start.'
+      : L.stage === 'growth' && (oz == null || oz >= 0.9) ? 'Demand is climbing and the next 14 weeks hold: list it now, inside the band of their price + \u00a32 to + \u00a33.'
+      : L.stage === 'growth' ? 'It is growing year on year but the next 14 weeks are its quieter weeks: list it if it pays at their price + \u00a32 and expect a slower start.'
+      : oz != null && oz < 0.9 ? 'Demand eases over the next 14 weeks: list it only if it pays at their price + \u00a32, and expect a slower start.'
       : 'Demand is steady, so the win comes from price and profit, not from the trend: list it if it pays inside the band.';
   }
   return out;
@@ -44061,7 +44081,7 @@ function haWays(their, cost, catIdx, g, salePct, feeView, roomLevel, own) {
 }
 /* THE VERDICT — the owner's two questions, answered apart (a product can pay today and still be nothing to build on):
    1. "Will it be the basis of reasonable growth for us over the next 2 to 3 months?"  (ans, line)
-        demand   the next 13 weeks against the last 13 (haLife): holds 90%+, eases 60-90%, falls under 60%
+        demand   the next 14 weeks against the last 14 (haLife): holds 90%+, eases 60-90%, falls under 60%
         stage    growth / maturity / decline / introduction
       NO when the demand falls under 60%, or the product is in decline and its demand does not hold. YES when it is
       growing or mature, the demand holds and the keyword is not saturated. Everything else is WITH CARE.
@@ -44078,20 +44098,20 @@ function haVerdict(life, sat, room, ways, hist, tpPrime) {
   const oz = life ? life.outlook : null, stage = life ? life.stage : '';
   const demand = oz == null ? '' : oz >= 0.9 ? 'holds' : oz >= 0.6 ? 'eases' : 'falls';
   const money = ways && ways.best ? ways.best.ok : '';
-  if (life) why.push({ k: 'Life cycle', v: stage.charAt(0).toUpperCase() + stage.slice(1) + (life.tilt ? ', ' + life.tilt : '') + (life.yoy13 != null ? ' (' + hbPct(life.yoy13, true) + ' on the same weeks last year)' : ''), tone: stage === 'growth' ? 'up' : stage === 'decline' ? 'down' : 'flat' });
-  if (oz != null) why.push({ k: 'Next 13 weeks', v: (demand === 'holds' ? (oz >= 1.1 ? 'Demand rises' : 'Demand holds') : demand === 'eases' ? 'Demand eases' : 'Demand falls') + ': about ' + hbInt(life.forecast13) + ' sales in the market against ' + hbInt(life.l13) + ' in the last 13 weeks (' + hbPct(oz - 1, true) + ')', tone: oz >= 1.1 ? 'up' : oz >= 0.9 ? 'flat' : 'down' });
+  if (life) why.push({ k: 'Life cycle', v: stage.charAt(0).toUpperCase() + stage.slice(1) + (life.tilt ? ', ' + life.tilt : '') + (life.yoy14 != null ? ' (' + hbPct(life.yoy14, true) + ' on the same weeks last year)' : ''), tone: stage === 'growth' ? 'up' : stage === 'decline' ? 'down' : 'flat' });
+  if (oz != null) why.push({ k: 'Next 14 weeks', v: (demand === 'holds' ? (oz >= 1.1 ? 'Demand rises' : 'Demand holds') : demand === 'eases' ? 'Demand eases' : 'Demand falls') + ': about ' + hbInt(life.forecast14) + ' sales in the market against ' + hbInt(life.l14) + ' in the last 14 weeks (' + hbPct(oz - 1, true) + ')', tone: oz >= 1.1 ? 'up' : oz >= 0.9 ? 'flat' : 'down' });
   if (sat && sat.level) why.push({ k: 'Competition', v: sat.level.charAt(0).toUpperCase() + sat.level.slice(1) + ': ' + hbInt(sat.sellers) + ' sellers, ' + (sat.per_seller == null ? '?' : sat.per_seller.toFixed(1)) + ' sales each a month' + (sat.str != null ? ', ' + Number(sat.str).toFixed(1) + '% sell-through' : '') + (sat.top5 != null ? ', the 5 best hold ' + hbPct(sat.top5) : ''), tone: sat.level === 'open' ? 'up' : sat.level === 'saturated' ? 'down' : 'flat' });
   if (room) why.push({ k: 'Room above the market', v: (room.level === 'room' ? 'Yes' : room.level === 'some' ? 'Some' : 'Tight') + ': ' + hbPct(room.at2) + ' of the best sellers\u2019 units sold at ' + hbGbp(room.p2) + ' or more, ' + hbPct(room.at3) + ' at ' + hbGbp(room.p3) + ' or more; their price is already above ' + hbPct(1 - room.at0) + ' of them', tone: room.level === 'room' ? 'up' : room.level === 'tight' ? 'down' : 'flat' });
   if (ways && ways.best) { const b = ways.best; why.push({ k: 'Money', v: b.name + ' at ' + hbGbp(b.list) + ' leaves ' + hbGbp(b.profit) + (b.ok === 'pays' ? ' (pays the \u00a3' + ways.bar + ' bar)' : b.ok === 'idea' ? ' (an idea: between \u00a3' + ways.idea + ' and \u00a3' + ways.bar + ')' : ' (under \u00a3' + ways.idea + ')'), tone: b.ok === 'pays' ? 'up' : b.ok === 'idea' ? 'flat' : 'down' }); }
   if (tpPrime && tpPrime.sold > 0) why.push({ k: 'The prime listing', v: hbInt(tpPrime.sold) + ' sold in 30 days (Terapeak)' + (hist && hist.trend && hist.trend.read !== 'thin' ? '; its last ' + (2 * hist.trend.days) + ' days are ' + hist.trend.read : ''), tone: hist && hist.trend && hist.trend.read === 'rising' ? 'up' : hist && hist.trend && hist.trend.read === 'falling' ? 'down' : '' });
   else if (hist && hist.orders) why.push({ k: 'The prime listing', v: (hist.rolling ? 'about ' + hbInt(hist.est30) + ' sales a month at its present pace (' + hbInt(hist.units) + ' in the last ' + hist.covered + ' days)' : hbInt(hist.win[4].units) + ' sold in 30 days, ' + hbInt(hist.win[5].units) + ' in 90') + (hist.trend && hist.trend.read !== 'thin' ? ', ' + hist.trend.read : ''), tone: hist.trend && hist.trend.read === 'rising' ? 'up' : hist.trend && hist.trend.read === 'falling' ? 'down' : '' });
   let ans, line;
-  const yo = life && life.yoy13 != null ? ' (' + hbPct(life.yoy13, true) + ' on the same weeks last year)' : '', nx = oz != null ? ' (' + hbPct(oz - 1, true) + ')' : '';
+  const yo = life && life.yoy14 != null ? ' (' + hbPct(life.yoy14, true) + ' on the same weeks last year)' : '', nx = oz != null ? ' (' + hbPct(oz - 1, true) + ')' : '';
   if (!life) { ans = 'wait'; line = 'Not judged yet: Terapeak\u2019s 2-year series is not in.'; }
-  else if (demand === 'falls') { ans = 'no'; line = 'No: its selling weeks are ending; the next 13 weeks run at ' + hbPct(oz) + ' of the last 13' + (life.season && life.season.kind !== 'none' ? '. Bring it back for next season, live by ' + life.season.list_by : '') + '.'; }
-  else if (stage === 'decline' && demand !== 'holds') { ans = 'no'; line = 'No: the keyword is in decline' + yo + (demand === 'eases' ? ' and the next 13 weeks ease further' + nx : '') + '. Not a product to build on.'; }
-  else if ((stage === 'growth' || stage === 'maturity') && demand === 'holds' && (!sat || sat.level !== 'saturated')) { ans = 'yes'; line = 'Yes: ' + (stage === 'growth' ? 'a growing product' + yo : 'a steady product') + ' whose demand holds for the next 13 weeks' + nx + '.'; }
-  else { ans = 'care'; line = 'With care: ' + [demand === 'eases' ? 'demand eases over the next 13 weeks' + nx : '', !demand ? 'the next 13 weeks cannot be read yet' : '', stage === 'decline' ? 'the keyword is in decline' + yo : '', stage === 'introduction' ? 'the product is new and unproven' : '', sat && sat.level === 'saturated' ? 'the keyword is saturated' : ''].filter(Boolean).join('; ') + '.'; }
+  else if (demand === 'falls') { ans = 'no'; line = 'No: its selling weeks are ending; the next 14 weeks run at ' + hbPct(oz) + ' of the last 14' + (life.season && life.season.kind !== 'none' ? '. Bring it back for next season, live by ' + life.season.list_by : '') + '.'; }
+  else if (stage === 'decline' && demand !== 'holds') { ans = 'no'; line = 'No: the keyword is in decline' + yo + (demand === 'eases' ? ' and the next 14 weeks ease further' + nx : '') + '. Not a product to build on.'; }
+  else if ((stage === 'growth' || stage === 'maturity') && demand === 'holds' && (!sat || sat.level !== 'saturated')) { ans = 'yes'; line = 'Yes: ' + (stage === 'growth' ? 'a growing product' + yo : 'a steady product') + ' whose demand holds for the next 14 weeks' + nx + '.'; }
+  else { ans = 'care'; line = 'With care: ' + [demand === 'eases' ? 'demand eases over the next 14 weeks' + nx : '', !demand ? (life.near ? 'there is no last year to judge the next 14 weeks by (at its last 4 weeks\u2019 pace, roughly ' + hbInt(life.near.lo) + ' to ' + hbInt(life.near.hi) + ' sales)' : 'the next 14 weeks cannot be read yet') : '', stage === 'decline' ? 'the keyword is in decline' + yo : '', stage === 'introduction' ? 'the product is new and unproven' : '', sat && sat.level === 'saturated' ? 'the keyword is saturated' : ''].filter(Boolean).join('; ') + '.'; }
   /* the second answer */
   const pay = { ans: 'wait', line: '' };
   if (!ways) pay.line = 'Waits for the prime competitor\u2019s price.';
@@ -44106,12 +44126,12 @@ function haVerdict(life, sat, room, ways, hist, tpPrime) {
   }
   return { ans, line, pay, why, demand, stage, money, missing: miss };
 }
-/* what an average seller, a top-50 listing and the prime listing would sell over the next 13 weeks if each keeps its
+/* what an average seller, a top-50 listing and the prime listing would sell over the next 14 weeks if each keeps its
    present share of the market — plain proportion on the forecast, to put a size on "growth for us" */
 function haPotential(life, sat, hist, tpPrime) {
-  if (!life || life.forecast13 == null || !sat || !(sat.sold > 0)) return null;
-  const k = life.forecast13 / sat.sold;   /* the next 13 weeks as a multiple of the last 30 days */
-  const o = { market13: life.forecast13, avg_seller: sat.per_seller != null ? Math.round(sat.per_seller * k) : null, top50: sat.need_top50 != null ? Math.round(sat.need_top50 * k) : null, top10: sat.need_top10 != null ? Math.round(sat.need_top10 * k) : null, prime: null };
+  if (!life || life.forecast14 == null || !sat || !(sat.sold > 0)) return null;
+  const k = life.forecast14 / sat.sold;   /* the next 14 weeks as a multiple of the last 30 days */
+  const o = { market14: life.forecast14, avg_seller: sat.per_seller != null ? Math.round(sat.per_seller * k) : null, top50: sat.need_top50 != null ? Math.round(sat.need_top50 * k) : null, top10: sat.need_top10 != null ? Math.round(sat.need_top10 * k) : null, prime: null };
   if (tpPrime && tpPrime.sold > 0) o.prime = Math.round(tpPrime.sold * k);
   else if (hist && hist.orders) o.prime = Math.round((hist.rolling ? hist.est30 : hist.win[4].units) * k);
   return o;
