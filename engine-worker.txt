@@ -37245,7 +37245,8 @@ async function aoDecisions(env, to) {
 /* ---- BUSINESS OVERVIEW, THE NEW FRONT PAGE (owner, 2 Jan 2027: "move the old Business overview down beside the two other old pages and build your
    Option 1 in its place, nothing missing; the orders dispatch clock first of all"). Three readings of what the portal already holds: the account-days
    (orders, bought, sold, ad families, ads), today minute by minute, and the desk (cases, buyers waiting, late orders, listings, ratings, campaigns).
-   Nothing here reaches eBay. A reading that fails is named in `bad` and said on the page, never shown as nought. */
+   Nothing here changes anything on eBay. 2 Jan, after the owner found lines that were wrong: the cases that ask something of us are read from eBay itself, an open
+   order is set against our books and the couriers, and an account's hand-kept book is read. A reading that fails is named in `bad` and said on the page, never shown as nought. */
 /* BIZONE-PURE-BEGIN */
 const BO_MARK = { done: 'Done', later: 'Tomorrow', team: 'Given to the team' };
 /* whose move a case is: 1 = ours, 2 = the parcel is back with us and the refund is to decide, 0 = the buyer's. The same words as the customer service desk */
@@ -37254,37 +37255,133 @@ function boMove(status) {
   if (/WAITING_SELLER|^OPEN$|DECLINED|ESCALAT|PAYMENT_DISPUTE|LESS_THAN_A_FULL_REFUND|SELLER_/i.test(s)) return 1;
   return /WAITING_BUYER|READY_TO_SHIP|ITEM_SHIPPED|AWAITING_/i.test(s) ? 0 : 1;
 }
+/* 2 Jan 2027 (owner: "the cases, their dates and where they stand are wrong; check every line at its source"). Whose move, with what the other records know:
+   0 the buyer's, 1 ours to answer, 2 the parcel is back and our refund is due, 3 eBay holds it and decides, 4 we have refunded and eBay has not closed it yet,
+   5 a buyer's cancellation the Engine answers by itself after midnight, 6 the team ticked it done on the customer service desk and eBay has not moved it since */
+function boCase(c, x, today) {
+  const s = String(c.status || ''), m = boMove(s), a = String((x || {}).auto || ''); x = x || {}; if (!m) return 0;
+  if (x.done && x.done === s) return 6;
+  if (m === 1 && (/ESCALAT/i.test(s) || (c.kind === 'CASE' && !/SELLER_/i.test(s)))) return 3;
+  if (x.paid) return 4;
+  if (c.kind === 'CANCEL' && /REQUEST/i.test(s) && !(c.due && c.due < today) && (a ? !/REVIEW|FAILED|SHADOW/.test(a) : c.opened === today)) return 5;
+  return m;
+}
+/* eBay's own record of one case, as it answers this minute -> what the page needs of it; null = an answer that says no status */
+function boRead(kind, j) {
+  const d = (kind === 'RETURN' ? j && j.summary : kind === 'CANCEL' ? j && (j.cancelDetail || j) : j) || {}, v = x => String((x && x.value) || ''), n = x => Number(((x || {}).actualRefundAmount || {}).value) || 0;
+  const a = String((kind === 'CANCEL' ? d.cancelStatus : d.state) || ''), b = String((kind === 'CANCEL' ? d.cancelState : d.status || d.caseStatusEnum || d.inquiryStatusEnum) || ''), status = /CLOSED/i.test(b) && !/CLOSED/i.test(a) ? b : a || b; if (!status) return null;
+  const q = d.sellerResponseDue || {}, h = (((j.detail || {}).responseHistory) || []).filter(x => x.activity === 'SYSTEM_INITIATED_REFUND').pop();
+  return { status, act: String(q.activityDue || ''), due: v(q.respondByDate) || v(d.respondByDate) || v(d.sellerResponseDueDate), buyer: n(d.buyerTotalRefund), seller: n(d.sellerTotalRefund), on: h ? v(h.creationDate) : '' };
+}
+/* the first real tracking number in a cell; an AliExpress order number typed there by mistake is none */
+function boTrk(v) { return String(v || '').split(/[\s,;\/]+/).find(x => x.length > 6 && /\d/.test(x) && !/^(?:3[01]|8[12])\d{14}$/.test(x)) || ''; }
+/* a month tab of an order book kept by hand -> [order, cost, has an AliExpress number, tracking, cancelled (yellow)]. It has two "Order number" columns: eBay's holds eBay's numbers */
+function boHandRows(r) {
+  const H = ((r && r.headers) || []).map(h => String(h || '').replace(/\s+/g, ' ').trim().toUpperCase()), R = ((r && r.rows) || []).map(x => ({ c: (x.cells || []).map(v => String(v == null ? '' : v).trim()), y: String(x._bg || '').toLowerCase() === '#ffff00' }));
+  const isO = v => /^\d{2}-\d{5}-\d{5}$/.test(v || ''), N = H.map((h, i) => /ORDER (NUMBER|NO)/.test(h) ? i : -1).filter(i => i >= 0), e = N.find(i => R.some(x => isO(x.c[i]))), a = N.find(i => i !== e), c = H.findIndex(h => /^COST/.test(h)), t = H.findIndex(h => /TRACKING/.test(h)), by = {};
+  if (e === undefined) return [];
+  for (const x of R) {
+    const id = x.c[e]; if (!isO(id)) continue; const o = by[id] = by[id] || [id, 0, 0, '', 1];
+    if (!x.y) { o[1] = Math.round((o[1] + String(x.c[c] || '').replace(/[£,]/g, '').split(/[\s+]+/).reduce((s, q) => s + (Number(q) > 0 ? Number(q) : 0), 0)) * 100) / 100; o[4] = 0; }
+    if (String(x.c[a] || '').replace(/\D/g, '').length >= 8) o[2] = 1; if (!o[3]) o[3] = boTrk(x.c[t]);
+  }
+  return Object.values(by);
+}
+/* hand = { order: [cost, AliExpress number, tracking, cancelled] } -> 'b' bought, 's' started, 'x' cancelled, '' not bought */
+const boHad = h => !h ? '' : h[3] ? 'x' : h[0] > 0 ? (h[1] || h[2] ? 'b' : 's') : '';
+function boHandDays(days, acc, orders, map) {
+  const n = {}; for (const [id, d] of orders || []) { const x = n[d] = n[d] || { b: 0, s: 0, x: 0 }, k = boHad(map[id]); if (k) x[k]++; }
+  return (days || []).map(r => { const x = r[0] === acc && n[r[1]]; if (!x || !(x.b + x.s + x.x)) return r; const c = r.slice(); c[3] = x.b; c[4] = x.s; c[10] = x.x; return c; });
+}
+/* orders from before today with no purchase on the order -> still to buy, and sent without a cost in the order book */
+function boOld(rows, hand) {
+  const old = [], miss = []; for (const r of rows || []) {
+    const h = (hand || {})[r.account]; if (Number(r.cx) || (h && /[bx]/.test(boHad(h[r.order_id])))) continue;
+    (Number(r.has) || String(r.status) === 'FULFILLED' ? miss : old).push(r);
+  } return { old, miss };
+}
+/* eBay's open orders {account, order_id, sold, k: 1 past its date, 2 due in 3 days, 3 waiting, day} with what our books and the couriers know of each.
+   One that has a tracking number has been sent: eBay was never given the number, which is another thing than late to send */
+function boOpen(L, has) {
+  const by = {}, n = [0, 0, 0, 0], rows = [], sent = []; for (const o of L || []) {
+    const h = (has || {})[o.order_id] || {}, b = by[o.account] = by[o.account] || [String(o.account), 0, 0, 0, 0], row = [String(o.account || ''), String(o.order_id || ''), Number(o.sold) || 0, String(o.day || '')];
+    if (h.trk || h.del) { b[4]++; sent.push(row.concat(h.trk || '', h.stage || '', h.del || '', o.k === 1 ? 1 : 0)); continue; }
+    b[o.k]++; n[o.k]++; if (o.k === 1) rows.push(row.concat(h.cx ? 1 : 0));
+  } sent.sort((a, b) => b[7] - a[7] || (a[3] < b[3] ? -1 : 1)); return { late: n[1], due: n[2], wait: n[3], rows, sent, by: Object.values(by) };
+}
+/* buyers without an answer, by the customer service page's own rule (view-csShadow.js, cxStatusOf): the newest message of a buyer about an item stands for the conversation */
+function boWait(rows) {
+  const nw = {}; for (const c of rows || []) { const k = c.account + '|' + String(c.buyer || '').toLowerCase() + '|' + c.item_id; if (!nw[k] || String(c.at) > String(nw[k].at)) nw[k] = c; }
+  return Object.values(nw).filter(c => !c.sent_at && !Number(c.done) && !(c.ignored_at && Number(c.hist_n || 0) <= Number(c.ignored_n || 0)) && !Number(c.team)).sort((a, b) => String(a.at) < String(b.at) ? -1 : 1);
+}
+/* why a live listing has no ad running. off = meant to be so; night = last read while every click ad sleeps, which proves nothing. m = its campaigns that have not ended {run, ad, night} */
+function boNone(m, x) {
+  if (x.black) return ['off', 'kept out of click ads by hand']; if (x.qty === 0) return ['off', 'out of stock']; if (x.apv === 'disapproved') return ['off', 'not approved for click ads'];
+  const run = (m || []).filter(r => r.run); if (run.some(r => r.night)) return ['night', 'last read in the night pause, being read again'];
+  if (run.length) return ['paused', 'its click ad is paused']; if ((m || []).length) return ['camp', 'its campaign is paused'];
+  return x.apv === 'pending' ? ['wait', 'waits on the New item approval page'] : ['none', 'in no campaign'];
+}
 /* eBay's seller standards of one account -> [level, defects, late, cases without resolution, evaluated on]; a rate eBay did not send is null */
 function boStd(json) {
   let p = []; try { p = JSON.parse(json || '[]'); } catch (e) { p = []; } const q = (Array.isArray(p) ? p[0] : p) || {};
   const pick = re => { const m = (q.metrics || []).find(x => re.test(String(x.name || x.metricKey || ''))), v = m && (m.value && typeof m.value === 'object' ? m.value.value : m.value), n = parseFloat(v); return isFinite(n) ? n : null; };
   return [String(q.standardsLevel || ''), pick(/defect/i), pick(/late/i), pick(/without.?seller|resolution/i), String((q.cycle || {}).evaluationDate || '').slice(0, 10)];
 }
-/* the account-days, one row each: [account, day, orders, bought, started, sold, sales of click ads, sales of pay-per-sale ads, ad spend, sales from ads].
+/* the account-days, one row each: [account, day, orders, bought, started, sold, sales of click ads, sales of pay-per-sale ads, ad spend, sales from ads, cancelled in the order book before it was bought].
    sold = the larger of the day book and the order ledger, as on every other page: the ledger stands in until the book is written. */
 function boRows(led, books, fam, ads) {
-  const by = {}, n = v => Number(v) || 0, r2 = v => Math.round(n(v) * 100) / 100, at = (a, d) => by[d + '|' + a] = by[d + '|' + a] || [String(a), String(d), 0, 0, 0, 0, 0, 0, 0, 0];
-  for (const r of led || []) { const x = at(r.account, r.d); x[2] += n(r.came); x[3] += n(r.bought); x[4] += n(r.half); x[5] += n(r.sold); }
+  const by = {}, n = v => Number(v) || 0, r2 = v => Math.round(n(v) * 100) / 100, at = (a, d) => by[d + '|' + a] = by[d + '|' + a] || [String(a), String(d), 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (const r of led || []) { const x = at(r.account, r.d); x[2] += n(r.came); x[3] += n(r.bought); x[4] += n(r.half); x[5] += n(r.sold); x[10] += n(r.cx); }
   for (const r of books || []) { const x = at(r.account, r.d); x[5] = Math.max(x[5], n(r.sold)); }
   for (const r of fam || []) { const x = at(r.account, r.d); x[6] += n(r.cpc); x[7] += n(r.dyn); }
   for (const r of ads || []) { const x = at(r[0], r[1]); x[8] += n(r[2]); x[9] += n(r[3]); }
   return Object.keys(by).sort().map(k => by[k].map((v, i) => i > 1 ? r2(v) : v)).filter(x => x[0] && x[1]);
 }
-/* today's order rows -> { account: [orders, bought, started, sold, [orders by UK hour]] } */
-function boToday(rows, hourOf) {
+/* today's order rows -> { account: [orders, bought, started, sold, [orders by UK hour], cancelled in the order book] } */
+function boToday(rows, hourOf, hand) {
   const out = {}; for (const r of rows || []) {
-    const t = out[r.account] = out[r.account] || [0, 0, 0, 0, Array(24).fill(0)], c = Number(r.cost) > 0, o = String(r.ali_order || '') !== '';
-    t[0]++; if (c && o) t[1]++; else if (c) t[2]++; t[3] = Math.round((t[3] + (Number(r.sold) || 0)) * 100) / 100; const h = hourOf(r.created_at); if (h >= 0 && h < 24) t[4][h]++;
+    const t = out[r.account] = out[r.account] || [0, 0, 0, 0, Array(24).fill(0), 0], h1 = (hand || {})[r.account], k = h1 ? boHad(h1[r.order_id]) : !(Number(r.cost) > 0) ? (Number(r.cx) ? 'x' : '') : String(r.ali_order || '') !== '' ? 'b' : Number(r.cx) ? 'x' : 's';
+    t[0]++; if (k) t[k === 'b' ? 1 : k === 's' ? 2 : 5]++; t[3] = Math.round((t[3] + (Number(r.sold) || 0)) * 100) / 100; const h = hourOf(r.created_at); if (h >= 0 && h < 24) t[4][h]++;
   } return out;
 }
 /* BIZONE-PURE-END */
 const boUkH = () => ((Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hour12: false }).formatToParts(new Date()).find(x => x.type === 'hour').value) % 24 - new Date().getUTCHours()) + 24) % 24;
+/* an order the book marks cancelled on every row it has, before anything was bought */
+const BO_CX = "(CASE WHEN COALESCE(orders.cost, 0) > 0 AND COALESCE(orders.ali_order, '') != '' THEN 0 WHEN EXISTS (SELECT 1 FROM order_book_rows b WHERE b.order_id = orders.order_id AND b.cancelled = 1) AND NOT EXISTS (SELECT 1 FROM order_book_rows b WHERE b.order_id = orders.order_id AND COALESCE(b.cancelled, 0) = 0) THEN 1 ELSE 0 END)";
+/* ---- an order book kept by hand (2 Jan 2027: the page said 92 orders of Yaseen Bhai had no purchase on record; the account keeps its own sheet, one tab a month,
+   and the portal never read it). Which sheet is in portal_config 'hand_books' {account: sheet id}, set by Management (bizOneMark {book}). Read only, through the
+   returns bridge; only the order number, cost, tracking and "has an AliExpress number" are kept, never a buyer. This month is read again after 20 minutes, last
+   month after 2 hours, older ones after a week, behind the page: an older reading is shown with its time while the new one is on its way. */
+const BO_MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], BO_HAND = {};
+async function boBooks(env) { return memo('bo:books', 300000, async () => { const r = await env.DB.prepare("SELECT value FROM portal_config WHERE key = 'hand_books'").first(); try { return JSON.parse((r && r.value) || '{}') || {}; } catch (e) { return {}; } }); }
+async function boHandMonth(ctx, acc, sid, ym) {
+  const env = ctx.env, key = 'bo:hand:v1:' + acc + ':' + ym, cur = ukDate('').slice(0, 7), life = ym >= cur ? 1200000 : ym === adtAddDays(cur + '-01', -1).slice(0, 7) ? 7200000 : 604800000;
+  const old = await env.HOT.get(key, 'json').catch(() => null); if (old && Date.now() - Date.parse(old.at) < life) return old;
+  if (!BO_HAND[key] || Date.now() - BO_HAND[key].t > 60000) {
+    const go = (async () => {
+      const cfg = await returnsCfg(env), M = BO_MONTH[Number(ym.slice(5)) - 1], names = [M.toLowerCase(), M, M.toUpperCase()].flatMap(x => ['1 ' + x, ' 1 ' + x, '1 ' + x + ' ', ' 1 ' + x + ' ']);
+      const tab = (((await returnsBridge(cfg, { action: 'inspect', sheet_id: sid, tabs: names, cols: ['ORDER NUMBER'] }, 25000)).tabs || []).map(t => String((t && t.name) || t))[0]) || '';
+      const rows = tab ? boHandRows(await returnsBridge(cfg, { action: 'rows', sheet_id: sid, tab, raw: true }, 40000)) : [];
+      if (!rows.length && old && old.rows.length) throw new Error('an empty reading never replaces a good one');
+      const v = { at: new Date().toISOString(), tab, rows }; await env.HOT.put(key, JSON.stringify(v), { expirationTtl: 3456000 }); return v;
+    })().catch(() => null); BO_HAND[key] = { t: Date.now(), go }; pagKeepAlive(ctx, go); go.then(() => { delete BO_HAND[key]; });
+  }
+  return old || Promise.race([BO_HAND[key].go, new Promise(r => setTimeout(() => r(null), 6000))]);
+}
+/* every hand-kept book over some days -> { account: { map, at, miss: months not read yet } } */
+async function boHand(ctx, from, to) {
+  const B = await boBooks(ctx.env), out = {}; for (const a of Object.keys(B)) {
+    const L = []; for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = adtAddDays(m + '-28', 5).slice(0, 7)) L.push(m); const x = out[a] = { map: {}, at: '', miss: [] };
+    (await Promise.all(L.map(m => boHandMonth(ctx, a, B[a], m)))).forEach((r, i) => { if (!r) { x.miss.push(L[i]); return; } x.at = r.at; for (const q of r.rows) x.map[q[0]] = q.slice(1); });
+  } return out;
+}
+const boHandSay = H => Object.fromEntries(Object.keys(H).map(a => [a, { at: H[a].at, miss: H[a].miss }])), boHandMaps = H => Object.fromEntries(Object.keys(H).filter(a => !H[a].miss.length).map(a => [a, H[a].map]));
 async function boDays(ctx, fresh) {
   const env = ctx.env, today = ukDate(''), yday = adtAddDays(today, -1), first = adtAddDays(yday, -199), cut = adtAddDays(yday, -35), at = "datetime(created_at, '+" + boUkH() + " hours')";
   const all = async (q, ...b) => ((await env.DB.prepare(q).bind(...b).all()).results || []);
   const read = async (a, b) => {
     const [led, books, fam] = await Promise.all([
-      all('SELECT account, substr(' + at + ", 1, 10) AS d, COUNT(*) AS came, SUM(CASE WHEN COALESCE(cost, 0) > 0 AND COALESCE(ali_order, '') != '' THEN 1 ELSE 0 END) AS bought, SUM(CASE WHEN COALESCE(cost, 0) > 0 AND COALESCE(ali_order, '') = '' THEN 1 ELSE 0 END) AS half, SUM(COALESCE(sold, 0)) AS sold FROM orders WHERE created_at >= ?1 AND created_at < ?2 AND status NOT IN ('CANCELLED', 'NOT_FOUND') GROUP BY account, d", ukDayStartIsoFor(a), ukDayStartIsoFor(adtAddDays(b, 1))),
+      all('SELECT account, substr(' + at + ", 1, 10) AS d, COUNT(*) AS came, SUM(CASE WHEN COALESCE(cost, 0) > 0 AND COALESCE(ali_order, '') != '' THEN 1 ELSE 0 END) AS bought, SUM(CASE WHEN COALESCE(cost, 0) > 0 AND COALESCE(ali_order, '') = '' THEN 1 ELSE 0 END) AS half, SUM(" + (b >= yday ? BO_CX : '0') + ") AS cx, SUM(COALESCE(sold, 0)) AS sold FROM orders WHERE created_at >= ?1 AND created_at < ?2 AND status NOT IN ('CANCELLED', 'NOT_FOUND') GROUP BY account, d", ukDayStartIsoFor(a), ukDayStartIsoFor(adtAddDays(b, 1))),
       all('SELECT account, date AS d, SUM(sold) AS sold FROM sales_daily WHERE date >= ?1 AND date <= ?2 GROUP BY account, date', a, b),
       all('SELECT account, date AS d, SUM(cpc_sale_amount) AS cpc, SUM(sale_amount) AS dyn FROM ads_daily WHERE date >= ?1 AND date <= ?2 GROUP BY account, date', a, b),
     ]);
@@ -37292,12 +37389,16 @@ async function boDays(ctx, fresh) {
     for (const d of b >= yday && !fam.some(r => r.d === yday) ? [yday] : []) for (const r of await all('SELECT account, family, SUM(cum_revenue) AS rev FROM adtool_intraday_latest WHERE report_day = ?1 GROUP BY account, family', d)) fam.push({ account: r.account, d, cpc: /CLICK|CPC/i.test(String(r.family)) ? r.rev : 0, dyn: /CLICK|CPC/i.test(String(r.family)) ? 0 : r.rev });
     return boRows(led, books, fam, []);
   };
-  const old = await portalKvMemo(env, 'bo:old:v1:' + today, 43200000, () => read(first, adtAddDays(cut, -1)), ctx.waitUntil);
-  const now = await portalKvMemo(env, 'bo:new:v1:' + today, fresh ? 30000 : 240000, () => read(cut, yday), ctx.waitUntil);
+  const old = await portalKvMemo(env, 'bo:old:v2:' + today, 43200000, () => read(first, adtAddDays(cut, -1)), ctx.waitUntil);
+  const now = await portalKvMemo(env, 'bo:new:v2:' + today, fresh ? 30000 : 240000, () => read(cut, yday), ctx.waitUntil);
   if (!old.length || !now.length) throw new Error('SAY: the order days could not be read just now');
   let ads = []; const bad = []; try { ads = await aoDays(ctx); } catch (e) { bad.push('ads'); }
   const m = {}; for (const r of ads) m[r[1] + '|' + r[0]] = r;
-  const days = old.concat(now).map(r => { const x = m[r[1] + '|' + r[0]], c = r.slice(); if (x) { c[8] = x[2]; c[9] = x[3]; } return c; });
+  let days = old.concat(now).map(r => { const x = m[r[1] + '|' + r[0]], c = r.slice(); if (x) { c[8] = x[2]; c[9] = x[3]; } return c; });
+  const H = await boHand(ctx, first, yday); for (const a of Object.keys(H)) {
+    const L = await portalKvMemo(env, 'bo:ho:v1:' + today + ':' + a, 7200000, async () => (await all('SELECT order_id, substr(' + at + ", 1, 10) AS d FROM orders WHERE account = ?1 AND created_at >= ?2 AND created_at < ?3 AND status NOT IN ('CANCELLED', 'NOT_FOUND')", a, ukDayStartIsoFor(first), ukDayStartIsoFor(today))).map(r => [String(r.order_id), r.d]), ctx.waitUntil);
+    days = boHandDays(days, a, L, H[a].map);
+  }
   /* the orders of a usual day by the hour: [account, hour, last 7 days, yesterday, last 30 days] */
   let hrs = null; try { hrs = await portalKvMemo(env, 'bo:hrs:v1:' + today, 43200000, async () => {
     const o = {}, w7 = adtAddDays(yday, -6), rows = await all('SELECT account, substr(' + at + ', 1, 10) AS d, CAST(substr(' + at + ", 12, 2) AS INTEGER) AS h, COUNT(*) AS n FROM orders WHERE created_at >= ?1 AND created_at < ?2 AND status NOT IN ('CANCELLED', 'NOT_FOUND') GROUP BY account, d, h", ukDayStartIsoFor(adtAddDays(yday, -29)), ukDayStartIsoFor(today));
@@ -37305,60 +37406,110 @@ async function boDays(ctx, fresh) {
     for (const r of rows) { const x = o[r.account + '|' + r.h] = o[r.account + '|' + r.h] || [String(r.account), Number(r.h), 0, 0, 0], n = Number(r.n) || 0; x[4] += n; if (r.d >= w7) x[2] += n; if (r.d === yday) x[3] += n; }
     return Object.values(o);
   }, ctx.waitUntil); } catch (e) { bad.push('hours'); }
-  return { days, hrs, bad, from: first, yday, today, at: new Date().toISOString() };
+  return { days, hrs, bad, hand: boHandSay(H), from: first, yday, today, at: new Date().toISOString() };
 }
 /* today, a minute old at most: orders and what is bought of them, older orders still to buy with their names, ads read so far */
 async function boLive(ctx) {
   const env = ctx.env, today = ukDate(''), all = async (q, ...b) => ((await env.DB.prepare(q).bind(...b).all()).results || []);
   return memo('bo:live:' + today, 50000, async () => {
-    const live = "report_day = '" + utcDate() + "' AND uk_day = report_day", t0 = ukDayStartIso();
+    const H = await boHand(ctx, adtAddDays(today, -10), today), hm = boHandMaps(H), live = "report_day = '" + utcDate() + "' AND uk_day = report_day", t0 = ukDayStartIso();
     const [rows, old, ads, fam] = await Promise.all([
-      all("SELECT account, created_at, sold, cost, ali_order FROM orders WHERE created_at >= ?1 AND status NOT IN ('CANCELLED', 'NOT_FOUND')", t0),
-      all("SELECT o.account, o.order_id, o.item_id, o.sold, o.created_at, COALESCE(i.title, '') AS title FROM orders o LEFT JOIN items_api i ON i.item_id = o.item_id WHERE o.created_at < ?1 AND o.created_at >= datetime('now', '-10 day') AND o.status NOT IN ('CANCELLED', 'NOT_FOUND') AND NOT (COALESCE(o.cost, 0) > 0 AND COALESCE(o.ali_order, '') != '') AND NOT EXISTS (SELECT 1 FROM trackings t WHERE t.order_id = o.order_id AND t.tracking != '') ORDER BY o.created_at LIMIT 400", t0),
+      all('SELECT account, order_id, created_at, sold, cost, ali_order, ' + BO_CX + " AS cx FROM orders WHERE created_at >= ?1 AND status NOT IN ('CANCELLED', 'NOT_FOUND')", t0),
+      all("SELECT orders.account, orders.order_id, orders.item_id, orders.sold, orders.cost, orders.status, orders.created_at, COALESCE(i.title, '') AS title, " + BO_CX + " AS cx, EXISTS (SELECT 1 FROM trackings t WHERE t.order_id = orders.order_id AND t.tracking != '') AS has FROM orders LEFT JOIN items_api i ON i.item_id = orders.item_id WHERE orders.created_at < ?1 AND orders.created_at >= datetime('now', '-10 day') AND orders.status NOT IN ('CANCELLED', 'NOT_FOUND') AND NOT (COALESCE(orders.cost, 0) > 0 AND COALESCE(orders.ali_order, '') != '') ORDER BY orders.created_at LIMIT 600", t0),
       all('SELECT account, ROUND(SUM(CASE WHEN ' + live + ' THEN spend END), 2) AS spend, ROUND(SUM(CASE WHEN ' + live + ' THEN attr_revenue END), 2) AS sales FROM adtool_listing_today WHERE uk_day = ?1 GROUP BY account', today).catch(() => null),
       all('SELECT account, family, ROUND(SUM(cum_revenue), 2) AS rev FROM adtool_intraday_latest WHERE report_day = ?1 GROUP BY account, family', today).catch(() => []),
     ]);
-    return { today, at: new Date().toISOString(), hour: adtUkParts(Date.now()).hour, min: new Date().getUTCMinutes(), acc: boToday(rows, c => { const ms = Date.parse(String(c)); return isNaN(ms) ? -1 : adtUkParts(ms).hour; }),
-      old: old.map(r => [String(r.account), String(r.order_id), String(r.item_id || ''), String(r.title || ''), round2(r.sold), ukDate(r.created_at)]), ads: ads && ads.map(r => [String(r.account), r.spend === null ? null : Number(r.spend), Number(r.sales) || 0]),
+    /* an account whose hand-kept book could not be read yet is left out of "not bought" rather than guessed */
+    const O = boOld(old.filter(r => !H[r.account] || hm[r.account]), hm), nm = r => [String(r.account), String(r.order_id), String(r.item_id || ''), String(r.title || ''), round2(r.sold), ukDate(r.created_at)];
+    return { today, at: new Date().toISOString(), hand: boHandSay(H), hour: adtUkParts(Date.now()).hour, min: new Date().getUTCMinutes(), acc: boToday(rows, c => { const ms = Date.parse(String(c)); return isNaN(ms) ? -1 : adtUkParts(ms).hour; }, hm),
+      old: O.old.map(nm), miss: O.miss.map(r => nm(r).concat(Number(r.cost) > 0 ? 'the AliExpress order number' : 'the cost')), ads: ads && ads.map(r => [String(r.account), r.spend === null ? null : Number(r.spend), Number(r.sales) || 0]),
       fam: fam.map(r => [String(r.account), /CLICK|CPC/i.test(String(r.family)) ? 1 : 0, Number(r.rev) || 0]) };
   });
+}
+/* every case that is not closed, with the order, the parcel and the other records behind it. The ones that ask something of us, and the ones eBay holds, are read
+   from eBay itself at that moment (a GET, at most 30, six seconds each): the hourly copy may be an hour old and it does not say who has been paid.
+   -> [kind, account, item, title, buyer, reason, status, due, move (boCase), opened, amount, case id, order, facts] */
+async function boCases(env, all, today) {
+  await csPoSchema(env); const J = (...k) => k.map(x => "json_extract(c.payload_json, '" + x + "')").join(', ');
+  const L = await all("SELECT c.case_id, c.account, c.kind, c.order_id, c.item_id, c.buyer, c.reason, c.status, c.opened_at, COALESCE(i.title, '') AS title, CASE WHEN json_valid(c.payload_json) THEN COALESCE(" + J('$.respondByDate.value', '$.sellerResponseDue.respondByDate.value', '$.sellerResponseDueDate.value') + ", '') ELSE '' END AS due, CASE WHEN json_valid(c.payload_json) THEN " + J('$.claimAmount.value') + " END AS amt, CASE WHEN json_valid(c.payload_json) THEN " + J('$.buyerTotalRefund.actualRefundAmount.value') + " END AS bp, CASE WHEN json_valid(c.payload_json) THEN " + J('$.sellerTotalRefund.actualRefundAmount.value') + " END AS sp, CASE WHEN json_valid(c.payload_json) THEN " + J('$.sellerResponseDue.activityDue') + " END AS act FROM cases c LEFT JOIN items_api i ON i.item_id = c.item_id WHERE c.status NOT LIKE '%CLOSED%' ORDER BY c.opened_at DESC LIMIT 800");
+  const lc = v => String(v || '').toLowerCase(), ids = [...new Set(L.map(c => String(c.order_id || '')).filter(Boolean))], nb = [...new Set(L.filter(c => !c.order_id && c.buyer).map(c => String(c.buyer)))], OC = 'SELECT order_id, account, item_id, buyer, sold, ebay_fees, refunded, refunded_at, created_at FROM orders WHERE ';
+  const [o1, o2, auto, done] = await Promise.all([rbIn(env, OC + 'order_id IN (#)', ids), rbIn(env, OC + 'buyer COLLATE NOCASE IN (#)', nb), rbIn(env, 'SELECT k, status, note FROM cs_auto WHERE k IN (#)', L.filter(c => c.kind === 'CANCEL').map(c => String(c.case_id))), rbIn(env, 'SELECT case_id, status, by, at FROM cs_po_done WHERE case_id IN (#)', L.map(c => String(c.case_id)))]);
+  const oi = {}, au = {}, dn = {}; o1.forEach(o => { oi[o.order_id] = o; }); auto.forEach(a => { au[a.k] = a; }); done.forEach(d => { dn[d.case_id] = d; });
+  /* a case without an order number: the buyer's own order of that item, when there is only one before the case was opened; with two it is not guessed */
+  for (const c of L) { const q = c.order_id ? [] : o2.filter(x => x.account === c.account && lc(x.buyer) === lc(c.buyer) && String(x.item_id) === String(c.item_id) && String(x.created_at) <= String(c.opened_at)), o = c.order_id ? oi[c.order_id] : q.length === 1 ? q[0] : null; c.o = o || null; c.ord = String(c.order_id || (o && o.order_id) || ''); }
+  const tt = {}; for (const t of await rbIn(env, 'SELECT order_id, stage, delivered_at FROM track_trace WHERE order_id IN (#)', [...new Set(L.map(c => c.ord).filter(Boolean))])) { const x = tt[t.order_id]; if (!x || (t.delivered_at && !x.delivered_at)) tt[t.order_id] = t; }
+  const judge = c => { const a = au[c.case_id], d = dn[c.case_id]; c.mv = boCase({ kind: c.kind, status: c.status, due: c.due ? ukDate(c.due) : '', opened: c.opened_at ? ukDate(c.opened_at) : '' }, { done: d && d.status, auto: a && a.status, paid: Number(c.sp) > 0 || (c.o && Number(c.o.refunded) > 0 && refundIsFull(c.o)) ? 1 : 0 }, today); };
+  L.forEach(judge); const ask = L.filter(c => c.mv && c.mv !== 6).slice(0, 30), P = { RETURN: 'return/', CANCEL: 'cancellation/', CASE: 'casemanagement/' };
+  for (let i = 0; i < ask.length; i += 10) await Promise.all(ask.slice(i, i + 10).map(async c => {
+    try {
+      const r = await csAutoPostOrder(env, c.account, 'GET', 'https://api.ebay.com/post-order/v2/' + (P[c.kind] || 'inquiry/') + encodeURIComponent(String(c.case_id).split(':').slice(1).join(':')) + (c.kind === 'RETURN' ? '?fieldgroups=FULL' : ''), null, 6000), e = r.ok && r.json ? boRead(c.kind, r.json) : null; if (!e) return;
+      c.status = e.status; c.due = e.due || c.due; c.act = e.act || c.act; c.bp = e.buyer || c.bp; c.sp = e.seller || c.sp; c.on = e.on; c.chk = new Date().toISOString(); judge(c);
+    } catch (e) { /* eBay did not answer in time: the hourly copy stands, and the line says it was not checked */ }
+  }));
+  return L.filter(c => !/CLOSED/i.test(c.status)).map(c => { const t = tt[c.ord] || {}, a = au[c.case_id], d = dn[c.case_id];
+    return [String(c.kind || ''), String(c.account || ''), String(c.item_id || ''), String(c.title || ''), String(c.buyer || ''), String(c.reason || '').slice(0, 160), String(c.status || ''), c.due && c.mv !== 3 && c.mv !== 4 ? ukDate(c.due) : '', c.mv, c.opened_at ? ukDate(c.opened_at) : '', Number(c.amt) || 0, String(c.case_id), c.ord,
+      { act: String(c.act || ''), sold: c.o ? round2(c.o.sold) : 0, bp: Number(c.bp) || 0, on: c.on ? ukDate(c.on) : '', rf: c.o ? round2(c.o.refunded) : 0, del: t.delivered_at ? ukDate(t.delivered_at) : '', stage: String(t.stage || ''), chk: c.chk || '', auto: a ? String(a.status) : '', by: d && c.mv === 6 ? String(d.by || '') : '' }]; });
+}
+/* why each live listing without a running ad has none (boNone), from the campaigns, the stock, the New item approval page and the do-not-advertise list. Up to five
+   that were last read in the night pause are read again from eBay behind the page (the portal's own one-listing reader), so they are settled within minutes */
+async function boNoAd(ctx, rows, today) {
+  const env = ctx.env, ids = rows.map(r => String(r.listing_id)), seenK = 'bo:seen:' + today, seen = new Set((await env.HOT.get(seenK, 'json').catch(() => null)) || []), ms = s => Date.parse(String(s || '').replace(' ', 'T') + (/Z$/.test(String(s || '')) ? '' : 'Z')) || 0;
+  const [ca, it, ap, bl] = await Promise.all([rbIn(env, "SELECT ca.listing_id, ca.ad_status, ca.synced_at, c.ads_synced_at, c.status FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id WHERE c.status NOT LIKE '%ENDED%' AND c.funding_model = 'COST_PER_CLICK' AND ca.listing_id IN (#)", ids), rbIn(env, 'SELECT item_id, qty FROM items_api WHERE item_id IN (#)', ids),
+    rbIn(env, 'SELECT item_id, status FROM adtool_ppc_approval WHERE item_id IN (#)', ids), rbIn(env, "SELECT item_id FROM adtool_cpc_blacklist WHERE COALESCE(removed_at, '') = '' AND item_id IN (#)", ids)]);
+  /* the portal's own record of the last time a rule stopped the click ad */
+  const ev = {}; for (const r of await rbIn(env, "SELECT item_id, day, reason, id FROM adtool_ppc_events WHERE event IN ('stop', 'out') AND sent = 1 AND item_id IN (#)", ids)) if (!ev[r.item_id] || Number(r.id) > Number(ev[r.item_id].id)) ev[r.item_id] = r;
+  const m = {}, q = {}, a = {}, b = new Set(bl.map(r => String(r.item_id))); it.forEach(r => { if (r.qty != null) q[r.item_id] = Number(r.qty); }); ap.forEach(r => { a[r.item_id] = String(r.status); });
+  for (const r of ca) { const t = Math.max(ms(r.synced_at), ms(r.ads_synced_at)), u = t ? adtUkParts(t) : null, mn = u ? u.hour * 60 + u.minute : 0; (m[r.listing_id] = m[r.listing_id] || []).push({ run: /RUNNING|ENDING_SOON/.test(String(r.status)) ? 1 : 0, ad: String(r.ad_status || ''), night: !seen.has(String(r.listing_id)) && (!u || mn < 425) ? 1 : 0 }); }
+  const out = rows.map(r => { const i = String(r.listing_id), w = boNone(m[i], { black: b.has(i), qty: q[i], apv: a[i] }), e = w[0] === 'paused' ? ev[i] : null; return [String(r.account), i, String(r.title || ''), w[0], w[1], e ? String(e.day) : '', e ? String(e.reason || '').slice(0, 200) : '']; }), ng = out.filter(r => r[3] === 'night').slice(0, 5);
+  if (ng.length && ctx.waitUntil) pagKeepAlive(ctx, (async () => { const got = []; await Promise.all(ng.map(async r => { try { if ((await adWatchReread(env, r[0], r[1], null)).ran) got.push(r[1]); } catch (e) { /* the next reading tries again */ } })); if (got.length) await env.HOT.put(seenK, JSON.stringify([...seen, ...got]), { expirationTtl: 90000 }); })());
+  return out;
 }
 async function boDesk(ctx, fresh) {
   const env = ctx.env, today = ukDate(''), all = async (q, ...b) => ((await env.DB.prepare(q).bind(...b).all()).results || []), m0 = today.slice(0, 8) + '01', m1 = adtAddDays(m0, -1).slice(0, 8) + '01', d30 = adtAddDays(today, -29);
   const P = {
-    cases: async () => (await all("SELECT c.case_id, c.account, c.kind, c.order_id, c.item_id, c.buyer, c.reason, c.status, c.opened_at, COALESCE(i.title, '') AS title, COALESCE(i.image, '') AS image, CASE WHEN json_valid(c.payload_json) THEN COALESCE(json_extract(c.payload_json, '$.respondByDate.value'), json_extract(c.payload_json, '$.sellerResponseDue.respondByDate.value'), json_extract(c.payload_json, '$.sellerResponseDueDate.value'), '') ELSE '' END AS due, CASE WHEN json_valid(c.payload_json) THEN json_extract(c.payload_json, '$.claimAmount.value') END AS amt FROM cases c LEFT JOIN items_api i ON i.item_id = c.item_id WHERE c.status NOT LIKE '%CLOSED%' ORDER BY c.opened_at DESC LIMIT 800"))
-      .map(c => [String(c.kind || ''), String(c.account || ''), String(c.item_id || ''), String(c.title || ''), String(c.buyer || ''), String(c.reason || '').slice(0, 160), String(c.status || ''), c.due ? ukDate(c.due) : '', boMove(c.status), c.opened_at ? ukDate(c.opened_at) : '', Number(c.amt) || 0, String(c.case_id), String(c.order_id || '')]),
+    cases: () => boCases(env, all, today),
     counts: async () => (await all("SELECT account, SUM(CASE WHEN kind = 'RETURN' AND opened_at >= ?1 THEN 1 ELSE 0 END) AS tm, SUM(CASE WHEN kind = 'RETURN' AND opened_at >= ?2 AND opened_at < ?1 THEN 1 ELSE 0 END) AS lm, SUM(CASE WHEN opened_at >= ?3 THEN 1 ELSE 0 END) AS o30, SUM(CASE WHEN opened_at >= ?3 AND status LIKE '%CLOSED%' THEN 1 ELSE 0 END) AS c30 FROM cases GROUP BY account", m0, m1, d30)).map(r => [String(r.account), Number(r.tm) || 0, Number(r.lm) || 0, Number(r.o30) || 0, Number(r.c30) || 0]),
     /* money given back, by the day eBay paid it; cancelled orders are not refunds */
     refunds: async () => { const c = await cancelledOrderSet(env), o = {}; for (const r of await all('SELECT order_id, account, refunded, refunded_at, status, cancel_state FROM orders WHERE refunded_at >= ?1 AND refunded > 0', adtAddDays(m1, -1))) { const d = ukDate(r.refunded_at); if (d < m1 || orderIsCancelled(r, c)) continue; const x = o[r.account] = o[r.account] || [String(r.account), 0, 0, 0, 0], k = d >= m0 ? 1 : 3; x[k]++; x[k + 1] = round2(x[k + 1] + Number(r.refunded)); } return Object.values(o); },
-    /* buyers whose message has no answer on record, the last 7 days of the customer service page */
-    waiting: async () => { await ensureCsShadowSchema(env); return (await all("SELECT account, account_name, buyer, item_id, item_title, at, nature_name, substr(buyer_msg, 1, 140) AS msg FROM cs_shadow_cases WHERE day >= ?1 AND COALESCE(done, 0) = 0 AND COALESCE(sent_at, '') = '' AND COALESCE(replied_at, '') = '' AND (team_json IS NULL OR team_json = 'null' OR team_json = '') ORDER BY at LIMIT 200", adtAddDays(today, -6))).map(r => [String(r.account_name || r.account || ''), String(r.buyer || ''), String(r.item_id || ''), String(r.item_title || ''), String(r.at || ''), String(r.nature_name || ''), String(r.msg || '')]); },
+    /* the same money by the day it was paid, 60 days: [account, day, paid back, orders] */
+    paid: async () => { const c = await cancelledOrderSet(env), o = {}, f = adtAddDays(today, -60); for (const r of await all('SELECT order_id, account, refunded, refunded_at, status, cancel_state FROM orders WHERE refunded_at >= ?1 AND refunded > 0', adtAddDays(f, -1))) { const d = ukDate(r.refunded_at); if (d < f || orderIsCancelled(r, c)) continue; const x = o[r.account + d] = o[r.account + d] || [String(r.account), d, 0, 0]; x[2] = round2(x[2] + Number(r.refunded)); x[3]++; } return Object.values(o); },
+    /* buyers whose message has no answer, the last 7 days of the customer service page, by that page's own rule (boWait) */
+    waiting: async () => { await ensureCsShadowSchema(env); return boWait(await all("SELECT account, account_name, buyer, item_id, item_title, at, nature_name, substr(buyer_msg, 1, 140) AS msg, done, sent_at, ignored_at, ignored_n, CASE WHEN COALESCE(ignored_at, '') != '' AND json_valid(history_json) THEN json_array_length(history_json) ELSE 0 END AS hist_n, CASE WHEN (team_json IS NOT NULL AND team_json != 'null' AND team_json != '') OR COALESCE(replied_at, '') != '' THEN 1 ELSE 0 END AS team FROM cs_shadow_cases WHERE day >= ?1 ORDER BY at DESC LIMIT 1500", adtAddDays(today, -6))).map(r => [String(r.account_name || r.account || ''), String(r.buyer || ''), String(r.item_id || ''), String(r.item_title || ''), String(r.at || ''), String(r.nature_name || ''), String(r.msg || '')]); },
     health: async () => (await computeHealth(env)).map(h => [h.account, h.listings, h.orders_7d, h.revenue_7d, h.campaigns_running, h.campaigns_total, h.loss_items]),
     std: async () => (await all('SELECT account, json FROM cs_standards')).map(r => [String(r.account)].concat(boStd(r.json))),
     loss: async () => (await all("SELECT f.item_id, f.account, f.profit, i.title, i.image FROM items_facts f JOIN items_api i ON i.item_id = f.item_id WHERE f.profit < 0 AND i.status = 'ACTIVE' ORDER BY f.profit LIMIT 200")).map(r => [String(r.item_id), String(r.account), round2(r.profit), String(r.title || ''), String(r.image || '')]),
     /* every click ad is paused from 00:01 to 07:01, so a listing with only a click ad would read as "no ad running" all night: the last reading of the day stands */
     ads: async () => {
-      const H = adtUkParts(Date.now()).hour, old = H < 8 ? await env.HOT.get('bo:noad2', 'json') : null; if (old) return old;
+      const H = adtUkParts(Date.now()).hour, old = H < 8 ? await env.HOT.get('bo:noad3', 'json') : null; if (old) return old;
       const A = await metricAds(env), old90 = new Set((await all('SELECT account, listing_id FROM dup_state WHERE CAST(first_seen AS INTEGER) < ?1', Date.now() - DUP_CONFIRM_MS)).map(r => r.account + '|' + r.listing_id));   /* in two campaigns for 90 minutes: the same proof the alert asks for */
-      const o = { at: new Date().toISOString(), night: H < 8 ? 1 : 0, all: A.split, by: A.by_account, none: (A.noneRows || []).map(r => [String(r.account), String(r.listing_id), String(r.title || '')]), multi: (A.multiRows || []).map(r => [String(r.account), String(r.listing_id), String(r.title || ''), (r.memberships || []).filter(m => m.live).map(m => String(m.name || '')).slice(0, 4).join(' and '), old90.has(r.account + '|' + r.listing_id) ? 1 : 0]) };
-      if (!(Number(A.split.active) > 0)) throw new Error('SAY: no live listings read'); if (H >= 8) await env.HOT.put('bo:noad2', JSON.stringify(o), { expirationTtl: 172800 }).catch(() => {}); return o;
+      const o = { at: new Date().toISOString(), night: H < 8 ? 1 : 0, all: A.split, by: A.by_account, none: await boNoAd(ctx, A.noneRows || [], today), multi: (A.multiRows || []).map(r => [String(r.account), String(r.listing_id), String(r.title || ''), (r.memberships || []).filter(m => m.live).map(m => String(m.name || '')).slice(0, 4).join(' and '), old90.has(r.account + '|' + r.listing_id) ? 1 : 0]) };
+      if (!(Number(A.split.active) > 0)) throw new Error('SAY: no live listings read'); if (H >= 8) await env.HOT.put('bo:noad3', JSON.stringify(o), { expirationTtl: 172800 }).catch(() => {}); return o;
     },
     pulse: async () => { const m = await ROUTES.mgmtPulse.fn({}, ctx); return { waste: m.waste_n, letters: m.letters_open, listings: m.active_listings, zero: m.zero_sale_pending }; },
     /* eBay's own open orders against their sending date, every account: the same three readings metricDispatch makes, without its cut at 80 names */
     open: async () => {
-      const [L, st] = await Promise.all([truthOpenOrders(env, ''), openStamps(env)]), by = {}, n = [0, 0, 0, 0], rows = [], at = { LATE: 1, DUE: 2, AWAITING: 3 }; if (!Object.keys(st || {}).length) throw new Error('SAY: no open orders read');
-      for (const o of L) { const k = st[o.account] && o.open_seen_at === st[o.account] ? at[dispatchStateV2(o, Date.now())] : 0; if (!k) continue; (by[o.account] = by[o.account] || [String(o.account), 0, 0, 0])[k]++; n[k]++; if (k === 1 && rows.length < 200) rows.push([String(o.account || ''), String(o.order_id || ''), round2(o.sold), o.ship_by ? ukDate(o.ship_by) : '']); }
-      return { late: n[1], due: n[2], wait: n[3], rows, by: Object.values(by) };
+      const [L, st] = await Promise.all([truthOpenOrders(env, ''), openStamps(env)]), at = { LATE: 1, DUE: 2, AWAITING: 3 }, l = [], has = {}; if (!Object.keys(st || {}).length) throw new Error('SAY: no open orders read');
+      for (const o of L) { const k = st[o.account] && o.open_seen_at === st[o.account] ? at[dispatchStateV2(o, Date.now())] : 0; if (k) l.push({ account: o.account, order_id: String(o.order_id || ''), sold: round2(o.sold), k, day: o.ship_by ? ukDate(o.ship_by) : '' }); }
+      /* what the order books, the hand-kept book, the tracking record and the couriers know of each */
+      const ids = l.map(o => o.order_id).filter(Boolean), H = await boHand(ctx, adtAddDays(today, -40), today), [bk, tk, tt] = await Promise.all([rbIn(env, 'SELECT order_id, tracking, cancelled FROM order_book_rows WHERE order_id IN (#)', ids), rbIn(env, "SELECT order_id, tracking FROM trackings WHERE tracking != '' AND order_id IN (#)", ids), rbIn(env, 'SELECT order_id, tracking, stage, delivered_at FROM track_trace WHERE order_id IN (#)', ids)]);
+      const X = i => has[i] = has[i] || { trk: '', stage: '', del: '', live: 0, c: 0 };
+      for (const r of bk) { const x = X(r.order_id); if (Number(r.cancelled)) x.c = 1; else x.live = 1; x.trk = x.trk || (Number(r.cancelled) ? '' : boTrk(r.tracking)); } for (const r of tk) X(r.order_id).trk = X(r.order_id).trk || boTrk(r.tracking);
+      for (const o of l) { const h = (H[o.account] || { map: {} }).map[o.order_id]; if (h && h[2]) X(o.order_id).trk = h[2]; } for (const r of tt) { const x = X(r.order_id); if (!boTrk(r.tracking)) continue; x.trk = x.trk || boTrk(r.tracking); if (!x.stage || r.delivered_at) x.stage = String(r.stage || ''); if (r.delivered_at) x.del = ukDate(r.delivered_at); }
+      for (const i of Object.keys(has)) has[i].cx = has[i].c && !has[i].live ? 1 : 0; return boOpen(l, has);
     },
+    /* when each source was last read to the end: { job: time }, for the "read at" beside a line */
+    src: async () => Object.fromEntries((await all("SELECT job, last_ok FROM sync_state WHERE account = '' AND COALESCE(last_ok, '') != '' AND job IN ('csSync', 'csLiveWatch', 'orderSync', 'orderCostsFast', 'financeSync', 'adsItems', 'trackingTrace')")).map(r => [String(r.job), String(r.last_ok).replace(' ', 'T') + 'Z'])),
   };
   const load = async () => {
     const out = { bad: [], at: new Date().toISOString(), today }, ks = Object.keys(P);
     /* four at a time: the database refuses a burst */
     for (let i = 0; i < ks.length; i += 4) await Promise.all(ks.slice(i, i + 4).map(async k => { try { out[k] = await P[k](); } catch (e) { out[k] = null; out.bad.push(k); } }));
+    /* a busy moment of the database is not a fault: what failed is asked once more, one at a time */
+    for (const k of out.bad.slice()) { await new Promise(r => setTimeout(r, 300)); try { out[k] = await P[k](); out.bad.splice(out.bad.indexOf(k), 1); } catch (e) { /* still named in bad */ } }
     if (out.bad.length) { const e = new Error('partial'); e.partial = out; throw e; } return out;
   };
   /* an answer with a hole in it goes out but is never kept */
-  try { return await portalKvMemo(env, 'bo:desk:v2:' + today, fresh ? 30000 : 240000, load, ctx.waitUntil); } catch (e) { if (e && e.partial) return e.partial; throw e; }
+  try { return await portalKvMemo(env, 'bo:desk:v3:' + today, fresh ? 30000 : 240000, load, ctx.waitUntil); } catch (e) { if (e && e.partial) return e.partial; throw e; }
 }
 let BO_SCHEMA_OK = false;
 async function ensureBizOneSchema(env) {
@@ -57116,6 +57267,12 @@ const ROUTES = {
   bizOneMark: {
     auth: 'any', fn: async (p, ctx) => {
       if (!sabOk(ctx.user)) throw new AuthError('auth');
+      /* Management names the sheet of an account that keeps its order book by hand ('' takes it away). It is read once before it is saved */
+      if (p.book) {
+        if (ctx.user.role !== 'Management' && !ctx.user.super) throw new AuthError('auth'); const a = String(p.book.account || ''), sid = String(p.book.sheet_id || ''), B = Object.assign({}, await boBooks(ctx.env)); if ((await apiAccounts(ctx.env)).indexOf(a) < 0) throw new Error('SAY: which account?'); let n = 0;
+        if (!sid) delete B[a]; else { if (!/^[\w-]{20,80}$/.test(sid)) throw new Error('SAY: that is not a Google sheet id'); const t = await boHandMonth(ctx, a, sid, ukDate('').slice(0, 7)); if (!t || !t.rows.length) throw new Error('SAY: no orders could be read on this month’s tab of that sheet, so nothing was saved. Try again in a minute'); n = t.rows.length; B[a] = sid; }
+        await ctx.env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('hand_books', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now')").bind(JSON.stringify(B)).run(); HOTMEM.delete('bo:books'); return { accounts: Object.keys(B), orders: n };
+      }
       const key = String(p.key || ''), mark = String(p.mark || ''), env = ctx.env; if (!/^[a-z]{2}:[A-Za-z ]{0,40}$/.test(key)) throw new Error('SAY: which line?'); if (mark && !BO_MARK[mark]) throw new Error('SAY: pick one of the boxes');
       await ensureBizOneSchema(env); const at = new Date().toISOString(), who = String(ctx.user.name || ctx.email || '').split('@')[0].slice(0, 60);
       if (!mark) await env.DB.prepare('DELETE FROM biz_marks WHERE key = ?1').bind(key).run();
