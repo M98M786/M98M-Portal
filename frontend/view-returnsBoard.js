@@ -174,7 +174,7 @@
     return '<div class="rb-scr"><table style="min-width:420px"><thead><tr><th>Product</th><th>New supplier</th><th>Came back</th><th>First order</th></tr></thead><tbody>' + E.map(function (e) { return '<tr><td>' + go(e.key, e.t) + '</td><td>' + ali(e.p) + '</td><td><b>' + e.r + ' of ' + e.n + '</b></td><td>' + day(e.first) + '</td></tr>'; }).join('') + '</tbody></table></div>';
   }
 
-  function go(k, t) { return '<button type="button" class="rb-go" data-rb-dot="' + q(k) + '">' + esc(String(t || k).slice(0, 70)) + '</button>'; }
+  function go(k, t) { return '<button type="button" class="rb-go" data-rb-dot="' + q(k) + '">' + esc(String(t || k).replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').slice(0, 70)) + '</button>'; }
   /* the last returns that came in, and the products that cost us the most refunds: these two stand in for the old "Every return" and "Refund rate" titles */
   function newest() {
     var L = S.d.newest || []; if (!L.length) { return '<p class="rb-sub">None.</p>'; }
