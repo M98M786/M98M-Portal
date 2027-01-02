@@ -4909,11 +4909,11 @@ the three cheapest; reviews studied for delivery and quality, the recent ones mo
 sold, 8,000 to 10,000 a month, its other products' reviews), with the reason and the ticked boxes shown.
 
 **Engine.** `RETBOARD-PURE` block (rbFold, rbChecks, rbSpares, rbDecide, rbMeter ...; `node scripts/returnsboard-test.js`). Routes `returnsBoard` (KV
-ten minutes, decisions read live on top), `returnsDecide`, `returnsNote`, `returnsFind` (haSupFind, filed by splFileAlts), `returnsUse` (supplierAltPick
+ten minutes, decisions read live on top), `returnsDecide`, `returnsNote`, `returnsFind` (haSupFind by photo, then rbWordFind: AliExpress word search, best sold first, 4.5+ and 500+ sold; filed by splFileAlts), `returnsUse` (supplierAltPick
 for every live listing of the product; "main" also writes item_links, which the order book reads first), `returnsListing` (GetItem, a day in KV),
 `supplierStudyQueue` (splkey, at most 40 readings a day) and `POST /hi/sup` with a one-off token. `/hi/js/sup.mjs` reads a product's reviews (1, 2 and 3
 stars first, then the newest) or a store's feedback and products. `returnsEarlyWarn` rides the :33 slot, working in the 09:00 UK hour. Tables:
-ret_decisions, ret_notes, ret_warned, ae_reviews, ae_stores; ae_products gained store_id and ship_kind. All but ret_warned are in the nightly backup.
+ret_decisions, ret_notes, ret_warned, ae_reviews, ae_stores; ae_products gained store_id, ship_kind and img. All but ret_warned are in the nightly backup.
 
 **Page.** `view-returnsBoard.js` (window.RETB) inside `view-itemRisk.js`, which opens on Decide; the account dropdown became boxes; no red left.
 
