@@ -36192,12 +36192,19 @@ function rbAdvise(p, p0) {
   if (worst && !worst.s.live) return ['watch', 'Watch. The bad supplier is no longer used.', 'Supplier ' + name(worst.s) + ' had ' + worst.s.r + ' of ' + worst.s.n + ' sent back. Nobody has bought from it in the last two weeks.'];
   if (worst) return ['sup', 'Stop using supplier ' + name(worst.s) + '.', worst.s.r + ' of its ' + worst.s.n + ' orders came back. The other suppliers of this product: ' + (p.r - worst.s.r) + ' of ' + (p.n - worst.s.n) + '.'];
   const th = (p.themes || [])[0], tell = th ? ' ' + th.n + ' buyers write about ' + th.t + '.' : '';
+  /* the owner's rules come before the causes: a supplier under 4.5 stars, or with too many delivery or quality complaints, is left */
+  const lead = now[0] || p.s[0] || {}, rw = (lead.c || {}).rows || [], bad = [rw[0], rw[3], rw[4]].filter(r => r && r[1] === 'n'), pass = now.concat(old).filter(s => s !== lead && s.c && s.c.res === 'y' && !s.c.gone && s.v && s.v[0] !== 'w')[0], next = (p.spare || []).filter(x => x.ok)[0];
+  const say = bad.map(r => /complaints/.test(r[0]) ? r[0].toLowerCase() + ' ' + r[2] : r[2]).join(', ');
+  const go = pass ? 'Change the supplier to ' + name(pass) + '.' : next ? 'Change the supplier: one that passes is ready below.' : '';
+  const who = pass ? ' ' + name(pass) + ' passes your rules and we already bought ' + pass.n + ' from it.' : '';
+  if (bad.length && by.s + by.l > by.b && (go || by.s + by.l >= 2) && !(p.r / p.n >= 0.08 && !go && by.s >= p.r * 0.8 && by.s >= 3)) return ['sup', go || 'Change the supplier: it fails your rules.', 'Supplier ' + name(lead) + ': ' + say + '.' + who + (by.l > by.s ? tell.replace(/\.$/, ', so say it on the first picture too.') : '')];
+  if (by.s < 2 && by.l < 2 && by.b < 2) return ['watch', 'Watch for 30 days.', 'The ' + p.r + ' returns have different reasons' + ((lead.c || {}).res === 'y' ? ', and the supplier passes your rules.' : '.')];
   if (even && by.s < p.r * 0.6) return ['fix', th ? 'Fix the listing: say ' + th.t + ' on the first picture.' : 'Fix the listing. Changing the supplier will not help.', 'The main suppliers come back at almost the same rate (' + big.slice(0, 2).map(s => name(s) + ' ' + pc(s.r, s.n)).join(', ') + '), so the supplier is not the cause.' + tell];
   if (by.s >= by.l && by.s >= by.b) {
     const t = top('s'), one = p.s.filter(s => s.live)[0] || p.s[0] || {}, f = ((one.c || {}).rows || [])[0];
     const why = by.s + ' of ' + p.r + ' returns are faults the supplier makes, mostly \u201c' + t[1].toLowerCase() + '\u201d (' + t[2] + ').' + (f && f[1] === 'n' ? ' Its supplier is rated ' + f[2].replace(' stars', '') + ', below 4.5.' : '');
     if (t[1] === 'Not working' && t[2] >= 3 && t[2] >= p.r * 0.8 && p.r / p.n >= 0.08 && !(p.spare || []).some(x => x.ok && x.same)) return ['stop', 'Stop selling until a better supplier passes.', why];
-    return ['sup', t[1] === 'Arrived damaged' ? 'Look for a supplier with better packing.' : t[1] === 'Wrong item received' ? 'Change the supplier: it sends the wrong item.' : 'Change the supplier.', why];
+    return ['sup', go ? go : t[1] === 'Arrived damaged' ? 'Look for a supplier with better packing.' : t[1] === 'Wrong item received' ? 'Change the supplier: it sends the wrong item.' : 'Change the supplier.', why + who];
   }
   /* “not as described” is often a supplier's poor work: when its buyers write so and the supplier fails the owner's rules, the supplier goes */
   const use = p.s.filter(s => s.live)[0] || p.s[0] || {}, miss = ((use.c || {}).rows || []).filter(r => r[1] === 'n');
@@ -36366,22 +36373,28 @@ async function rbFind(env, p) {
   const row = (x, src) => ({ pid: x.pid, src, title: x.title, exists: x.exists !== false, ship_uk: x.ship_uk, qty: x.stock, price: aeRange(x), rating: x.rating, reviews: x.reviews, sold: x.sold, sold_plus: /\+/.test(String(x.sold_text || '')), store: x.store, choice: aeShipKind(x) === 'choice', free_ship: x.ship === 0, delivery: x.ship_uk ? haSupShip(x) : '', passes: false, note: supPackNo(it.title, x.title) || (/pack size|out of stock|no longer/i.test(x.why || '') ? x.why : '') });
   const like = (f.like || []).filter(x => x.at && x.score >= 0.6).slice(0, 5);
   await splFileAlts(env, it.item_id, (f.same || []).filter(x => x.at && !x.unread).map(x => row(x, x.own ? SUP_OWN : 'same photo as another link')).concat(like.map(x => row(x, 'looks ' + Math.round(x.score * 100) + '% alike'))), f.seen || 0);
-  /* the picture search brings many new shops without sales. The word search, best sold first, brings the established ones: only 4.5+ and
-     500+ sold are taken, with the words of our title, the cheapest four first. A person still compares the photo. */
-  const w = await rbWordFind(env, it, p, new Set([main].concat((f.same || []).map(x => x.pid), like.map(x => x.pid), p.s.map(s => s.p)))).catch(e => ({ err: String((e && e.message) || e).replace(/^SAY: /, '').slice(0, 140), rows: [] }));
-  if (w.rows.length) await splFileAlts(env, it.item_id, w.rows.map(x => row(x, 'word search')), w.seen);
-  if (f.failed && !w.rows.length) throw new Error('SAY: AliExpress did not answer the search. ' + (w.err || (f.notes || [])[0] || 'Try again in a minute.'));
-  return { same: (f.same || []).length, like: like.length, words: w.rows.length, seen: w.seen || 0, err: w.err || '' };
+  /* that search stops at the nearest photos, often new shops without sales. Here every look-alike AliExpress sees is taken, the best sold are
+     read, and only 4.5+ with 500+ sold stay, the cheapest four. A person still compares the photos. */
+  const m = await rbMoreFind(env, it, p, (f.main || {}).img, new Set([main].concat((f.same || []).map(x => x.pid), like.map(x => x.pid), p.s.map(s => s.p)))).catch(e => ({ err: String((e && e.message) || e).replace(/^SAY: /, '').slice(0, 140), rows: [] }));
+  /* a find of the word search that nobody took is forgotten when the search runs again */
+  for (const id of p.ids.slice(0, 40)) await env.DB.prepare("DELETE FROM supplier_alts WHERE item_id = ?1 AND src = 'word search' AND COALESCE(picked_at, '') = ''").bind(id).run();
+  if (m.rows.length) await splFileAlts(env, it.item_id, m.rows.map(x => row(x, x.src)), m.seen);
+  if (f.failed && !m.rows.length) throw new Error('SAY: AliExpress did not answer the search. ' + (m.err || (f.notes || [])[0] || 'Try again in a minute.'));
+  return { same: (f.same || []).length, like: like.length, more: m.rows.length, seen: m.seen || 0, err: m.err || '' };
 }
 /* the words to search with: our title without what only describes it */
 function rbWords(title) { const seen = {}; return String(title || '').replace(/[^\w\s]/g, ' ').split(/\s+/).filter(x => { const k = x.toLowerCase(); if (!x || seen[k] || x.length < 2 || /^(for|with|and|the|new|uk|in|on|of|to|plus|pro|max|mini|ultra)$/.test(k)) return false; seen[k] = 1; return true; }); }
-async function rbWordFind(env, it, p, skip) {
-  const a = await aeAny(env), W = rbWords(it.title), use = p.s.find(s => s.live && s.price > 0) || {}, top = use.price > 0 ? use.price * 2 : (p.price > 0 ? p.price * 0.8 : 1e9), got = {}; let seen = 0;
+async function rbMoreFind(env, it, p, mainImg, skip) {
+  const a = await aeAny(env), use = p.s.find(s => s.live && s.price > 0) || {}, top = use.price > 0 ? use.price * 2 : (p.price > 0 ? p.price * 0.8 : 1e9), low = use.price > 0 ? use.price * 0.5 : 0, got = {}, notes = []; let seen = 0;
   aeFg(a);
-  for (const q of [...new Set([W.slice(0, 7).join(' '), W.slice(0, 4).join(' ')])]) for (const x of (await aeFillSearch(env, a, q, 1, 'orders,desc')).hits) { seen++; if (!got[x.pid]) got[x.pid] = x; }
-  const fit = Object.values(got).filter(x => !skip.has(x.pid) && x.cur === 'GBP' && x.price > 0 && x.price <= top && x.rating >= RB_BAR.rating && x.sold >= RB_BAR.sold && haMainSim('', it.title, x.title) >= 0.4 && !supPackNo(it.title, x.title)).sort((x, y) => x.price - y.price).slice(0, 4);
-  const rows = []; for (const x of fit) { let g = await aeRead(env, x.pid, { a }).catch(() => null); if (!g || !g.exists || !g.on_sale) continue; if (g.not_asked) g = await aeShipTo(env, g, a); rows.push(Object.assign({}, g, { at: g.at || new Date().toISOString() })); }
-  return { rows, seen };
+  const fits = x => !skip.has(x.pid) && (!x.cur || x.cur === 'GBP') && x.price >= low && x.price > 0 && x.price <= top && !supPackNo(it.title, x.title);
+  for (const u of [it.image, mainImg].filter(Boolean)) { try { for (const x of await aeFindPic(env, u, 'similar', { a })) { seen++; if (fits(x) && (x.score === null || x.score >= 0.55) && haMainSim('', it.title, x.title) >= 0.2 && !(got[x.pid] && got[x.pid].score >= x.score)) got[x.pid] = x; } } catch (e) { notes.push(String((e && e.message) || e).replace(/^SAY: /, '').slice(0, 120)); } }
+  const read = async l => { const out = []; for (const x of l) { let g = await aeRead(env, x.pid, { a, ship: false }).catch(() => null); if (!g || !g.exists || !g.on_sale || g.rating < RB_BAR.rating || !(g.sold >= RB_BAR.sold) || !fits(Object.assign({}, x, { price: g.price, title: g.title }))) continue; if (g.not_asked) g = await aeShipTo(env, g, a); out.push(Object.assign({}, g, { src: x.src, at: g.at || new Date().toISOString() })); } return out; };
+  let rows = await read(Object.values(got).sort((x, y) => (y.sold || 0) - (x.sold || 0) || (y.score || 0) - (x.score || 0)).slice(0, 7).map(x => Object.assign(x, { src: x.score ? 'looks ' + Math.round(Math.min(0.99, x.score) * 100) + '% alike' : 'similar photo' })));
+  /* too few by photo: the same words as our title, best sold first */
+  if (rows.length < 3) { try { const h = (await aeFillSearch(env, a, rbWords(it.title).slice(0, 6).join(' '), 1, 'orders,desc')).hits; seen += h.length;
+    rows = rows.concat(await read(h.filter(x => !got[x.pid] && fits(x) && x.rating >= RB_BAR.rating && x.sold >= RB_BAR.sold && haMainSim('', it.title, x.title) >= 0.6).sort((x, y) => haMainSim('', it.title, y.title) - haMainSim('', it.title, x.title)).slice(0, 3).map(x => Object.assign(x, { src: 'word search' })))); } catch (e) { notes.push(String((e && e.message) || e).replace(/^SAY: /, '').slice(0, 120)); } }
+  return { rows: rows.sort((x, y) => x.price - y.price).slice(0, 4), seen, err: rows.length ? '' : notes[0] || '' };
 }
 /* "Use this supplier": the pick of Supplier problems, for every listing of the product at once. main = link 1, and the link the next order is
    bought from; spare = the first free of links 2 and 3 (else 3). A main pick that already stands at 2 or 3 changes places with link 1. */
