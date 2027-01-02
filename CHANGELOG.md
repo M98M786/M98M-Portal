@@ -1,3 +1,9 @@
+## 2 Jan 2027 — Refund box: a busy sheet no longer loses a decision
+
+- Approve and Disapprove are kept at once and written as soon as the sheet is free. Several presses share one reading of the sheet.
+- Google's own error text, which came in Arabic or Dutch, is never shown any more. The page says in English what happened.
+- The hourly reading of the Midnight sheet waits its turn instead of giving up, which had left the list standing since 31 December.
+
 ## 2 Jan 2027 — Midnight Return Tasks: the refund box reads this month's tab and last month's
 
 - On 1 January the refund box moved to the JANUARY tab at once, and the December rows still waiting for a decision dropped off it. Both tabs are now read until each row is finished.

@@ -1852,16 +1852,16 @@
       api('csRefundBox', {}).then(function (r) {
         if (ep === CXAR.ep) { CXAR.data = r; }
         var x = (((r.sheet || {}).rows) || []).filter(function (y) { return String(y.id) === String(id); })[0];
-        var over = !x || !x.pending || n >= 25;
+        var over = !x || !x.pending || n >= 60;
         if (over) {
           delete CXAR.dec[id];
           if (x && x.err) { toast('Not written on the sheet: ' + x.err); }
           else if (x && !x.pending) { toast((decision === 'DISAPPROVE' ? 'Disapproved' : 'Approved') + ' — written on the Midnight sheet, ' + (x.tab ? x.tab + ' ' : '') + 'row ' + x.row); }
           else if (!x) { toast('Done — the row has moved on (refresh if it does not show)'); }
-          else { toast('Still writing — the row shows the result when the sheet answers'); }
+          else { toast('The sheet is still busy. Your decision is kept and the Engine writes it by itself'); }
         }
         cxArPaint();
-        if (!over) { setTimeout(tick, 3000); }
+        if (!over) { setTimeout(tick, n < 25 ? 3000 : 15000); }
       }).catch(function () { if (n < 25) { setTimeout(tick, 3000); } else { delete CXAR.dec[id]; cxArPaint(); } });
     };
     setTimeout(tick, 2500);
@@ -1885,7 +1885,7 @@
     lst.slice(0, CXAR.sheetAll ? lst.length : 8).forEach(function (x) {
       var isOrd = /^\d{2}-\d{5}-\d{5}$/.test(String(x.id || ''));
       var busy = x.pending || CXAR.dec[x.id];
-      var st = busy ? ['Writing “' + ((busy.decision || busy) === 'DISAPPROVE' ? 'Disapproved' : 'Approved') + '” on the sheet…', '#58a6ff']
+      var st = busy ? ['Writing “' + ((busy.decision || busy) === 'DISAPPROVE' ? 'Disapproved' : 'Approved') + '” on the sheet…' + (x.pending && x.pending.tries ? ' The sheet is busy; your decision is kept and written as soon as it is free.' : ''), '#58a6ff']
         : x.state === 'URGENT' ? ['Decide now — eBay deadline in ' + x.hours + ' h', '#f85149']
         : x.state === 'REVIEW' ? ['A person checks it: ' + (x.why || 'see the sheet'), '#f85149']
         : x.state === 'APPROVED' ? ['Approved — joins this box at 23:30 UK (or press Pull now)', '#3fb950']

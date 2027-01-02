@@ -5110,3 +5110,13 @@ and throws when the guard refuses (the old write took a refusal for a success). 
 New rows: this month's tab, or last month's while this month's is missing (it was Main Sheet, which nothing reads), with one bell a day. A matter still open on last month's tab is not filed twice.
 **Every month.** Copy the last tab, name it with the new month in capitals, empty its rows. Nothing to set in the portal. The RETURNS & REFUNDS workbook is a file a month and still needs its link changed in the bridge.
 **Files.** engine/worker.js, frontend/view-csShadow.js, view-instructions.js, scripts/midnighttabs-test.js (new), build outputs. No cron, no schema change.
+
+## 2 Jan 2027 — Refund box: decisions are kept, then written; English messages only
+
+**Owner's word.** A screenshot of an Arabic error under "Waiting for Approved / Disapproved": put it right and make things proceed accurately.
+**Found.** The text was Google's "lock timeout", in the language Google picked that minute. The bridge lets one request in at a time; the press on DECEMBER row 261 (13:05:14) met the :00 slot's own
+sheet work, waited 25 seconds, was refused, and the decision was gone. The hourly `csAutoRefundRun` gave up the same way and left no record, so `cs_refund_sheet` stood at 31 December.
+**Engine.** `bridgeWords` puts every bridge error in English; a lock refusal is `busy` (nothing was read or written) and the background jobs try again (`cfg.patient`). `cs_refund_decide` keeps each press;
+`csRefundDecideRunner` reads the sheet once for all of them and writes each on its own row, one pass at a time, carried on by the page's reads and the two-minute `csRefundBoxTick`, for 45 minutes at most.
+The hourly reading never puts an older state over a decision made while it ran, and a failed run is recorded in `cs_auto_runs`.
+**Files.** engine/worker.js, frontend/view-csShadow.js, view-instructions.js, scripts/refunddecide-test.js (new), build outputs. No cron. Schema 2027-01-02.9 (the new table is made on first use).
