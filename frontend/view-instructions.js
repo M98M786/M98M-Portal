@@ -265,8 +265,14 @@
           ['3 days to 31 days', 'End yesterday, and are set against as many days just before. Until eBay\u2019s report lands at about 08:05, yesterday stands on its closing readings.'],
           ['Today', 'Read every 5 minutes, against yesterday up to the same time of day. The first ad figures come at about 08:05; orders count from midnight.'],
           ['Last month', 'The whole month before this one, against the month before that.'],
-          ['Accounts', 'The boxes move the whole page, the hour graph at the top too.'],
+          ['Accounts', 'The boxes move everything beneath them. Today by account stands above them: always today, always all accounts.'],
           ['Ad money', 'Before VAT, click ads and pay per sale together. Sales are the ones eBay credits to the ads.'] ] },
+        { h: 'The day graph', rows: [
+          ['Ad spend', 'Click ads and pay per sale, <b>with VAT</b>.'],
+          ['Ad sales, after eBay fees', 'The sales eBay credits to the ads, less that day\u2019s share of eBay fees, read from the orders.'],
+          ['Difference', 'That earning less the ad spend. <b>Product cost is not taken off yet.</b>'],
+          ['The line', 'The same sales before fees against ad spend before VAT, beside \u201cPays for itself\u201d (which counts product cost) and your \u00a35 target.'],
+          ['Pale days', 'Outside the chosen time. Today stands there until it is over.'] ] },
         { h: 'Where a listing is placed', rows: [
           ['Pays for itself', 'What \u00a31 of its ads must bring back after product cost and eBay fees: the break-even of Profit after ads.'],
           ['Earned well', 'Reached the ROAS that also leaves the company calculator\u2019s profit target.'],
@@ -293,7 +299,9 @@
       what: 'What \u00a31 of ads brought back, why it changed, where the ad money went and which ads to act on. The first overview stays as it was, now named Advertising overview 1, at the end of the pinned list.',
       who: 'Management', source: 'The advertising Engine\u2019s listing days and hours, and Profit after ads for what each listing needs',
       flow: [
-        { k: 'auto', t: 'The hour graph stands at the top', d: 'Ad cost of an order, ad money and orders of each hour, the night\u2019s money spread over its hours as an estimate. The owner\u2019s word, 2 January 2027.' },
+        { k: 'auto', t: 'Today by account stands at the top', d: 'The same block and the same figures as on Advertising overview 1, read again every 5 minutes. The owner\u2019s order, 2 January 2027: Today by account, the day graph, the hour graph, then the rest.' },
+        { k: 'auto', t: 'The day graph follows', d: 'What \u00a31 brought back, with ad spend, ad sales after eBay fees and the difference as bars: the figures of the first overview\u2019s chart.' },
+        { k: 'auto', t: 'Then the hour graph', d: 'Ad cost of an order, ad money and orders of each hour, the night\u2019s money spread over its hours as an estimate. The owner\u2019s word, 2 January 2027.' },
         { k: 'person', t: 'You press one of the thirteen period boxes and an account', d: 'What \u00a31 brought back, against the days before, with the three things that moved it: buyers in every 100 clicks, the value of a sale and the price of a click.' },
         { k: 'person', t: 'You press a colour', d: 'Earned well, Paid its way, Cost too much or Sold nothing opens its listings in the list below.' },
         { k: 'person', t: 'You press a choice on an ad', d: 'Pause its click ad, lower the bid, raise the bid or leave it running. <b>It is saved and nothing else: nothing on eBay changes.</b> Press it again to take it off.' },

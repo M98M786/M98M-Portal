@@ -5059,3 +5059,13 @@ order, ad money, orders) for all 24 hours; the night was read before but its bar
 (`aoToday`: yesterday up to the same time, from adtool_ads_intraday; `aoHoursToday`). The days and ranges that reach yesterday are read through `adtYdaySplice`, so
 before 08:05 yesterday holds its closing readings.
 **Files.** engine/worker.js, frontend/view-zz-adsOne.js, view-instructions.js, scripts/adsone-test.js, build outputs. No table, no cron. The old overview is unchanged.
+
+## 2027-01-02 11:30 UTC · WINDOWS · Advertising overview: Today by account on top, and the day graph second with its bars of spend, ad sales and difference
+
+**Owner's word (2 Jan, with two pictures of the first overview).** Today by account as it is at the very top; the day graph ("graph 5": target and pays-for-itself lines)
+gets what the first overview's chart had: what the ads sold and what is left after the ad spend, and stands right under it. The hour graph follows, then the rest.
+**Page.** view-zz-adsOne.js. `readCmd` draws `adtOverviewBlocks.byAccount` from `adtoolCommand`, the first overview's own block, outside the page's `.sb` styles and above
+the period boxes (always today, all accounts; every 5 minutes). `trend()` rebuilt: line plus three bars with a figure on each, four sums of the chosen time, today pale.
+**Engine.** `adsOne` part `earn` -> `aoEarn`: `adsEarnSeries` for 92 days and today, so both pages show one set of figures (old days kept 12 h, the last 35 days 15 min,
+today 150 s). That action answers noughts when a query fails; `aoEarn` refuses a whole stretch of noughts instead of keeping it.
+**Files.** engine/worker.js, frontend/view-zz-adsOne.js, view-instructions.js, scripts/adsone-test.js, build outputs. No table, no cron. The old overview is unchanged.

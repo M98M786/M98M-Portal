@@ -36980,6 +36980,22 @@ async function aoHoursToday(ctx, account, fresh) {
     return { h: Object.values(h).sort((x, y) => x[0] - y[0]), arr: c.carry_spend > 0 ? [[c.carry_hour_uk || 8, c.carry_spend]] : [], t: [round2(sp), od], pub: 0, days: 1, from: today, to: today, upto: adtUkParts(Date.now()).hour, ads: c.hour_curve.length > 0 };
   }, ctx.waitUntil);
 }
+/* spend, the earning of the ads' sales and the difference, day by day: the SAME figures as the first overview's chart (adsEarnSeries), 92 days and
+   today. That reading turns a failed query into noughts, so noughts for a whole stretch are refused here and asked again, never shown or kept. */
+async function aoEarn(ctx, account, fresh) {
+  const env = ctx.env, today = ukDate(''), y = adtAddDays(today, -1), cut = adtAddDays(y, -35), row = r => [r.day, r.spend, r.spend_ex_vat, r.ad_rev, r.ad_oe, r.diff];
+  const read = async (from, to) => {
+    const d = await ROUTES.adsEarnSeries.fn({ from, to, account }, ctx), had = d.rows.filter(r => r.spend > 0);
+    if (from !== today && !account && (!had.length || !had.some(r => r.ratio_own))) throw new Error('SAY: what the ads earned could not be read just now');
+    return { rows: had.map(row), own: had.some(r => r.ratio_own), ratio: d.ratio_window };
+  };
+  const old = await portalKvMemo(env, 'ao:ern:o1:' + today + ':' + account, 43200000, () => read(adtAddDays(today, -92), adtAddDays(cut, -1)), ctx.waitUntil);
+  const now = await portalKvMemo(env, 'ao:ern:n1:' + today + ':' + account, fresh ? 30000 : 900000, () => read(cut, y), ctx.waitUntil);
+  const td = await portalKvMemo(env, 'ao:ern:t1:' + today + ':' + account, fresh ? 30000 : 150000, () => read(today, today), ctx.waitUntil);
+  /* early in the day no order has its eBay fee yet: today then takes the share of the last five weeks */
+  const t = td.rows.map(r => td.own || !now.own ? r : [r[0], r[1], r[2], r[3], round2(r[3] * now.ratio), round2(r[3] * now.ratio - r[1])]);
+  return { rows: old.rows.concat(now.rows, t), today };
+}
 let AO_SCHEMA_OK = false;
 async function ensureAdsOneSchema(env) {
   if (AO_SCHEMA_OK) return;
@@ -56608,6 +56624,7 @@ const ROUTES = {
         for (const x of R.rows) { const r = B.rows[x[0]]; if (r) { const o = pagOut(r, B); if (!aoRow(r, o)) more.push(aoRow(r, o, 1)); } }
         return { rows: R.rows, more, acc: R.acc || null, at: R.at ? ukDate(R.at) + ' ' + String(adtUkParts(Date.parse(R.at)).hour).padStart(2, '0') + ':' + String(R.at).slice(14, 16) : '', today };
       }
+      if (p.part === 'earn') return aoEarn(ctx, String(p.account || '').slice(0, 40), !!p.fresh);
       if (p.part === 'hours' && p.k === 'today') return aoHoursToday(ctx, String(p.account || '').slice(0, 40), !!p.fresh);
       if (p.part === 'hours') {
         const from = day(p.from), to = day(p.to), account = String(p.account || '').slice(0, 40); if (!from || !to || from > to || adtAddDays(from, 31) < to) throw new Error('SAY: which days?');

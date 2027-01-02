@@ -50,13 +50,15 @@ const od = Array(24).fill(0).map((_, h) => h); ok(near(P.spread([[8, 100], [3, 5
 /* the chosen period is what a listing is judged by, whatever its 7 and 30 days say */
 const per = R(3, 5, 40, 200, 10, 60, { P: [4, 2], B: [5, 30] }); ok(P.cls(per, 'd1') === 'b' && P.advise(per, 'd1').h === 'One weak day, not a bad ad' && near(P.split([per], 'lm').over, 4 - 2 / 3), 'judged on the box pressed');
 ok(!/i > 6 && v !== null/.test(page) && /Night money, estimated/.test(page) && /part: 'hours', k: td \? 'today'/.test(page), 'the night hours are drawn, and today has its own hours');
-/* the same four choices on both sides; Management only; known to the shell; the hour graph first; the old page as it was */
+/* the order of the page and where its figures come from */
+ok(/api\('adtoolCommand', \{\}\)/.test(page) && /B\.byAccount\(d\)/.test(page) && /part: 'earn'/.test(page), 'today by account is the first overview\u2019s own block');
+/* the same four choices on both sides; Management only; known to the shell; the owner's order; the old page as it was */
 ok(Object.keys(A.AO_ACT).every(k => P.ACT[k] === A.AO_ACT[k]) && Object.keys(P.ACT).length === 4, 'the choices read the same');
 ok((src.match(/adsOne(Decide)?: \{\n    auth: 'any', fn: async \(p, ctx\) => \{\n      if \(!pagCanSee\(ctx\.user\)\) throw new AuthError/g) || []).length === 2 && VIEWS.adsOverview1.roles.join() === 'Management', 'both routes and the page are Management only');
 ok(!/ebayRestCall|ebayCall/.test(src.slice(src.indexOf('  adsOneDecide: {'), src.indexOf('  adsOneDecide: {') + 1600)), 'a choice sends nothing to eBay');
 ok(shell.indexOf("'adsOne','adsOneDecide'") > 0 && shell.indexOf("'adsOneDecide'") !== shell.lastIndexOf("'adsOneDecide'") && shell.indexOf("'overview', 'adsOverview1', 'dashboard'") > 0, 'on the shell lists, right under Business overview');
 const esc = s => s, html = new Function('window', 'VIEWS', 'VIEW_CSS', 'esc', page + '\nreturn VIEWS.adsOverview1.render();')({}, {}, [], esc), at = k => html.indexOf('id="ao_' + k + '"');
-ok(at('hc') > 0 && ['big', 'wht', 'wot', 'tt', 'acc'].reduce((m, k) => at(k) > m ? at(k) : Infinity, at('hc')) < Infinity, 'the hour graph on top, the rest in order');
+ok(at('tba') > 0 && ['pe', 'tr', 'hc', 'big', 'wht', 'wot', 'acc'].reduce((m, k) => at(k) > m ? at(k) : Infinity, at('tba')) < Infinity, 'today by account on top, the day graph, the hours, the rest in order');
 ok(/VIEWS\.adtoolOverview = \{/.test(old) && old.indexOf('adsOne') < 0, 'the first overview does not know this page');
 ok(/if \(w\.unread\) throw/.test(src) && /catch\(\(\) => \{ unread = true; return null; \}\)/.test(src), 'money that could not be read is said, not shown as nought');
 if (fails.length) { console.log('FAIL (' + fails.length + ')'); fails.forEach(x => console.log('  - ' + x)); process.exit(1); }
