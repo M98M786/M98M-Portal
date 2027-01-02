@@ -1,3 +1,10 @@
+## 2 Jan 2027 — Midnight Return Tasks: the refund box reads this month's tab and last month's
+
+- On 1 January the refund box moved to the JANUARY tab at once, and the December rows still waiting for a decision dropped off it. Both tabs are now read until each row is finished.
+- Approve, Disapprove and every refund result are written on the tab the row is on. Each row number on the page names its tab.
+- A new month whose tab has not been made yet no longer stops anything: new rows go on last month's tab and Management gets one bell a day.
+- A sheet write Google refused was recorded as written. It now shows as not written and is tried again.
+
 ## 1 Jan 2027 — Market graphs: an estimate for products with no last year; 13 weeks is now 14
 
 - The 12-month and 2-year market graphs had no estimate for a product with under about 15 months of sales, and did not say why. Such a product now shows a rough estimate from its last 4 weeks with a shaded range; with too little to go by, the page gives the reason. The two answers do not use it.

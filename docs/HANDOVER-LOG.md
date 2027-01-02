@@ -5097,3 +5097,16 @@ have their own names.
 Two campaigns at once: counted after 90 minutes (dup_state, as the alert does); the younger ones stand apart, since a campaign being replaced shows in two for a while.
 **Files.** engine/worker.js, src/shell.html, frontend/view-zz-businessOne.js (new), view-overview.js (title only), view-kpis2.js and view-zz-salesBoard.js (one link each),
 view-instructions.js, scripts/bizone-test.js (new), adsone-test.js, profitads-test.js, trafficone-test.js, build outputs. Schema 2027-01-02.8. No cron.
+
+## 2 Jan 2027 — Midnight Return Tasks: two month tabs
+
+**Owner's word.** "January has been added for returns in the same link where December was; start feeding the returns into it."
+**Found.** The feed already pointed at JANUARY (the tab is worked out from the UK date) and nothing was waiting for it. But the refund box, the hourly check, Send's sheet check,
+the result writes and Approve / Disapprove had moved to JANUARY with it: from 1 January the rows still open on DECEMBER (eBay refund-by 4 and 5 January among them) were read by nothing,
+and a decision pressed before the tab existed failed with "no tab JANUARY".
+**Engine.** `midnightTabs` = this month's tab and the one before it. `midnightRows` reads both, one bridge call after the other, and gives each row its `_tab` (and `_cols` when that tab's
+columns stand differently); a tab nobody has made is `missing`, one that did not answer is an `error`, and then the box keeps its last complete list. `midnightRowset` writes on the row's own tab
+and throws when the guard refuses (the old write took a refusal for a success). Box rows keep the tab inside `cols`, so no schema change; older rows are found by their ID.
+New rows: this month's tab, or last month's while this month's is missing (it was Main Sheet, which nothing reads), with one bell a day. A matter still open on last month's tab is not filed twice.
+**Every month.** Copy the last tab, name it with the new month in capitals, empty its rows. Nothing to set in the portal. The RETURNS & REFUNDS workbook is a file a month and still needs its link changed in the bridge.
+**Files.** engine/worker.js, frontend/view-csShadow.js, view-instructions.js, scripts/midnighttabs-test.js (new), build outputs. No cron, no schema change.

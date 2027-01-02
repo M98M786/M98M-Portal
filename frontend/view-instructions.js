@@ -752,7 +752,7 @@
           'If AliExpress shows a robot check, the reader <b>stops</b> and waits for a person. We never route around a rate limit.' ] }
       ] },
 
-    { key: 'csShadow', label: 'eBay Live Customer Service', checked: '26 Dec 2026',
+    { key: 'csShadow', label: 'eBay Live Customer Service', checked: '2 Jan 2027',
       detail: [
         { h: 'Judging a case before you answer', items: [
           '<b>Read the order first</b>, not the message: the tracking, the day it was bought, what it earned. The card carries all three.',
@@ -784,7 +784,8 @@
           'Courier-confirmed lost in transit gets the one message naming replacement or refund.'] },
         { h: 'Before you decide', items: [
           '<b>Buyer cancellations are decided by the Engine at UK midnight</b> (its live switch was on when read on 22 December): not yet ordered on AliExpress = accepted, with at most 2 a day per account; already ordered = declined and the buyer told. A request close to eBay\u2019s deadline is decided at once, even over the 2.',
-          '<b>No refund leaves by itself.</b> A row approved on the Midnight sheet waits in the refund box, rebuilt every hour, until Management or the Team Lead presses Send.'] }
+          '<b>No refund leaves by itself.</b> A row approved on the Midnight sheet waits in the refund box, rebuilt every hour, until Management or the Team Lead presses Send.',
+          '<b>Midnight Return Tasks has one tab a month.</b> New rows go on this month\u2019s tab (UK date). The refund box, the hourly check and the Approve / Disapprove boxes read <b>this month\u2019s tab and last month\u2019s</b>, and every answer is written on the tab the row is on. Before the 1st, copy the last tab, name it with the new month in capitals and empty its rows. Until that is done new rows go on last month\u2019s tab, and Management gets a bell once a day.'] }
       ],
       what: 'Every buyer message on every account, with the whole conversation, the reply the system would send, and the reply the team actually sent.',
       who: 'Management, Ops Head, Team Lead, CS \u2014 all of them in full', source: 'eBay\u2019s own messaging API, every account, every 2 to 30 minutes',
