@@ -36906,27 +36906,79 @@ function aoProof(days, at, to) {
   return { before: sum(shift(d0, -7), shift(d0, -1)), after: n ? sum(shift(d0, 1), end) : null, days: n };
 }
 /* one listing for the page: [item, account, title, picture, break-even, target, spend 30, sales 30, spend 7, sales 7, click spend 30, clicks 30,
-   click orders 30, orders 30, a click ad (1/0), 1 = every order loses money before any ad]. No break-even = no cost on record. */
-function aoRow(r, o) {
+   click orders 30, orders 30, a click ad (1/0), 1 = every order loses money before any ad]. No break-even = no cost on record.
+   any = also a listing with no ad money in the last 30 days (an older period can hold some). */
+function aoRow(r, o, any) {
   const q = (o || {}).roas || {}, a = q.d30 || {}, b = q.d7 || {}, x = (o || {}).nums || {}, n = v => Math.round((Number(v) || 0) * 100) / 100;
-  if (!(n(a.spend) > 0) && !(n(b.spend) > 0)) return null;
+  if (!any && !(n(a.spend) > 0) && !(n(b.spend) > 0)) return null;
   const p0 = (o || {}).p0;
   return [String(r.item_id), String(r.account || ''), String(r.title || ''), String(r.image || ''), q.breakeven || 0, q.target || 0, n(a.spend), n(a.sales), n(b.spend), n(b.sales),
     n(x.cpc_spend), Math.round(Number(x.cpc_clicks) || 0), Math.round(Number(x.cpc_orders) || 0), Math.round(Number(x.orders) || 0), (r.where || []).some(w => w && w.kind === 'CPC') ? 1 : 0,
     !q.breakeven && p0 !== null && p0 !== undefined && p0 <= 0 ? 1 : 0];
 }
+/* today beside yesterday at the same time of day. a, b = rows {account, item_id, spend, sales, clicks, au, orders, units} ->
+   rows = [item, spend, sales, clicks, items from ads, orders, spend before, sales before], acc.now / acc.was = [account, spend, sales, clicks, items from ads, orders, items] */
+function aoPair(a, b) {
+  const n = v => Number(v) || 0, r2 = v => Math.round(n(v) * 100) / 100, it = {}, acc = [{}, {}];
+  [a, b].forEach((list, k) => { for (const r of list || []) {
+    const id = String(r.item_id || ''), c = String(r.account || ''), t = acc[k][c] = acc[k][c] || [c, 0, 0, 0, 0, 0, 0];
+    ['spend', 'sales', 'clicks', 'au', 'orders', 'units'].forEach((f, i) => { t[i + 1] += n(r[f]); });
+    const x = it[id] = it[id] || [id, 0, 0, 0, 0, 0, 0, 0];
+    if (k) { x[6] += n(r.spend); x[7] += n(r.sales); } else { x[1] += n(r.spend); x[2] += n(r.sales); x[3] += n(r.clicks); x[4] += n(r.au); x[5] += n(r.orders); }
+  } });
+  const tidy = (x, m) => x.map((v, i) => m.indexOf(i) >= 0 ? r2(v) : v), of = o => Object.values(o).filter(x => x[0]).map(x => tidy(x, [1, 2]));
+  return { rows: Object.values(it).filter(x => x[0] && (x[1] > 0 || x[6] > 0)).map(x => tidy(x, [1, 2, 6, 7])), acc: { now: of(acc[0]), was: of(acc[1]) } };
+}
 /* ADSONE-PURE-END */
 async function aoDays(ctx, fresh) {
   const env = ctx.env, yday = adtAddDays(ukDate(''), -1), first = adtAddDays(yday, -91), cut = adtAddDays(yday, -35), N = v => Number(v) || 0;
-  const read = async (a, b) => ((await env.DB.prepare('SELECT account, day, ROUND(SUM(COALESCE(spend, 0)), 2) AS spend, ROUND(SUM(COALESCE(attr_revenue, 0)), 2) AS sales, SUM(COALESCE(clicks, 0)) AS clicks, SUM(COALESCE(attr_units, 0)) AS au, SUM(COALESCE(orders, 0)) AS orders, SUM(COALESCE(units, 0)) AS units FROM adtool_listing_day WHERE day >= ?1 AND day <= ?2 GROUP BY account, day').bind(a, b).all()).results || [])
+  const read = async (a, b) => ((await env.DB.prepare('SELECT account, day, ROUND(SUM(COALESCE(spend, 0)), 2) AS spend, ROUND(SUM(COALESCE(attr_revenue, 0)), 2) AS sales, SUM(COALESCE(clicks, 0)) AS clicks, SUM(COALESCE(attr_units, 0)) AS au, SUM(COALESCE(orders, 0)) AS orders, SUM(COALESCE(units, 0)) AS units FROM ' + (b >= yday ? adtYdaySplice(ukDate('')) : 'adtool_listing_day') + ' WHERE day >= ?1 AND day <= ?2 GROUP BY account, day').bind(a, b).all()).results || [])
     .map(r => [String(r.account || ''), String(r.day), N(r.spend), N(r.sales), N(r.clicks), N(r.au), N(r.orders), N(r.units)]);
   const old = await portalKvMemo(env, 'ao:old:v1:' + yday, 43200000, () => read(first, adtAddDays(cut, -1)), ctx.waitUntil);
-  const now = await portalKvMemo(env, 'ao:new:v1:' + yday, fresh ? 60000 : 600000, () => read(cut, yday), ctx.waitUntil);
+  const now = await portalKvMemo(env, 'ao:new:v2:' + yday, fresh ? 60000 : 600000, () => read(cut, yday), ctx.waitUntil);
   return old.concat(now).filter(d => d[0]).sort((a, b) => a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);
 }
 async function aoAdDay(env) {
   const yday = adtAddDays(ukDate(''), -1), r = await env.DB.prepare('SELECT MAX(date) AS d FROM ads_daily WHERE date <= ?1').bind(yday).first();
   return r && /^\d{4}-\d\d-\d\d$/.test(String(r.d || '')) ? String(r.d) : yday;
+}
+/* THE LISTINGS FOR ANY DAYS (owner, 2 Jan 2027: "Today, Yesterday, 3, 4, 5, 6, 7 days, 2, 3, 4 weeks, 30, 31 days, last month; all of the page
+   must follow"). One reading over the days and the days just before them (bf to the day before f). Yesterday is read through adtYdaySplice, so
+   before eBay's report lands (about 08:05) it holds the day's closing readings, not nought. */
+async function aoRange(ctx, f, t, bf, fresh) {
+  const env = ctx.env, today = ukDate(''), y = adtAddDays(today, -1), S = (c, k) => 'SUM(CASE WHEN day ' + (k ? '<' : '>=') + ' ?1 THEN COALESCE(' + c + ', 0) ELSE 0 END)';
+  return portalKvMemo(env, 'ao:rng:v1:' + f + ':' + t + ':' + bf + (t >= y ? ':' + today : ''), fresh ? 30000 : t >= y ? 900000 : 7200000, async () => ({ rows: ((await env.DB.prepare(
+    'SELECT item_id, ROUND(' + S('spend') + ', 2) AS s, ROUND(' + S('attr_revenue') + ', 2) AS r, ' + S('clicks') + ' AS c, ' + S('attr_units') + ' AS u, ' + S('orders') + ' AS o, ROUND(' + S('spend', 1) + ', 2) AS bs, ROUND(' + S('attr_revenue', 1) + ', 2) AS br FROM ' +
+    (t >= y ? adtYdaySplice(today) : 'adtool_listing_day') + ' WHERE day >= ?3 AND day <= ?2 GROUP BY item_id').bind(f, t, bf).all()).results || [])
+    .filter(x => Number(x.s) > 0 || Number(x.bs) > 0).map(x => [String(x.item_id), x.s, x.r, x.c, x.u, x.o, x.bs, x.br]) }), ctx.waitUntil);
+}
+/* today so far, against yesterday up to the same time of day: the ads up to the time of today's newest reading, the orders up to now */
+async function aoToday(ctx, fresh) {
+  const env = ctx.env, today = ukDate(''), y = adtAddDays(today, -1), all = async (q, ...b) => ((await env.DB.prepare(q).bind(...b).all()).results || []);
+  return portalKvMemo(env, 'ao:tdy:v1:' + today, fresh ? 30000 : 150000, async () => {
+    const live = "(report_day = '" + utcDate() + "' AND uk_day = report_day)", L = c => 'CASE WHEN ' + live + ' THEN ' + c + ' ELSE 0 END';
+    const now = await all('SELECT account, item_id, ' + L('spend') + ' AS spend, ' + L('attr_revenue') + ' AS sales, ' + L('clicks') + ' AS clicks, ' + L('attr_units') + ' AS au, orders, units, ' + L('sampled_at') + ' AS at FROM adtool_listing_today WHERE uk_day = ?1', today);
+    const at = now.reduce((m, r) => r.at && String(r.at) > m ? String(r.at) : m, ''), day = v => new Date(v - 86400000).toISOString();
+    const [ads, ord] = await Promise.all([
+      at ? all('SELECT account, item_id, SUM(cum_spend) AS spend, SUM(cum_revenue) AS sales, SUM(cum_clicks) AS clicks, SUM(cum_units) AS au FROM (SELECT account, item_id, family, MAX(sampled_at) AS m, cum_spend, cum_revenue, cum_clicks, cum_units FROM adtool_ads_intraday WHERE report_day = ?1 AND sampled_at <= ?2 GROUP BY account, item_id, family) GROUP BY account, item_id', y, day(Date.parse(at))) : [],
+      all("SELECT account, item_id, COUNT(*) AS orders, SUM(MAX(1, COALESCE(qty, 1))) AS units FROM orders WHERE created_at >= ?1 AND created_at <= ?2 AND status <> 'CANCELLED' GROUP BY account, item_id", ukDayStartIsoFor(y), day(Date.now())),
+    ]);
+    return Object.assign(aoPair(now, ads.concat(ord)), { at });
+  }, ctx.waitUntil);
+}
+/* today hour by hour, the five-minute reading the first overview draws: [hour, spent in it, orders, items], and the night's money with the hour it arrived in */
+async function aoHoursToday(ctx, account, fresh) {
+  const env = ctx.env, today = ukDate(''), u = utcDate(), w = account ? ' AND account = ?2' : '', b = v => account ? [v, account] : [v];
+  return portalKvMemo(env, 'ao:hrt:v1:' + today + ':' + account, fresh ? 30000 : 150000, async () => {
+    const [q, o] = await Promise.all([
+      env.DB.prepare('WITH s AS (SELECT sampled_at, cum_spend, cum_spend - LAG(cum_spend) OVER (PARTITION BY account, item_id, family ORDER BY sampled_at) AS d FROM adtool_ads_intraday WHERE report_day = ?1' + w + ') SELECT substr(sampled_at, 1, 13) AS hour_utc, ROUND(SUM(CASE WHEN d > 0 THEN d ELSE 0 END), 2) AS spend, ROUND(SUM(CASE WHEN d IS NULL THEN cum_spend ELSE 0 END), 2) AS carry_spend, COUNT(*) AS samples FROM s GROUP BY 1 ORDER BY 1').bind(...b(u)).all(),
+      env.DB.prepare("SELECT created_at, qty FROM orders WHERE created_at >= ?1 AND status <> 'CANCELLED'" + w).bind(...b(ukDayStartIso())).all(),
+    ]);
+    const c = u === today ? adtHourCurve(q.results || []) : { hour_curve: [], carry_spend: 0 }, h = {}, at = k => (h[k] = h[k] || [k, 0, 0, 0]); let sp = 0, od = 0;
+    for (const x of c.hour_curve) { at(x.hour_uk)[1] += x.spend; sp += x.spend; }
+    for (const x of (o.results || [])) { const ms = Date.parse(String(x.created_at)); if (isNaN(ms)) continue; const k = at(adtUkParts(ms).hour); k[2]++; k[3] += Math.max(1, Number(x.qty) || 1); od++; }
+    return { h: Object.values(h).sort((x, y) => x[0] - y[0]), arr: c.carry_spend > 0 ? [[c.carry_hour_uk || 8, c.carry_spend]] : [], t: [round2(sp), od], pub: 0, days: 1, from: today, to: today, upto: adtUkParts(Date.now()).hour, ads: c.hour_curve.length > 0 };
+  }, ctx.waitUntil);
 }
 let AO_SCHEMA_OK = false;
 async function ensureAdsOneSchema(env) {
@@ -56549,15 +56601,23 @@ const ROUTES = {
         for (const r of Object.values(B.rows)) { const x = aoRow(r, pagOut(r, B)); if (x) rows.push(x); }
         return { rows, from: B.from, from7: B.from7, to: B.to, dec: await aoDecisions(env, B.to), at: B.at };
       }
+      if (p.part === 'range') {
+        const tdy = p.k === 'today', f = day(p.from), t = day(p.to), bf = day(p.before), y = adtAddDays(today, -1);
+        if (!tdy && (!f || !t || !bf || f > t || bf >= f || t > y || adtAddDays(f, 31) < t || adtAddDays(bf, 31) < f)) throw new Error('SAY: which days?');
+        const [R, B] = await Promise.all([tdy ? aoToday(ctx, !!p.fresh) : aoRange(ctx, f, t, bf, !!p.fresh), pagRows(ctx, false, 10800000)]), more = [];
+        for (const x of R.rows) { const r = B.rows[x[0]]; if (r) { const o = pagOut(r, B); if (!aoRow(r, o)) more.push(aoRow(r, o, 1)); } }
+        return { rows: R.rows, more, acc: R.acc || null, at: R.at ? ukDate(R.at) + ' ' + String(adtUkParts(Date.parse(R.at)).hour).padStart(2, '0') + ':' + String(R.at).slice(14, 16) : '', today };
+      }
+      if (p.part === 'hours' && p.k === 'today') return aoHoursToday(ctx, String(p.account || '').slice(0, 40), !!p.fresh);
       if (p.part === 'hours') {
         const from = day(p.from), to = day(p.to), account = String(p.account || '').slice(0, 40); if (!from || !to || from > to || adtAddDays(from, 31) < to) throw new Error('SAY: which days?');
-        return portalKvMemo(env, 'ao:hrs:v1:' + from + ':' + to + ':' + account, 900000, async () => {
+        return portalKvMemo(env, 'ao:hrs:v2:' + from + ':' + to + ':' + account, p.fresh ? 30000 : 900000, async () => {
           const w = await ROUTES.adtoolHourWindow.fn({ from, to, account }, ctx);
           if (w.unread) throw new Error('SAY: the night\u2019s ad money could not be read just now');
           return { h: w.hours.map(x => [x.hour_uk, x.spend, x.orders, x.units]), arr: w.overnight.arrivals.map(x => [x.hour, x.amount]), t: [w.totals.spend, w.totals.orders], pub: w.published.spend, days: w.days_with_data, from, to };
         }, ctx.waitUntil);
       }
-      const days = await aoDays(ctx, !!p.fresh), to = aoLast(days, await aoAdDay(env)), live = "report_day = '" + utcDate() + "' AND uk_day = report_day";
+      const days = await aoDays(ctx, !!p.fresh), yday = adtAddDays(today, -1), to = aoLast(days, yday) === yday ? yday : aoLast(days, await aoAdDay(env)), live = "report_day = '" + utcDate() + "' AND uk_day = report_day";
       const now = ((await env.DB.prepare('SELECT account, SUM(orders) AS orders, SUM(units) AS units, ROUND(SUM(CASE WHEN ' + live + ' THEN spend END), 2) AS spend, ROUND(SUM(CASE WHEN ' + live + ' THEN attr_revenue END), 2) AS sales FROM adtool_listing_today WHERE uk_day = ?1 GROUP BY account').bind(today).all()).results || []).map(r => [String(r.account), Number(r.orders) || 0, Number(r.units) || 0, r.spend === null ? null : Number(r.spend), Number(r.sales) || 0]);
       return { days, to, today, now, at: new Date().toISOString() };
     },

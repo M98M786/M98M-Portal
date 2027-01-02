@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path'), read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\r/g, '');
 const src = read('engine/worker.js'), page = read('frontend/view-zz-adsOne.js'), shell = read('src/shell.html'), old = read('frontend/view-adtool-overview.js');
 const i = src.indexOf('/* ADSONE-PURE-BEGIN */'), j = src.indexOf('/* ADSONE-PURE-END */'); if (i < 0 || j < 0) { console.log('FAIL: markers'); process.exit(1); }
-const A = new Function(src.slice(i, j) + '\nreturn { aoLast, aoProof, aoRow, AO_ACT };')();
+const A = new Function(src.slice(i, j) + '\nreturn { aoLast, aoProof, aoRow, aoPair, AO_ACT };')();
 const win = {}, VIEWS = {}; new Function('window', 'VIEWS', 'VIEW_CSS', page)(win, VIEWS, []); const P = win.M98M_ADS_ONE;
 const fails = [], ok = (c, m) => { if (!c) fails.push(m); }, near = (a, b, e) => Math.abs(a - b) <= (e || 0.005);
 /* the last day with ad figures */
@@ -19,6 +19,17 @@ ok(z2.days === 2 && z2.after.join() === '4,20' && z3.days === 0 && z3.after === 
 const o = (be, tg, p0, d30, d7) => ({ p0, roas: { breakeven: be, target: tg, d30: { spend: d30[0], sales: d30[1] }, d7: { spend: d7[0], sales: d7[1] } }, nums: { cpc_spend: 8, cpc_clicks: 50, cpc_orders: 2, orders: 6 } }), L = { item_id: 1, account: 'A', title: 'T', where: [{ kind: 'CPC' }] };
 ok(A.aoRow(L, o(3, 5, 4, [0, 0], [0, 0])) === null && A.aoRow(L, o(3, 5, 4, [10, 40], [2, 0])).join() === '1,A,T,,3,5,10,40,2,0,8,50,2,6,1,0', 'no ad money, no row');
 ok(A.aoRow(L, o(null, null, -1, [10, 40], [2, 0]))[15] === 1 && A.aoRow(L, o(null, null, null, [10, 40], [2, 0]))[15] === 0, 'losing before any ad is not the same as no cost on record');
+ok(A.aoRow(L, o(3, 5, 4, [0, 0], [0, 0]), 1).join() === '1,A,T,,3,5,0,0,0,0,8,50,2,6,1,0', 'an older period can hold a listing with no ad money in the last 30 days');
+/* today beside yesterday at the same time */
+const pr = A.aoPair([{ account: 'A', item_id: 7, spend: 3.1, sales: 9, clicks: 5, au: 1, orders: 2, units: 3, at: 'x' }, { account: 'A', item_id: 8, spend: 0, sales: 0, clicks: 0, au: 0, orders: 1, units: 1 }], [{ account: 'A', item_id: 7, spend: 2, sales: 4, clicks: 3, au: 1 }, { account: 'A', item_id: 7, orders: 5, units: 6 }, { account: 'B', item_id: 9, spend: 1, sales: 0, clicks: 1, au: 0 }]);
+ok(JSON.stringify(pr) === '{"rows":[["7",3.1,9,5,1,2,2,4],["9",0,0,0,0,0,1,0]],"acc":{"now":[["A",3.1,9,5,1,3,4]],"was":[["A",2,4,3,1,5,6],["B",1,0,1,0,0,0]]}}', 'listings and accounts of both days: ' + JSON.stringify(pr));
+/* the thirteen period boxes and their days */
+ok(P.PS.map(P.LB).join() === 'Today,Yesterday,3 days,4 days,5 days,6 days,7 days,2 weeks,3 weeks,4 weeks,30 days,31 days,Last month', 'his thirteen boxes, in his order');
+P.S.D = { today: '2027-01-02', to: '2027-01-01', days: [] }; const wn = k => [P.win(k), P.win(k, 1)].map(x => x.f + '>' + x.t).join(' ');
+ok(wn('today') === '2027-01-02>2027-01-02 2027-01-01>2027-01-01' && wn('d1') === '2027-01-01>2027-01-01 2026-12-31>2026-12-31' && wn('d3') === '2026-12-30>2027-01-01 2026-12-27>2026-12-29', 'today, yesterday, 3 days');
+ok(wn('d14') === '2026-12-19>2027-01-01 2026-12-05>2026-12-18' && wn('d31') === '2026-12-02>2027-01-01 2026-11-01>2026-12-01' && wn('lm') === '2026-12-01>2026-12-31 2026-11-01>2026-11-30', 'weeks, 31 days, last month');
+P.S.D.today = '2027-03-31'; ok(wn('lm') === '2027-02-01>2027-02-28 2027-01-01>2027-01-31' && P.L('lm').join() === 'February,January,28,in February', 'a short month against the month before');
+P.S.D = { today: '2027-01-02', to: '2026-12-31', days: [] }; ok(P.L('d1')[0] === '31 Dec', 'a day is not called yesterday when yesterday is not in'); P.S.D = null;
 /* the page: where the money went */
 const R = (be, tg, s30, r30, s7, r7, x) => Object.assign(P.X(['1', 'A', 'T', '', be, tg, s30, r30, s7, r7, 0, 0, 0, 0, 1, 0]), x), c = r => P.cls(r, 'd7');
 ok([R(3, 5, 9, 99, 10, 50), R(3, 5, 9, 99, 10, 30), R(3, 5, 9, 99, 10, 29), R(3, 5, 9, 99, 10, 0), R(0, 0, 9, 99, 10, 50), R(0, 0, 9, 9, 10, 50, { bad: 1 }), R(3, 5, 9, 99, 0, 0)].map(c).join() === 't,k,b,n,u,b,', 'each listing in one box');
@@ -36,6 +47,9 @@ const a1 = { s: 4184.12, r: 18626.23, c: 28856, u: 1910 }, b1 = { s: 4000, r: 11
 ok(near(P.reasons(b1, b1)[0], 0), 'no change, no reasons');
 /* the night's money is dealt back whole */
 const od = Array(24).fill(0).map((_, h) => h); ok(near(P.spread([[8, 100], [3, 50]], od).reduce((x, y) => x + y, 0), 150) && P.spread([[8, 100]], od).slice(8).every(v => !v) && near(P.spread([[8, 80]], Array(24).fill(0))[2], 10), 'all of it, only before its reading');
+/* the chosen period is what a listing is judged by, whatever its 7 and 30 days say */
+const per = R(3, 5, 40, 200, 10, 60, { P: [4, 2], B: [5, 30] }); ok(P.cls(per, 'd1') === 'b' && P.advise(per, 'd1').h === 'One weak day, not a bad ad' && near(P.split([per], 'lm').over, 4 - 2 / 3), 'judged on the box pressed');
+ok(!/i > 6 && v !== null/.test(page) && /Night money, estimated/.test(page) && /part: 'hours', k: td \? 'today'/.test(page), 'the night hours are drawn, and today has its own hours');
 /* the same four choices on both sides; Management only; known to the shell; the hour graph first; the old page as it was */
 ok(Object.keys(A.AO_ACT).every(k => P.ACT[k] === A.AO_ACT[k]) && Object.keys(P.ACT).length === 4, 'the choices read the same');
 ok((src.match(/adsOne(Decide)?: \{\n    auth: 'any', fn: async \(p, ctx\) => \{\n      if \(!pagCanSee\(ctx\.user\)\) throw new AuthError/g) || []).length === 2 && VIEWS.adsOverview1.roles.join() === 'Management', 'both routes and the page are Management only');
@@ -46,4 +60,4 @@ ok(at('hc') > 0 && ['big', 'wht', 'wot', 'tt', 'acc'].reduce((m, k) => at(k) > m
 ok(/VIEWS\.adtoolOverview = \{/.test(old) && old.indexOf('adsOne') < 0, 'the first overview does not know this page');
 ok(/if \(w\.unread\) throw/.test(src) && /catch\(\(\) => \{ unread = true; return null; \}\)/.test(src), 'money that could not be read is said, not shown as nought');
 if (fails.length) { console.log('FAIL (' + fails.length + ')'); fails.forEach(x => console.log('  - ' + x)); process.exit(1); }
-console.log('PASS adsone: the last day, the proof, where the money went, the suggestion, the reasons and the night');
+console.log('PASS adsone: the last day, the proof, where the money went, the suggestion, the reasons, the night and the thirteen periods');

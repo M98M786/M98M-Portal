@@ -5047,3 +5047,15 @@ outputs. Schema 2027-01-02.6. No cron.
 
 **Owner's word (2 Jan).** Move the old Advertising overview to the very end and show it as "Advertising overview 1"; show the new one as "Advertising overview". Change nothing else.
 **Done.** Names and pin order only. Keys, addresses and page contents unchanged: `#adsOverview1` is now called Advertising overview, `#adtoolOverview` is Advertising overview 1. The /ads/ portal keeps its heading.
+
+## 2027-01-02 10:40 UTC · WINDOWS · Advertising overview: thirteen period boxes that move every part, and the night's ad money drawn in the hour graph
+
+**Owner's word (2 Jan).** Not only 7 and 30 days: Today, Yesterday, 3, 4, 5, 6, 7 days, 2, 3, 4 weeks, 30, 31 days and last month, with all of the page following the
+box pressed. And the hour graph (part 7 of the sample, at the top) must spread the morning's late ad money over the night hours, as the first overview does.
+**Page.** view-zz-adsOne.js. `win(k, before)` gives the days of a box, `L(k)` its words. Nothing stands on other days than the box: big figure, reasons, where the
+money went, ads to decide, accounts, and the day graph (the days before stand pale; "All weeks" is the long view). The hour graph has three rows (ad cost of an
+order, ad money, orders) for all 24 hours; the night was read before but its bars were never drawn. Today reads itself again every 5 minutes; Refresh skips the kept copies.
+**Engine.** `adsOne` part `range` (any days up to 31 and the days before, for every listing; kept 15 min, older periods 2 h), `k: 'today'` for range and hours
+(`aoToday`: yesterday up to the same time, from adtool_ads_intraday; `aoHoursToday`). The days and ranges that reach yesterday are read through `adtYdaySplice`, so
+before 08:05 yesterday holds its closing readings.
+**Files.** engine/worker.js, frontend/view-zz-adsOne.js, view-instructions.js, scripts/adsone-test.js, build outputs. No table, no cron. The old overview is unchanged.

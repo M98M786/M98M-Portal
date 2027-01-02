@@ -261,7 +261,10 @@
     { key: 'adsOverview1', label: 'Advertising overview', checked: '2 Jan 2027',
       detail: [
         { h: 'The days', rows: [
-          ['7 days \u00b7 30 days', 'End on the last day eBay has reported, usually yesterday from about 08:05, and are set against as many days just before.'],
+          ['The boxes', 'Today, Yesterday, 3, 4, 5, 6 and 7 days, 2, 3 and 4 weeks, 30 and 31 days, Last month. The box pressed moves <b>every</b> part of the page.'],
+          ['3 days to 31 days', 'End yesterday, and are set against as many days just before. Until eBay\u2019s report lands at about 08:05, yesterday stands on its closing readings.'],
+          ['Today', 'Read every 5 minutes, against yesterday up to the same time of day. The first ad figures come at about 08:05; orders count from midnight.'],
+          ['Last month', 'The whole month before this one, against the month before that.'],
           ['Accounts', 'The boxes move the whole page, the hour graph at the top too.'],
           ['Ad money', 'Before VAT, click ads and pay per sale together. Sales are the ones eBay credits to the ads.'] ] },
         { h: 'Where a listing is placed', rows: [
@@ -272,8 +275,8 @@
           ['Sold nothing', 'Ad money and no ad sale. All of it counts as too much.'],
           ['Not placed', 'The listing has ended or has no cost on record. The closed note under the boxes says how much money that is.'] ] },
         { h: 'The lists', rows: [
-          ['Costs too much', 'Spent \u00a37 or more in 7 days, or \u00a326 or more in 30 days, and is under its break-even. Ads that need a change come first.'],
-          ['Stopped paying \u00b7 Paying again', 'The last 7 days against the 23 before them, with at least \u00a37 and \u00a38 spent.'],
+          ['Costs too much', 'Spent about \u00a31 for each day of the period (\u00a32 at least for one day, \u00a37 for 7 days, \u00a326 for 30) and is under its break-even. Ads that need a change come first.'],
+          ['Stopped paying \u00b7 Paying again', 'The period against the days before it, with that same least spend in both.'],
           ['Room for more', 'At its profit target in the period, and paying over 30 days too.'],
           ['My decisions', 'Everything you chose, newest first.'] ] },
         { h: 'The suggestion', rows: [
@@ -282,14 +285,16 @@
           ['Leave it running', 'A weak week in a month that pays, an ad that pays again, one that has stopped, or a listing with pay per sale only.'],
           ['Raise the bid', 'Room for more.'] ] },
         { h: 'The hours', rows: [
+          ['Three rows', 'Ad cost of one order, ad money spent, and orders, for all 24 hours.'],
+          ['Night money', 'eBay\u2019s first reading of a day, at about 08:05, holds everything since midnight in one sum. It is spread over those hours, half evenly and half by each hour\u2019s orders, and drawn pale with \u2248, as on Advertising overview 1.'],
           ['Compared', '08:00 to 23:00, where the hour has at least 5 orders and 1.5% of them. A brighter bar is 15% dearer than the average.'],
-          ['00:01 to 07:01', 'Click ads are off. The money shown there is from the evening before, reaches the portal in one reading and is dealt back as an estimate, so those hours are not compared.'] ] }
+          ['00:01 to 07:01', 'Click ads are off and the money is an estimate, so those hours are not compared.'] ] }
       ],
       what: 'What \u00a31 of ads brought back, why it changed, where the ad money went and which ads to act on. The first overview stays as it was, now named Advertising overview 1, at the end of the pinned list.',
       who: 'Management', source: 'The advertising Engine\u2019s listing days and hours, and Profit after ads for what each listing needs',
       flow: [
-        { k: 'auto', t: 'The hour graph stands at the top', d: 'Ad money of each hour divided by the orders of that hour. The owner\u2019s word, 2 January 2027.' },
-        { k: 'person', t: 'You press the days and the account', d: 'What \u00a31 brought back, against the days before, with the three things that moved it: buyers in every 100 clicks, the value of a sale and the price of a click.' },
+        { k: 'auto', t: 'The hour graph stands at the top', d: 'Ad cost of an order, ad money and orders of each hour, the night\u2019s money spread over its hours as an estimate. The owner\u2019s word, 2 January 2027.' },
+        { k: 'person', t: 'You press one of the thirteen period boxes and an account', d: 'What \u00a31 brought back, against the days before, with the three things that moved it: buyers in every 100 clicks, the value of a sale and the price of a click.' },
         { k: 'person', t: 'You press a colour', d: 'Earned well, Paid its way, Cost too much or Sold nothing opens its listings in the list below.' },
         { k: 'person', t: 'You press a choice on an ad', d: 'Pause its click ad, lower the bid, raise the bid or leave it running. <b>It is saved and nothing else: nothing on eBay changes.</b> Press it again to take it off.' },
         { k: 'auto', t: 'The choice is measured', d: 'The 7 days before against the 7 days after, the day itself left out. No verdict before seven whole days.' }
