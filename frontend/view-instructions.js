@@ -1497,7 +1497,7 @@
         { k: 'check', t: 'Is it more than bad luck?', d: 'Then it stands under \u201cDecide now\u201d.',
           outs: [ { a: 'Yes', b: 'on the list, with a suggested choice and the reason' }, { a: 'Nearly', b: '\u201cKeep an eye on\u201d' }, { a: 'No', b: '\u201cNormal\u201d' } ] },
         { k: 'person', t: 'You press one of four boxes', d: 'Fix the listing, change the supplier, stop selling, or watch for 30 days.' },
-        { k: 'person', t: 'For a new supplier, press \u201cSearch AliExpress\u201d', d: 'The portal searches by our photo, by the supplier\u2019s photo, and by the words of our title (best sold first). Reviews are read next, and only a supplier that passes gets a button.' },
+        { k: 'person', t: 'For a new supplier, press \u201cSearch AliExpress\u201d', d: 'The portal searches by our photo and the supplier\u2019s photo, and reads the best-sold look-alikes first. Reviews are read next, and only a supplier that passes gets a button.' },
         { k: 'auto', t: 'Before and after are compared', d: 'It needs about 30 orders older than three weeks.' }
       ],
       bullets: [
