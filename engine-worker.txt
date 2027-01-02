@@ -35856,6 +35856,47 @@ function pagOutSum(list, left) {
   t.came = t.processed + t.orders + t.left;
   return t;
 }
+/* LOSSES, MONTH BY MONTH AND WEEK BY WEEK (owner, 2 Jan 2027: "how much loss we carry inside a month, to the month's end, and a
+   month-to-month section, so I see whether my losses grow or shrink"). One period's rows (pagSoldDays) -> by account:
+     lost = what the losing listings lost together, each listing judged on the whole period:
+       lost_sold  sold, and its orders' true profit after refunds and every ad (with its VAT) ended under nought (lose_n listings)
+       lost_idle  spent on ads and no order of it was processed: the ads with their VAT (idle_n listings)
+     kept = what the other listings kept (keep_n). kept - lost = the true profit left, the same figure as Sold listings ROAS.
+   wait = orders of the period not bought yet; nocost = listings whose profit is not known: counted, never guessed. */
+function pagLossSum(rows, calc) {
+  const by = {};
+  for (const r of (rows || [])) {
+    if (pagLeftOut(r.account)) continue;
+    const sold = pagN(r.units) > 0, spend = pagN(r.spend), a = String(r.account || '') || 'No account';
+    const t = by[a] = by[a] || { lost_sold: 0, lost_idle: 0, kept: 0, lose_n: 0, idle_n: 0, keep_n: 0, wait: 0, nocost: 0, orders: 0 };
+    t.wait += pagN((r.out_n || {}).wait) + pagN((r.out_n || {}).nosheet);
+    if (!sold) { if (spend > 0.004) { t.idle_n++; t.lost_idle += pagR2(spend * PAGD_VAT); } continue; }
+    const d = pagDayRow(r, (calc || {})[String(r.item_id)] || null); t.orders += d.orders;
+    if (d.keep === null) { t.nocost++; continue; }
+    if (d.keep < -0.004) { t.lose_n++; t.lost_sold -= d.keep; } else { t.keep_n++; t.kept += d.keep; }
+  }
+  for (const a of Object.keys(by)) for (const k of ['lost_sold', 'lost_idle', 'kept']) by[a][k] = pagR2(by[a][k]);
+  return by;
+}
+/* the periods to draw, oldest first. Ad spend is on record from PAG_ADS_FROM, so nothing before it can be judged: that month is
+   marked as starting late, and weeks begin with the first whole one. The last period stops at yesterday: today's ads are spent
+   before today's orders are bought, which would read as a loss. Weeks run Monday to Sunday. */
+const PAG_ADS_FROM = '2026-08-13';
+function pagLossPeriods(by, today, add, weekday) {
+  const yday = add(today, -1), out = [];
+  if (by === 'week') {
+    let f = add(yday, -weekday(yday));
+    for (let i = 0; i < 13 && f >= PAG_ADS_FROM; i++, f = add(f, -7)) { const e = add(f, 6); out.unshift({ from: f, to: e > yday ? yday : e, done: e <= yday, late: false }); }
+    return out;
+  }
+  let f = yday.slice(0, 8) + '01';
+  for (let i = 0; i < 13; i++) {
+    const e = add(add(f, 32).slice(0, 8) + '01', -1); if (e < PAG_ADS_FROM) break;
+    const s = f < PAG_ADS_FROM ? PAG_ADS_FROM : f;
+    out.unshift({ from: s, to: e > yday ? yday : e, done: e <= yday, late: s !== f }); f = add(f, -1).slice(0, 8) + '01';
+  }
+  return out;
+}
 const PAGD_SORTS = {
   worst: (a, b) => (a.keep === null) - (b.keep === null) || pagN(a.keep) - pagN(b.keep) || b.units - a.units,
   best: (a, b) => (a.keep === null) - (b.keep === null) || pagN(b.keep) - pagN(a.keep) || b.units - a.units,
@@ -36634,7 +36675,8 @@ async function returnsEarlyWarn(env) {
    A replacement's cost is added to its order's (orders.cost holds one cost only, whichever tab was read last). A bought order
    whose cost is not typed, or whose fee eBay has not posted, is filled from that same item's other orders of the 30 days
    before (its own option first) and counted as such by pagOrdersRow. One read for every account. */
-async function pagSoldDays(ctx, w) {
+/* plain: read and hand back, keep no copy (the loss history reads a dozen windows and stores only their sums) */
+async function pagSoldDays(ctx, w, plain) {
   const env = ctx.env;
   const load = async () => {
     await ensureAdtoolPhase1Schema(env);
@@ -36700,10 +36742,28 @@ async function pagSoldDays(ctx, w) {
     for (const id of Object.keys(adOf)) if (!seen[id] && (pagN(adOf[id].spend) > 0 || pagN(adOf[id].ad_sales) > 0)) one(id);
     return { at: new Date().toISOString(), rows };
   };
+  if (plain) return load();
   const key = 'pag:sold:v6:' + w.from + ':' + w.to, ttl = w.includes_today ? 120000 : 600000;
   /* a fresh reading is stored for everybody: without the KV copy the next refresh could show an older one again */
   if (ctx.fresh) { const v = await load(), at = Date.now(); HOTMEM.set(key, { v, at }); await env.HOT.put(key, JSON.stringify({ at, data: v }), { expirationTtl: Math.ceil(ttl / 1000) + 30 }).catch(() => {}); return v; }
   return pagKeepAlive(ctx, memo(key, ttl, () => portalKvMemo(env, key, ttl, load, ctx.waitUntil)));
+}
+/* one period's losses, kept as sums only. A late refund or a cost typed late can still move a recent period, so a month that
+   ended in the last 45 days is read again after three hours, an older one after two days, the running one after 30 minutes. */
+async function pagLossOne(ctx, x, calc) {
+  const today = ukDate(''), old = adtAddDays(x.to, 45) < today, ttl = !x.done ? 1800000 : old ? 172800000 : 10800000, key = 'pag:loss:v1:' + x.from + ':' + x.to;
+  const v = await portalKvMemo(ctx.env, key, ttl, async () => {
+    const D = await pagSoldDays(ctx, { from: x.from, to: x.to, includes_today: false }, true);
+    return { at: D.at, by: pagLossSum(D.rows, await calc()) };
+  }, ctx.waitUntil);
+  return Object.assign({}, x, { at: v.at, accounts: v.by });
+}
+async function pagLosses(ctx, by) {
+  const list = pagLossPeriods(by, ukDate(''), adtAddDays, adtWeekdayOf), out = new Array(list.length); let i = 0, c = null;
+  const calc = () => (c = c || pagRows(ctx, false, 86400000).then(B => B.rows));
+  const lane = async () => { while (i < list.length) { const n = i++; out[n] = await pagLossOne(ctx, list[n], calc); } };
+  await Promise.all([lane(), lane(), lane()]);
+  return out;
 }
 /* UPDATE NOW (owner, 31 Dec 2026: "give me a square there; when I press it, it scans and brings everything up to date").
    Runs one of the box's own two feeds at once, under the same lock the clock uses, so a press never races a tick: a feed
@@ -56115,6 +56175,15 @@ const ROUTES = {
         total: list.length, offset, limit, counts, ages, age,
         loss_month: pagR2(lossMonth), kept_month: pagR2(okMonth), accounts: Object.keys(accounts).filter(Boolean).sort(),
         from: B.from, to: B.to, days: B.days, at: B.at, general_pct: ADTOOL_PPC.general_bid_pct, split: ADTOOL_PPC.price_split_gbp, gen_keep: PAG_GEN_KEEP, map };
+    },
+  },
+  /* losses month by month or week by week, every account in one answer. MANAGEMENT ONLY, like the rest of the page. */
+  profitAdsLosses: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!pagCanSee(ctx.user)) throw new AuthError('auth');
+      const by = String((p && p.by) || '') === 'week' ? 'week' : 'month';
+      const periods = await pagKeepAlive(ctx, memo('pag:losses:' + by + ':' + ukDate(''), 300000, () => pagLosses(ctx, by)));
+      return { by, periods, ads_from: PAG_ADS_FROM, left_out: PAGD_LEFT_OUT.slice() };
     },
   },
   profitAdsItems: {

@@ -9,7 +9,7 @@ const i = src.indexOf(a), j = src.indexOf(b);
 if (i < 0 || j < 0) { console.log('FAIL: markers not found'); process.exit(1); }
 const fails = [];
 const ok = (c, m) => { if (!c) fails.push(m); };
-const api = new Function(src.slice(i + a.length, j) + '\nreturn { pagJudge, pagCanSee, pagSort, PAG_GEN_KEEP, pagOrdersRow, pagDayRow, pagDaySum, PAGD_SORTS, pagLeftOut, PAGD_LEFT_OUT, pagOrderState, pagBookFold, pagOutSum };')();
+const api = new Function(src.slice(i + a.length, j) + '\nreturn { pagJudge, pagCanSee, pagSort, PAG_GEN_KEEP, pagOrdersRow, pagDayRow, pagDaySum, PAGD_SORTS, pagLeftOut, PAGD_LEFT_OUT, pagOrderState, pagBookFold, pagOutSum, pagLossSum, pagLossPeriods };')();
 const R = { general_pct: 10, split: 15 };
 const base = { price: 20, paid: 20, ali: 8, ali_source: 'sheet', target: 3, deduct: 4.5, span: 'the 30 days to 29 Dec', where: [] };
 const J = (x) => api.pagJudge(Object.assign({}, base, x), R);
@@ -21,6 +21,36 @@ ok(api.pagCanSee({ role: 'Advertising Manager' }) === false, 'Advertising Manage
 ok(api.pagCanSee({ role: 'Team Lead' }) === false, 'Team Lead must not see it');
 ok(api.pagCanSee({ role: 'Team Lead', super: true }) === true, 'the owner (super) must see it');
 ok(api.pagCanSee(null) === false, 'nobody signed in must not see it');
+
+/* losses month by month and week by week (owner, 2 Jan 2027) */
+{
+  const add = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10), wd = d => (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7;
+  const m = api.pagLossPeriods('month', '2027-01-02', add, wd), w = api.pagLossPeriods('week', '2027-01-02', add, wd), one = api.pagLossPeriods('month', '2027-01-01', add, wd);
+  ok(m.map(x => x.from + '>' + x.to + (x.done ? '' : '*') + (x.late ? '!' : '')).join(' ') === '2026-08-13>2026-08-31! 2026-09-01>2026-09-30 2026-10-01>2026-10-31 2026-11-01>2026-11-30 2026-12-01>2026-12-31 2027-01-01>2027-01-01*', 'the months, August from the first day of ad records, January so far: ' + JSON.stringify(m));
+  ok(one[one.length - 1].to === '2026-12-31' && one[one.length - 1].done, 'on the 1st the running month has no finished day, so December is the last bar');
+  ok(w.length === 13 && w.every(x => wd(x.from) === 0) && w[12].from === '2026-12-28' && w[12].to === '2027-01-01' && !w[12].done && w[11].to === '2026-12-27' && w[11].done, 'thirteen weeks, Monday first, the running one to yesterday: ' + JSON.stringify(w.slice(-2)));
+  ok(api.pagLossPeriods('week', '2026-09-02', add, wd)[0].from === '2026-08-17', 'weeks begin with the first whole one on record');
+  const sold = (id, account, spend, list) => Object.assign({ item_id: id, account, spend, cpc_spend: spend, ad_sales: 0, ad_units: 0 }, api.pagOrdersRow(list, {}));
+  const o = { qty: 1, sold: 20, cost: 8, fees: 4, refunded: 0, out: '' };   /* keeps 0.8 x 8 = 6.40 before ads */
+  const rows = [sold('1', 'A', 10, [o]), sold('2', 'A', 2, [o, o]), sold('3', 'A', 5, []), sold('4', 'B', 0, [Object.assign({}, o, { refunded: 20 })]), sold('5', 'B', 0, [Object.assign({}, o, { out: 'wait' })]), sold('6', 'Yaseen Bhai', 50, [o])];
+  const L = api.pagLossSum(rows, {});
+  ok(L.A.lost_sold === 5.6 && L.A.lose_n === 1, '£6.40 before £12 of ads (VAT in) loses £5.60: ' + JSON.stringify(L.A));
+  ok(L.A.lost_idle === 6 && L.A.idle_n === 1, '£5 of ads with no sale is a £6 loss');
+  ok(L.A.kept === 10.4 && L.A.keep_n === 1, 'a winner is never netted into the loss');
+  ok(L.B.lost_sold === 13.6 && L.B.wait === 1, 'a refund makes a loss without any ad; an order not bought is counted, not judged: ' + JSON.stringify(L.B));
+  ok(!L['Yaseen Bhai'], 'the accounts left out stay out');
+  const day = rows.filter(r => r.units > 0 && !api.pagLeftOut(r.account)).map(r => api.pagDayRow(r, null)), sum = api.pagDaySum(day, { spend: 5, cpc_spend: 5, ad_sales: 0, listings: 1 });
+  ok(Math.abs(L.A.kept + L.B.kept - L.A.lost_sold - L.A.lost_idle - L.B.lost_sold - sum.left) < 0.011, 'kept less lost is the true profit left of Sold listings ROAS: ' + sum.left);
+  ok(/profitAdsLosses: \{\n    auth: 'any', fn: async \(p, ctx\) => \{\n      if \(!pagCanSee\(ctx\.user\)\) throw/.test(src.replace(/\r/g, '')), 'the losses answer Management only');
+}
+/* the owner's pinned order (2 Jan 2027), and the box off the Advertising overview */
+{
+  const rd = f => fs.readFileSync(require('path').join(__dirname, '..', f), 'utf8').replace(/\r/g, ''), sh = rd('src/shell.html'), ov = rd('frontend/view-adtool-overview.js');
+  const k = /look: 1,\n\s*keys: \[([^\]]*)\]/.exec(sh), got = k ? k[1].replace(/[\s']/g, '') : '';
+  ok(got === 'traffic,overview,adtoolOverview,dashboard,soldRoas,profitAds,adsCentre,mktDesk,activeListings,goLive,adtoolListingRevisions,tracking,csShadow,huntQueue,approvedArchive,orderProcessing,adtoolApproval,instructions', 'the pins stand in the owner\'s order: ' + got);
+  ok(sh.indexOf("'profitAdsLosses'") > 0, 'the shell knows the losses action');
+  ok(ov.indexOf('SOLD_ROAS') < 0 && ov.indexOf('ovSold') < 0, 'no ROAS box on the Advertising overview');
+}
 
 /* the owner's example: £20 ads, 100 clicks, 5 orders, £100 sales = £4 of ads an order */
 const ex = { cpc_spend: 20, cpc_clicks: 100, cpc_orders: 5, cpc_sales: 100, units: 5, orders: 5, units7: 2, where: [{ kind: 'CPC', live: true, ad_status: 'ACTIVE' }] };

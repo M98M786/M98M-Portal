@@ -4934,3 +4934,20 @@ Owner: "the other titles, if they are integrated in Decide, remove them; otherwi
 
 Owner: stop telling him "eBay is signed out". `wa_alert.py` on the office PC (not in this repo; backup `.bak-0102`) no longer sends for
 `signedout` and `browser`; the daily limit and eBay's own security check are still sent. Here only the All instructions line changed.
+
+## 2027-01-02 02:26 UTC · WINDOWS · The owner's own sidebar order; the ROAS box off the Advertising overview; losses month by month
+
+**Owner's word (2 Jan 2027).** The pinned bars in the order he spoke, Send to listers brought up from below, and their look made new;
+the Profit-based ROAS box off the Advertising overview, since it has its own page; on Profit after ads, the loss of each month to its end
+and a month-to-month section, beside the weeks. Then: "Go on as it is".
+**Sidebar.** `PIN_GROUPS` (Management only): traffic, overview, adtoolOverview, dashboard, soldRoas, profitAds, adsCentre, mktDesk,
+activeListings, goLive, adtoolListingRevisions, tracking, csShadow, huntQueue, approvedArchive, orderProcessing, adtoolApproval,
+instructions. Traffic was not named and stays first; his "pricing strategy" was read as Marketing strategy, the page pinned there.
+`look: 1` gives coloured icon tiles and a line between the sets; five pages that wore one icon have their own in the pins. Send to
+listers MOVES for whoever has it pinned, as Sold listings ROAS does; everybody else keeps it under Hunting. Other people's pins are as they were.
+**Overview.** The box, its mount and `window.SOLD_ROAS` are gone. Sold listings ROAS is unchanged.
+**Losses.** `profitAdsLosses` (Management only), `pagLossSum` and `pagLossPeriods` in PAG-PURE. Same order-by-order money as Sold listings
+ROAS, each period's sums kept in KV (30 min running, 3 h recent, 2 days old); the big rows are not kept (`pagSoldDays(ctx, w, true)`).
+No table, no cron, no DDL.
+**Files.** engine/worker.js, src/shell.html, frontend/view-profitAds.js, view-soldRoas.js, view-adtool-overview.js, view-instructions.js,
+scripts/profitads-test.js, docs/REBUILD.md, build outputs.

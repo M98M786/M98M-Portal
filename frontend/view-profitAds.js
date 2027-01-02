@@ -587,4 +587,6 @@
         '<div id="pagMap" class="enter d2"></div>' +
         '<div id="pagBody" class="enter d2"><div class="spinner"></div></div>';
     },
-    init: function () { S.first = true; S.age = ''; S.o
+    init: function () { S.first = true; S.age = ''; S.open = {}; S.rows = []; LOSS.month = LOSS.week = null; lossLoad(LOSS.by); mapPaint(); load(false); mapLoad(); }
+  };
+})();

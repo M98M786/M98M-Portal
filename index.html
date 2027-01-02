@@ -1140,7 +1140,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270102-0225';
+var BUILD = '20270102-0228';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -36327,16 +36327,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'A feed that is not wired yet <b>says so</b> rather than showing an invented number.' ] }
       ] },
 
-    { key: 'adtoolOverview', label: 'Advertising overview', checked: '31 Dec 2026',
+    { key: 'adtoolOverview', label: 'Advertising overview', checked: '2 Jan 2027',
       detail: [
-        { h: 'The Profit-based ROAS box (Management only)', items: [
-          'Under the six tiles, for the same days and account: the <b>true ROAS</b> (every ad, with the 20% VAT eBay adds, also on listings that sold nothing), beside the break-even and target ROAS, and the <b>true profit left</b>. <b>The full picture</b>, closed until pressed, opens the graph and every cost in pounds.',
-          'Every order stands on its own real figures (31 Dec 2026): what the buyer paid, the fee eBay charged, the AliExpress cost typed in the order book when it was bought. The top line says how many items stand on the cost really paid.',
-          '<b>Only processed orders count.</b> Under the figures the box says how many items were not processed and why, with the order sheet\u2019s own colour beside the reason. Every ad still counts, so early in the day the profit reads low and climbs as orders are bought.',
-          '<b>Yaseen Bhai and Rabia Masood are left out</b> of the box (the owner\u2019s word, 31 Dec 2026), sales and ads alike, until what they pay AliExpress is on record. The six tiles above still count every account.',
-          'Inside the full picture, ten click boxes pick the days of the box: Today, Yesterday, 3, 4, 5, 6 and 7 days, 2, 3 and 4 weeks. A count of days is that many finished days ending yesterday. The choice stands until the Overview\u2019s own days or account are changed.',
-          'It counts how many of the listings that sold stand below break-even, above it, or at target. A press on a count opens <b>Sold listings ROAS</b> on that group.',
-          'Nobody but Management receives it: the Engine refuses every other role.'] },
         { h: 'What to read here before acting anywhere else', items: [
           'Spend against orders by hour \u2014 the shape tells you whether the money is landing in the hours that sell.',
           'The four parts of the day: money going out in Night 00\u201306 with no orders is the clearest waste there is.',
@@ -36347,7 +36339,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         { h: 'Rules of this page', items: [
           'It is the merge of the two old screens \u2014 <b>What to do today</b> and <b>Today at a glance</b>.',
           'Every block is a shared function, so a tile cannot read one way here and another way elsewhere \u2014 there is only one of it.',
-          '<b>No account profit total appears here for the team.</b> Only the Management-only ROAS box carries a profit figure. One chart does set ad spend against the order earning of the advertised sales over the last 14 days; that difference is not the full profit.',
+          '<b>No account profit total appears here.</b> The Profit-based ROAS box has its own page, <b>Sold listings ROAS</b> (the owner took it off here on 2 Jan 2027). One chart does set ad spend against the order earning of the advertised sales over the last 14 days; that difference is not the full profit.',
           '<b>Nothing here is ever sent to eBay.</b>',
           'Spend is the orange bar, orders the green one; the last block always says how fresh the rest is.'] }
       ],
@@ -36951,7 +36943,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'A <b>Team Lead</b> works the desk too \u2014 which listings to revise, what to list them at, what sold, which supplier costs moved \u2014 but the Engine strips every earning before it sends the page, and the profit columns and the calculator come off the screen rather than filling with dashes.' ] }
       ] },
 
-    { key: 'soldRoas', label: 'Sold listings ROAS', checked: '31 Dec 2026',
+    { key: 'soldRoas', label: 'Sold listings ROAS', checked: '2 Jan 2027',
       detail: [
         { h: 'What each figure is', rows: [
           ['A listing is here when', 'At least one item of it sold in the days picked, through an ad or not, by UK day from the order book.'],
@@ -36978,7 +36970,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['At or above target', 'Its ads pay and keep the target.'],
           ['Sold without ad spend', 'It sold and spent nothing on ads in those days.'],
           ['Cost missing', 'No paid cost on record anywhere: its ROAS shows, no break-even. Its ads are in the totals, its profit is not known.'] ] },
-        { h: 'The box at the top, also on the Advertising overview', items: [
+        { h: 'The box at the top', items: [
           'One true ROAS: all ad sales \u00f7 all ads with VAT, against one break-even ROAS for the mix that sold.',
           'Everything is inside the four figures: product cost, eBay fees, VAT, refunds, and every ad, also those on listings that sold nothing.',
           '<b>The full picture</b> opens under the figures: one average item on the graph (profit before ads, falling \u00a31 for every \u00a31 of ads; blue = ads of the listings that sold, ring = all ads) and every cost in pounds beside it, adding up to the box\u2019s own totals.',
@@ -37006,8 +36998,17 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'eBay credits some ad sales late, so today\u2019s ROAS can rise tomorrow.'] }
       ] },
 
-    { key: 'profitAds', label: 'Profit after ads', checked: '1 Jan 2027',
+    { key: 'profitAds', label: 'Profit after ads', checked: '2 Jan 2027',
       detail: [
+        { h: 'Losses month by month, at the top', rows: [
+          ['What it shows', 'One bar for each month (or each week, by the <b>Weeks</b> box): the money every losing listing lost in it. Each listing is judged on the whole period. An account box shows that account alone.'],
+          ['The two parts', '<b>Sold, but lost money</b>: its orders ended under \u00a30 after refunds and ads. <b>Ads spent, nothing sold</b>: the ads of a listing with no processed order.'],
+          ['How a loss is worked', 'The orders\u2019 own money: 0.8 \u00d7 (sold \u2212 eBay fee \u2212 AliExpress cost paid) \u2212 refunds \u2212 every ad with its 20% VAT, as on Sold listings ROAS. Kept by the others \u2212 Lost = the true profit left.'],
+          ['More or less', 'Each finished month against the one before. \u25b2 red = losses grew, \u25bc green = they shrank. A period that is not whole is pale, with a dashed edge, and is never compared.'],
+          ['The periods', 'A month from the 1st to its last day, a week Monday to Sunday, by UK day. The running one stops at yesterday. Ad spend is on record from 13 Aug 2026, so August starts there.'],
+          ['Accounts left out', 'Yaseen Bhai and Rabia Masood, until what they pay AliExpress is on record.'],
+          ['How fresh', 'The running period is read again every 30 minutes, one that ended in the last 45 days every 3 hours, an older one every 2 days. A late refund can still move it.'],
+          ['Against the boxes below', 'The boxes, the map and the list use the calculator\u2019s profit over the last 30 days with ads before VAT, so their total is not the same figure.'] ] },
         { h: 'The launch boxes', rows: [
           ['What they show', 'The group picked (it opens on Losing money after ads), split by days since launch: <b>1 week, 2 weeks, 3 weeks, 1 month, 2 months, 3 months, over 3 months</b>. Each has the number of listings, the money lost or kept, and the ad spend. They add up to the group.'],
           ['A click', 'Shows only that box\u2019s listings, in the list and on the ads map. Every listing carries its launch date and age.'],
@@ -51553,6 +51554,10 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
 (function () {
   'use strict';
   VIEW_CSS.push(
+    '.pgl-f{display:flex;flex-wrap:wrap;gap:10px 34px;margin:6px 0 4px}.pgl-f u{display:block;text-decoration:none;font-size:10.5px;font-weight:800;color:var(--text-3);text-transform:uppercase;letter-spacing:.05em}.pgl-f strong{display:block;font-size:26px;line-height:1.2;color:var(--text);font-variant-numeric:tabular-nums}.pgl-f span{font-size:12px;font-weight:700}' +
+    '.pgl-ok{color:var(--ok)}.pgl-g{display:block;width:100%}.pgl-g text{font-size:11px;fill:var(--text-2);font-variant-numeric:tabular-nums}.pgl-g text.v{font-size:13px;font-weight:800;fill:var(--text)}.pgl-g text.m{font-size:12px;font-weight:800;fill:var(--text)}' +
+    '.pgl-k{display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--bad);margin-right:6px;vertical-align:-1px}.pgl-k.b{background:var(--warn)}' +
+    '.pgl-s{overflow-x:auto;margin-top:10px}.pgl-t{width:100%;border-collapse:collapse;font-size:12.5px;min-width:860px}.pgl-t th{font-size:10.5px;font-weight:800;color:var(--text-3);text-align:right;padding:7px 10px;border-bottom:1px solid var(--gold-line)}.pgl-t td{text-align:right;padding:8px 10px;border-bottom:1px solid var(--gold-line);font-variant-numeric:tabular-nums;vertical-align:top;color:var(--text-2)}.pgl-t td b{color:var(--text)}.pgl-t td b.pag-neg{color:var(--bad)}.pgl-t th:first-child,.pgl-t td:first-child{text-align:left}.pgl-t em{display:block;font-style:normal;font-size:11px;color:var(--text-3)}' +
     '.pag-box{border:1px solid var(--gold-line);border-radius:12px;background:var(--panel);padding:12px 14px;margin:8px 0;font-size:12.5px;color:var(--text-2);line-height:1.55;text-align:left;white-space:normal}' +
     '.pag-hd{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.pag-hd h4{margin:0;font-size:13px;color:var(--text);font-weight:800}' +
     '.pag-span{font-size:11px;color:var(--text-3)}' +
@@ -51909,6 +51914,82 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     return '<div class="pag-born">' + (r.born_src ? 'First seen ' : 'Launched ') + esc(dayWords(r.born) + ' ' + r.born.slice(0, 4)) + ' \u00b7 ' + (r.age === 0 ? 'today' : r.age + (r.age === 1 ? ' day ago' : ' days ago')) + '</div>';
   }
   var S = { group: 'loss', age: '', account: '', q: '', rows: [], total: 0, d: null, open: {}, busy: false, first: true };
+  /* LOSSES, MONTH BY MONTH AND WEEK BY WEEK (owner, 2 Jan 2027: "I have no section here to judge month against month"). Every
+     account comes in one answer, so an account box only redraws. */
+  var LOSS = { by: 'month', month: null, week: null, err: '', fly: {} };
+  var LK = ['lost_sold', 'lost_idle', 'kept', 'lose_n', 'idle_n', 'keep_n', 'wait', 'nocost', 'orders'];
+  function lossLoad(by) {
+    if (LOSS.fly[by]) { return; }
+    LOSS.fly[by] = true; LOSS.err = ''; lossPaint();
+    api('profitAdsLosses', { by: by }).then(function (d) { LOSS.fly[by] = false; LOSS[by] = d; lossPaint(); })
+      ['catch'](function (e) { LOSS.fly[by] = false; LOSS.err = (e && e.message) || 'no answer'; lossPaint(); });
+  }
+  function lossRows(d) {
+    var rows = (d.periods || []).map(function (x) {
+      var t = {}; LK.forEach(function (k) { t[k] = 0; });
+      Object.keys(x.accounts || {}).forEach(function (a) { if (!S.account || a === S.account) { LK.forEach(function (k) { t[k] += num(x.accounts[a][k]); }); } });
+      t.lost = t.lost_sold + t.lost_idle; t.left = t.kept - t.lost; t.n = t.lose_n + t.idle_n; t.x = x;
+      var f = dayWords(x.from), e = dayWords(x.to), M = { Jan: 'January', Feb: 'February', Mar: 'March', Apr: 'April', Jun: 'June', Jul: 'July', Aug: 'August', Sep: 'September', Oct: 'October', Nov: 'November', Dec: 'December' }, m = f.split(' ')[1] || '';
+      t.name = d.by === 'week' ? f + ' to ' + e : (M[m.slice(0, 3)] || m) + ' ' + x.from.slice(0, 4);
+      t.short = d.by === 'week' ? f : m.slice(0, 3);
+      t.part = !x.done ? (x.from === x.to ? f + ' only' : 'to ' + e) : x.late ? 'from ' + f : '';
+      return t;
+    });
+    /* against the one before, only when both are whole */
+    rows.forEach(function (t, i) { var b = rows[i - 1]; t.diff = b && t.x.done && b.x.done && !t.x.late && !b.x.late ? Math.round((t.lost - b.lost) * 100) / 100 : null; });
+    return rows;
+  }
+  function lossDiff(t) {
+    if (t.diff === null) { return ''; }
+    if (Math.abs(t.diff) < 0.5) { return 'the same'; }
+    return '<span class="' + (t.diff > 0 ? 'pag-neg' : 'pgl-ok') + '">' + (t.diff > 0 ? '\u25b2 ' : '\u25bc ') + pounds(t.diff) + (t.diff > 0 ? ' more' : ' less') + '</span>';
+  }
+  function lossPaint() {
+    var box = $('pagLoss'); if (!box) { return; }
+    var by = LOSS.by, d = LOSS[by], word = by === 'week' ? 'week' : 'month';
+    var btn = function (on, attr, v, name) { return '<button type="button" class="pag-b' + (on ? ' on' : '') + '" ' + attr + '="' + esc(v) + '" aria-pressed="' + !!on + '">' + esc(name) + '</button>'; };
+    var names = {}; if (d) { d.periods.forEach(function (x) { Object.keys(x.accounts || {}).forEach(function (a) { names[a] = 1; }); }); }
+    var h = '<div class="pgm"><h3>Losses ' + word + ' by ' + word + (S.account ? ': ' + esc(S.account) : '') + '</h3><div class="pag-boxes">' + btn(by === 'month', 'data-pgl-by', 'month', 'Months') + btn(by === 'week', 'data-pgl-by', 'week', 'Weeks') + '</div>';
+    if (d) { h += '<div class="pag-boxes">' + [''].concat(Object.keys(names).sort()).map(function (a) { return btn(S.account === a, 'data-pgl-acct', a, a || 'Every account'); }).join('') + '</div>'; }
+    if (!d) { h += LOSS.err ? '<div>The losses did not load: ' + esc(LOSS.err) + ' <button type="button" class="minibtn" id="pglAgain">Try again</button></div>' : '<div>Adding up every order and every ad, ' + word + ' by ' + word + '\u2026</div>'; }
+    else if (S.account && !names[S.account]) { h += '<div>' + esc(S.account) + ' is not counted here: what it pays AliExpress is not on record.</div>'; }
+    else {
+      var R = lossRows(d), full = R.filter(function (t) { return t.x.done; }), last = full[full.length - 1], now = R[R.length - 1];
+      var fig = function (k, v, s) { return '<div><u>' + k + '</u><strong>' + v + '</strong><span>' + s + '</span></div>'; };
+      h += '<div class="pgl-f">' + (last ? fig('Lost, ' + esc(last.name), pounds(last.lost), last.diff === null ? last.n + ' listings' : lossDiff(last) + ' than the ' + word + ' before') : '') +
+        (now && !now.x.done ? fig('Lost so far, ' + esc(by === 'week' ? 'this week' : now.name), pounds(now.lost), esc(now.part) + (now.wait ? ' \u00b7 ' + now.wait + ' orders not bought yet' : '')) : '') + '</div>';
+      h += lossSvg(R, Math.max(300, Math.round(box.clientWidth || 1000) - 30), word);
+      h += '<div class="pgm-l"><span><i class="pgl-k"></i>Sold, but lost money</span><span><i class="pgl-k b"></i>Ads spent, nothing sold</span></div>';
+      h += '<div class="pgl-s"><table class="pgl-t"><thead><tr><th>' + (by === 'week' ? 'Week' : 'Month') + '</th><th>Lost</th><th>Against the ' + word + ' before</th><th>Listings that lost</th><th>Sold, but lost money</th><th>Ads spent, nothing sold</th><th>Kept by the others</th><th>Left after losses</th></tr></thead><tbody>' +
+        R.slice().reverse().map(function (t) {
+          return '<tr><td><b>' + esc(t.name) + '</b>' + (t.part && !(by === 'week' && t.x.done) ? '<em>' + esc(t.part) + (t.x.done ? '' : ', not finished') + '</em>' : '') + (t.wait ? '<em>' + t.wait + (t.wait === 1 ? ' order' : ' orders') + ' not bought</em>' : '') + (t.nocost ? '<em>' + t.nocost + ' with no cost</em>' : '') + '</td><td><b class="pag-neg">' + pounds(t.lost) + '</b></td><td>' + (lossDiff(t) || '\u2014') + '</td><td>' + t.n +
+            '</td><td>' + pounds(t.lost_sold) + '<em>' + t.lose_n + ' listings</em></td><td>' + pounds(t.lost_idle) + '<em>' + t.idle_n + ' listings</em></td><td>' + pounds(t.kept) + '<em>' + t.keep_n + ' listings</em></td><td><b' + (t.left < -0.004 ? ' class="pag-neg"' : '') + '>' + money(t.left) + '</b></td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+    box.innerHTML = h + '</div>';
+    var ag = $('pglAgain'); if (ag) { ag.onclick = function () { lossLoad(LOSS.by); }; }
+    box.querySelectorAll('[data-pgl-by]').forEach(function (b) { b.onclick = function () { LOSS.by = b.getAttribute('data-pgl-by'); lossPaint(); if (!LOSS[LOSS.by]) { lossLoad(LOSS.by); } }; });
+    box.querySelectorAll('[data-pgl-acct]').forEach(function (b) { b.onclick = function () { S.account = b.getAttribute('data-pgl-acct'); S.open = {}; lossPaint(); mapPaint(); load(false); }; });
+  }
+  /* one bar a period: what sold at a loss below, ads with nothing sold above. A period that is not whole is drawn pale, with a dashed edge */
+  function lossSvg(R, W, word) {
+    var H = 250, L = 52, T = 44, B = 40, ph = H - T - B, step = (W - L - 8) / Math.max(1, R.length), bw = Math.min(64, step * 0.62), hi = 1, g = '', small = step < 74;
+    R.forEach(function (t) { hi = Math.max(hi, t.lost); });
+    var unit = Math.pow(10, Math.floor(Math.log(hi) / Math.LN10)), tick = hi / unit > 5 ? 2 * unit : hi / unit > 2 ? unit : unit / 2, Y = function (v) { return T + ph - v / hi * ph; };
+    for (var v = 0; v <= hi * 1.001; v += tick) { g += '<line x1="' + L + '" x2="' + (W - 4) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="var(--gold-line)"' + (v ? '' : ' stroke-width="1.5"') + '/><text x="' + (L - 7) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end">\u00a3' + Math.round(v).toLocaleString('en-GB') + '</text>'; }
+    R.forEach(function (t, i) {
+      var cx = L + step * (i + 0.5), x = cx - bw / 2, h1 = t.lost_sold / hi * ph, h2 = t.lost_idle / hi * ph, whole = t.x.done && !t.x.late, y1 = T + ph - h1, top = y1 - h2, two = h1 > 3 && h2 > 3 ? 2 : 0;
+      var said = t.name + (t.part ? ' (' + t.part + ')' : '') + ': lost ' + pounds(t.lost) + ', ' + t.n + ' listings. Sold at a loss ' + pounds(t.lost_sold) + ', ads with nothing sold ' + pounds(t.lost_idle) + '. Kept by the others ' + pounds(t.kept) + '.';
+      g += '<g' + (whole ? '' : ' opacity=".5"') + '><title>' + esc(said) + '</title><rect x="' + (cx - step / 2).toFixed(1) + '" y="' + T + '" width="' + step.toFixed(1) + '" height="' + ph + '" fill="transparent"/>' +
+        '<rect x="' + x.toFixed(1) + '" y="' + y1.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(0, h1).toFixed(1) + '" fill="var(--bad)"/>' +
+        '<rect x="' + x.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(0, h2 - two).toFixed(1) + '" rx="3" fill="var(--warn)"/>' +
+        (whole ? '' : '<rect x="' + x.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + (h1 + h2).toFixed(1) + '" fill="none" stroke="var(--text-2)" stroke-dasharray="4 3"/>') + '</g>';
+      g += '<text class="v" x="' + cx.toFixed(1) + '" y="' + (top - 7).toFixed(1) + '" text-anchor="middle">\u00a3' + Math.round(t.lost).toLocaleString('en-GB') + '</text>';
+      if (t.diff !== null && Math.abs(t.diff) >= 0.5) { g += '<text x="' + cx.toFixed(1) + '" y="' + (top - 22).toFixed(1) + '" text-anchor="middle" style="fill:var(--' + (t.diff > 0 ? 'bad' : 'ok') + ');font-weight:800">' + (t.diff > 0 ? '\u25b2' : '\u25bc') + ' ' + Math.round(Math.abs(t.diff)).toLocaleString('en-GB') + '</text>'; }
+      if (!small || i % 2 === (R.length - 1) % 2) { g += '<text class="m" x="' + cx.toFixed(1) + '" y="' + (H - B + 17) + '" text-anchor="middle">' + esc(t.short) + '</text>' + (t.part && word === 'month' ? '<text x="' + cx.toFixed(1) + '" y="' + (H - B + 32) + '" text-anchor="middle">' + esc(t.x.done ? t.part : 'so far') + '</text>' : !t.x.done ? '<text x="' + cx.toFixed(1) + '" y="' + (H - B + 32) + '" text-anchor="middle">so far</text>' : ''); }
+    });
+    return '<svg class="pgl-g" viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '" role="img" aria-label="Money lost ' + word + ' by ' + word + ', in pounds; the table below holds the same figures">' + g + '</svg>';
+  }
   /* THE ADS MAP (owner, 1 Jan 2027): one mark per live listing with ad spend. Across: what its ads cost in the 30 days. Up: what it
      kept after them. Both axes are square-root scales, so many small listings and a few big ones are readable together. It follows
      the account boxes; a click on a mark opens that listing's own graph. */
@@ -51973,14 +52054,15 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     s.onclick = function (e) { var p = near(e); if (p) { hide(); openOver(p[0]); } };
   }
   var mapTimer = null;
-  window.addEventListener('resize', function () { if (!$('pagMap')) { return; } clearTimeout(mapTimer); mapTimer = setTimeout(mapPaint, 200); });
+  window.addEventListener('resize', function () { if (!$('pagMap')) { return; } clearTimeout(mapTimer); mapTimer = setTimeout(function () { lossPaint(); mapPaint(); }, 200); });
 
   function load(more) {
-    if (S.busy) { return; }
-    S.busy = true;
+    if (S.busy) { S.again = !more || S.again; return; }   /* asked while a read is out: read once more after it */
+    S.busy = true; S.again = false;
     var off = more ? S.rows.length : 0;
     api('profitAdsBoard', { group: S.group, age: S.age, account: S.account, q: S.q, offset: off, limit: 30 }).then(function (d) {
-      S.busy = false; S.d = d; S.total = d.total || 0;
+      S.busy = false; if (S.again) { load(false); return; }
+      S.d = d; S.total = d.total || 0;
       window.PAG.seed(d.rows, { from: d.from, to: d.to, at: d.at });
       S.rows = more ? S.rows.concat(d.rows || []) : (d.rows || []);
       /* the first look opens on the loss-makers; a desk with none opens on everything */
@@ -52016,7 +52098,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     var st = $('pagStamp'); if (st) { st.textContent = 'every live listing \u00b7 the 30 days to ' + dayWords(d.to) + ' \u00b7 read ' + (d.at ? new Date(d.at).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' }) + ' UK' : ''); }
     box.querySelectorAll('[data-pag-group]').forEach(function (b) { b.onclick = function () { if (S.busy) { return; } S.group = b.getAttribute('data-pag-group'); S.age = ''; S.open = {}; load(false); mapPaint(); }; });
     box.querySelectorAll('[data-pag-age]').forEach(function (b) { b.onclick = function () { if (S.busy) { return; } S.age = b.getAttribute('data-pag-age'); S.open = {}; load(false); mapPaint(); }; });
-    box.querySelectorAll('[data-pag-acct]').forEach(function (b) { b.onclick = function () { S.account = b.getAttribute('data-pag-acct'); S.open = {}; load(false); mapPaint(); }; });
+    box.querySelectorAll('[data-pag-acct]').forEach(function (b) { b.onclick = function () { S.account = b.getAttribute('data-pag-acct'); S.open = {}; load(false); lossPaint(); mapPaint(); }; });
     box.querySelectorAll('[data-pag-row]').forEach(function (b) { b.onclick = function (e) { if (e.target.closest('a,button')) { return; } var k = b.getAttribute('data-pag-row'); S.open[k] = !S.open[k]; paint(); }; });
     var q = $('pagQ'); if (q) { q.onkeydown = function (e) { if (e.key === 'Enter') { S.q = q.value.trim(); S.open = {}; load(false); } }; q.onsearch = function () { if (q.value.trim() !== S.q) { S.q = q.value.trim(); load(false); } }; }
     var m = $('pagMore'); if (m) { m.onclick = function () { load(true); }; }
@@ -52036,14 +52118,18 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         '<li>The marks are 30 finished days ending on the last day eBay\u2019s ad report has published: click ads (CPC) by the orders eBay credits to them, General ads by their fee, and all orders together.</li>' +
         '<li>Losing money after ads comes first, the biggest loss over the 30 days leading. Then click ads that are not paying, listings under the calculator\u2019s target, those worth running, those with no sale, and those with no cost.</li>' +
         '<li>Beside the graph is one ROAS box and nothing else: break-even ROAS, target ROAS, current ROAS (the 30 days), all time, the last 7 days and the last 3. Red is under break-even, amber is between break-even and target, green is at or above target.</li>' +
+        '<li><b>Losses month by month</b> adds up what every losing listing lost in that month, each judged on the whole month: the ones that sold and still lost money, and the ones that spent on ads and sold nothing. It is the orders\u2019 own money: what the buyer paid, eBay\u2019s fee, the AliExpress cost paid, refunds, and every ad <b>with its 20% VAT</b>, as on Sold listings ROAS. \u201cKept by the others\u201d less \u201cLost\u201d is the true profit left.</li>' +
+        '<li>A month runs from the 1st to its last day, a week Monday to Sunday, by UK day. The running one stops at yesterday, is drawn pale and is never compared. Ad spend is on record from 13 August 2026, so August starts there. Weeks do not add up to their month: a listing that lost in one week can win it back in the next.</li>' +
+        '<li>The boxes and the list further down use the calculator\u2019s profit over the last 30 days with ads before VAT, so their loss is a different, lower-ad-cost reading of the same listings. Yaseen Bhai and Rabia Masood are not in the losses by month or week: what they pay AliExpress is not on record. A late refund can still move a finished month.</li>' +
         '<li>The ads map shows every live listing that spent on ads: ad spend across, what it kept or lost after ads up. The axes are stretched at the small end. An amber ring is a product with 20 or more orders and 10% or more of them refunded over 90 days, as on Product Returns. Listings with no cost on record are counted beside the map, never drawn at \u00a30.</li>' +
         '<li>The launch boxes split the group picked by days since launch: 0 to 7, 8 to 14, 15 to 21, 22 to 30, 31 to 60, 61 to 90, and 91 or more. They add up to the group. The launch date is eBay\u2019s start date, or the day the portal first saw the listing when eBay gave none (\u201cFirst seen\u201d). The money is always the same 30 days, so a listing under 30 days old shows its whole life so far. A box also narrows the list and the ads map.</li>' +
         '<li>The sentence on each listing is advice. Nothing on this page pauses, moves or prices anything; the ad rules and the people who run them do that.</li>' +
         '<li>The same box opens by itself on Product history, the Ads command centre, the Peak pages and the Price revision card, and as a small line beside products on the other advertising pages.</li></ul></details>' +
+        '<div id="pagLoss" class="enter d2"></div>' +
         '<div id="pagMap" class="enter d2"></div>' +
         '<div id="pagBody" class="enter d2"><div class="spinner"></div></div>';
     },
-    init: function () { S.first = true; S.age = ''; S.open = {}; S.rows = []; mapPaint(); load(false); mapLoad(); }
+    init: function () { S.first = true; S.age = ''; S.open = {}; S.rows = []; LOSS.month = LOSS.week = null; lossLoad(LOSS.by); mapPaint(); load(false); mapLoad(); }
   };
 })();
 
@@ -57657,7 +57743,6 @@ function saveSchedule() {
   var GROUPS = [['below', 'Below break-even', 'bad'], ['mid', 'Above break-even, under target', 'warn'], ['good', 'At or above target', 'ok'], ['free', 'Sold without ad spend', ''], ['nocost', 'Cost missing', '']];
   var SORTS = [['worst', 'Biggest loss first'], ['best', 'Biggest profit first'], ['sold', 'Most sold first'], ['spend', 'Most ad spend first']];
 
-  function can() { var u = (typeof STATE !== 'undefined' && STATE && STATE.user) || null; return !!(u && (u.role === 'Management' || u.super)); }
   function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
   function gbp(v) { if (v === null || v === undefined) { return '\u2014'; } var n = num(v); return (n < -0.004 ? '\u2212' : '') + '\u00a3' + Math.abs(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function rx(v) { return v === null || v === undefined ? '\u2014' : Number(v).toFixed(2) + '\u00d7'; }
