@@ -5097,3 +5097,24 @@ have their own names.
 Two campaigns at once: counted after 90 minutes (dup_state, as the alert does); the younger ones stand apart, since a campaign being replaced shows in two for a while.
 **Files.** engine/worker.js, src/shell.html, frontend/view-zz-businessOne.js (new), view-overview.js (title only), view-kpis2.js and view-zz-salesBoard.js (one link each),
 view-instructions.js, scripts/bizone-test.js (new), adsone-test.js, profitads-test.js, trafficone-test.js, build outputs. Schema 2027-01-02.8. No cron.
+
+## 2027-01-02 13:55 UTC · WINDOWS · Business overview: every decision line checked at its source, and a line marked Done leaves the list
+
+**Owner's word (2 Jan).** An order shown as not sent was delivered; the two cases "past the answer date" and their dates were wrong; a line he had marked Done still showed.
+Check every line and every figure against the sheets, eBay and the couriers, not against the portal; no mistakes.
+**What the check found.** Right to the penny: kept, sold, VAT and costs against the six profit sheets, orders against the order books, ad spend, two campaigns, and the status
+of all 66 open cases against eBay. Wrong, with its cause:
+1. Claims eBay holds (`CASE` / `OPEN`, no next step for the seller) were read as waiting for us. `boCase` now gives seven codes; 3 = with eBay, no date of ours.
+2. `truthOpenOrders` says only that eBay has no number. An order with a number in our book, or delivered, now stands apart as "no tracking number on eBay".
+3. Returned parcels: eBay can have paid the buyer (`SYSTEM_INITIATED_REFUND`, `buyerTotalRefund.actualRefundAmount`) while nothing is in Finances yet; `sellerResponseDue` still
+   says SELLER_ISSUE_REFUND with a date. The line gives the date, the amount and who has been paid.
+4. Yaseen's account keeps its own order sheet, which the portal never read, so all its orders looked unbought. `boHand*` reads it (read only, through the returns bridge).
+   The sheet id is in `portal_config` key `hand_books`, set by `bizOneMark {book:{account,sheet_id}}` (Management); it is not in this repository.
+5. "In no campaign" counted paused click ads, half of them last read inside the night pause. `boNone` gives each listing its reason; night readings are not counted and up
+   to five at a time are read again with `adWatchReread`.
+6. Messages now follow the customer service page's own rule (`boWait` = `cxStatusOf`).
+7. A book-cancelled order is not left to buy; an AliExpress order number in the tracking column is no tracking number; a part of the reading that fails is asked once more.
+**Page.** Marked lines leave at once into a closed box with Bring back; what eBay or the system holds stands in a second one; every opened line says where and when it was
+checked; estimated days are named with the reason; refunds paid in the chosen days are said; the foot lists every source with its last reading.
+**eBay.** Cases are read with GET from the post-order service (30 at most, 6 s each, inside the 4-minute reading). Nothing is changed there.
+**Files.** engine/worker.js, frontend/view-zz-businessOne.js, view-instructions.js, scripts/bizone-test.js, build outputs. No table, no cron, no new action.
