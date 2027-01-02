@@ -1482,7 +1482,7 @@
           ['Keep as spare', 'Writes it in link 2 or 3.'],
           ['Afterwards', 'The return rate before and since the decision stands on the product. It comes back to \u201cDecide now\u201d by itself when returns are high again, or after 30 days of watching.'] ] },
         { h: 'Early warning', items: [
-          'At 09:00 UK every day: a supplier that is new to a product and already has <b>2 returns in its first 30 orders</b> is reported once to Management and the Team Lead.'] },
+          'At 09:00 UK every day: a supplier first used for a product in the last 45 days that already has <b>2 returns in its first 30 orders</b> is reported once to Management and the Team Lead.'] },
         { h: 'Refund rate', rows: [
           ['The rate', 'Refunded orders \u00f7 orders, by the day the order was placed: 30 days, 90 days or 6 months. Part refunds count; cancelled orders are on neither side.'],
           ['Who is ranked', 'Products with <b>20 or more orders</b>. 10% or more is gold.'] ] },

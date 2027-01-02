@@ -36077,7 +36077,7 @@ function rrRows(env, from, acct) {
    products folded across accounts by title. A product is called only when its returns are too many to be luck: the chance of as many at the
    shop's own normal rate is under 1% (decide) or under 5% (watch), and never on fewer than three returns. */
 /* RETBOARD-PURE-BEGIN */
-const RB_DAYS = 120, RB_MIN = 3, RB_CLEAR = 0.01, RB_WATCH = 0.05, RB_RIPE = 21;
+const RB_DAYS = 120, RB_NEW = 45 /* days a supplier counts as new to a product */, RB_MIN = 3, RB_CLEAR = 0.01, RB_WATCH = 0.05, RB_RIPE = 21;
 /* THE OWNER'S SUPPLIER RULES (2 Jan 2027, his words in short). First: 4.5 to 5 stars, 500+ sold, Choice with the free delivery from \u00a38; a product
    that costs over \u00a38 is free of the delivery rule; the three cheapest that pass. Reviews: delivery and product quality above all, the recent ones
    most: a pattern there = leave that supplier, take the next. Only when nothing passes: the seller itself, 92%+ positive, 10,000+ sold in the
@@ -36235,10 +36235,10 @@ function rbFold(I) {
   };
   const P = Object.values(G).filter(x => x.r >= RB_MIN).map(shape).sort((a, b) => a.p - b.p), early = [], proof = [];
   /* a supplier that is new to a product: two returns inside its first thirty orders is the moment to look, not after two hundred more */
-  const fresh = back(I.today, RB_DAYS - 10);
+  const fresh = back(I.today, RB_NEW);
   for (const x of Object.values(G)) { const it = Object.keys(x.ids).map(i => (I.items || {})[i]).find(i => i && i.status === 'ACTIVE' && num(i.qty) > 0); if (!it) continue;
     for (const s of Object.values(x.s)) if (s.p !== '?' && s.n <= 30 && s.r >= 2 && s.first > fresh && s.last >= d14) early.push({ key: x.key, t: x.t, id: Object.keys(x.ids).sort((a, b) => x.ids[b] - x.ids[a])[0], img: it.image || '', p: s.p, n: s.n, r: s.r, first: s.first }); }
-  early.sort((a, b) => b.r / b.n - a.r / a.n);
+  early.sort((a, b) => a.first < b.first ? 1 : -1);
   /* a change of supplier that already happened, in our own orders: the old one against the one in use */
   for (const p of P) { const o = p.s.filter(s => !s.live && s.n >= 50 && s.r >= 3)[0], w = p.s.filter(s => s.live && s.ripe >= 50 && o && s.first > o.first)[0]; if (o && w) proof.push({ key: p.key, t: p.t, a: [o.p, o.r, o.n], b: [w.p, w.r, w.n, w.ripe] }); }
   const top = Math.max(200, ...P.map(p => p.n)), grid = [5, 7, 10, 12, 15, 20, 25, 30, 40, 50, 65, 85, 110, 150, 200, 270, 360, 500, 700, 950, 1300, 1800, 2500, 3500, 5000].filter(n => n <= top * 1.3);
@@ -36271,7 +36271,7 @@ function rbMeter(rows) {
   for (const r of (rows || [])) { let j; try { j = JSON.parse(r.json || '{}'); } catch (e) { continue; }
     const l = (j.dimensionMetrics || []).map(d => { const m = k => (d.metrics || []).find(x => x.metricKey === k) || {}, t = m('RATE'), b = t.benchmark || {}; return { cat: String((d.dimension || {}).name || (d.dimension || {}).value || ''), you: t.value == null ? null : Number(t.value), peer: b.metadata && b.metadata.average != null ? Number(b.metadata.average) : null, rating: String(b.rating || ''), n: Number(m('COUNT').value) || 0, of: Number(m('TRANSACTION_COUNT').value) || 0 }; }).filter(x => x.you !== null);
     const sc = x => /VERY_HIGH/i.test(x.rating) ? 3 : /HIGH/i.test(x.rating) ? 2 : 0; l.sort((a, b) => sc(b) - sc(a) || b.n - a.n);
-    out.push({ account: r.account, kind: r.metric_type, at: r.synced_at, very: l.filter(x => sc(x) === 3).length, high: l.filter(x => sc(x) === 2).length, rows: l.slice(0, 4) }); }
+    out.push({ account: r.account, kind: r.metric_type, at: r.synced_at, none: l.length && l.every(x => /NOT_APPLICABLE/i.test(x.rating) || !x.rating) ? 1 : 0, very: l.filter(x => sc(x) === 3).length, high: l.filter(x => sc(x) === 2).length, rows: l.slice(0, 4) }); }
   return out;
 }
 /* RETBOARD-PURE-END */
@@ -36320,7 +36320,7 @@ async function rbCompute(env) {
   I.alts = {}; for (const a of await rbIn(env, "SELECT * FROM supplier_alts WHERE pid != '0' AND page_exists != 0 AND item_id IN (#)", Object.keys(ids)).catch(() => [])) { (I.alts[a.item_id] = I.alts[a.item_id] || []).push(a); pids[a.pid] = pids[a.pid] || 0; }
   await rbFacts(env, I, Object.keys(pids));
   const b = rbFold(I);
-  const ordr = { clear: 0, watch: 1, done: 2, ok: 3 }; b.blank = [...new Set(b.P.slice().sort((x, y) => ordr[x.st] - ordr[y.st]).flatMap(p => p.s.filter(s => s.live).map(s => s.p)))].filter(x => !I.facts[x]).slice(0, 60);
+  const ordr = { clear: 0, watch: 1, done: 2, ok: 3 }; b.blank = [...new Set(b.P.slice().sort((x, y) => ordr[x.st] - ordr[y.st]).flatMap(p => p.s.filter(s => s.live).map(s => s.p)))].filter(x => { const f = I.facts[x]; return !f || (Number(f.on_sale) && Number(f.ship_uk) !== 0 && !f.ship_kind); }).slice(0, 60);
   for (const p of b.P) p.searched = p.ids.map(id => (I.alts[id] || []).map(a => String(a.found_at || '')).sort().pop() || '').sort().pop() || '';
   const byWeek = {}, wk = d => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - (t.getUTCDay() + 6) % 7); return t.toISOString().slice(0, 10); }, w0 = wk(from) < from ? adtAddDays(wk(from), 7) : from;
   for (const d of days) { const w = wk(d.d); if (w >= w0) (byWeek[w] = byWeek[w] || [w, 0, 0])[1] += Number(d.n); }
@@ -36449,7 +36449,18 @@ async function rbStudyReceive(env, req) {
   return say({ ok: true, kind, id });
 }
 /* once a day: a supplier that is new to a product and already has two returns inside its first thirty orders (each pair told once) */
+/* reads what the board still misses about the suppliers in use. One that gave no answer rests for six hours. */
+async function rbReadSome(env, pids, max) {
+  const k = 'rb:tried', now = Date.now(); let t = {}; try { t = JSON.parse((await env.HOT.get(k)) || '{}') || {}; } catch (e) { t = {}; }
+  for (const p of Object.keys(t)) if (now - t[p] > 6 * 3600000) delete t[p];
+  const due = pids.filter(p => !t[p]).slice(0, max); if (!due.length) return 0;
+  const a = await aeOn(env); if (!a) return 0;
+  for (const p of due) t[p] = now; await env.HOT.put(k, JSON.stringify(t), { expirationTtl: 21600 });
+  let n = 0; for (let i = 0; i < due.length; i += 4) n += (await Promise.all(due.slice(i, i + 4).map(async x => { const f = await aeWatchRead(env, x, a); if (f.exists === null) return 0; if (f.kept) await aeKeep(env, f); return 1; }))).reduce((s, x) => s + x, 0);
+  if (n) await env.HOT.delete(RB_KV); return n;
+}
 async function returnsEarlyWarn(env) {
+  const B0 = await rbBase(env); if (B0.blank.length) await rbReadSome(env, B0.blank, 12).catch(() => 0);
   if (ukHourAt(Date.now(), 'Europe/London') !== 9) return 'returnsEarlyWarn: 09:00 UK only';
   const B = await rbBase(env), at = new Date().toISOString(); let n = 0;
   for (const e of B.early) {
@@ -53115,8 +53126,8 @@ const ROUTES = {
       if (RB_ROLES.indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
       await ensureReturnsSchema(ctx.env);
       const B = await rbBase(ctx.env, ctx.waitUntil, !!p.refresh);
-      /* suppliers in use that the AliExpress connection has never read: six at a time behind the page */
-      if (B.blank.length && ctx.waitUntil) ctx.waitUntil(aeLive(ctx.env, { pids: B.blank }).then(r => Object.keys(r.items).length ? ctx.env.HOT.delete(RB_KV) : null).catch(() => {}));
+      /* suppliers in use that were never read, or read before the delivery type was kept: eight at a time behind the page */
+      if (B.blank.length && ctx.waitUntil) ctx.waitUntil(rbReadSome(ctx.env, B.blank, 8).catch(() => {}));
       const P = await rbOverlay(ctx.env, B), ended = ((await ctx.env.DB.prepare("SELECT key, choice, by_name, at, n0, r0 FROM ret_decisions WHERE ended_at = '' ORDER BY id DESC LIMIT 40").all()).results || []);
       return Object.assign({}, B, { created: undefined, blank: undefined, P, decisions: ended, bar: RB_BAR, can: { decide: !!ctx.user.super || RB_DECIDE.indexOf(ctx.user.role) >= 0 } });
     },

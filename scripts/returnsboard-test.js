@@ -52,6 +52,11 @@ ok(B.P.find(p => p.key === 'Cup').st === 'done' && B.P.find(p => p.key === '99')
 ok(!c.q.some(q => /07700/.test(q[2])), 'no telephone number is shown');
 const Z = A.rbFold(Object.assign({}, I, { facts: { 100: F({ pid: '100', rating: 4.4 }) }, orders: [O('11', 'A', '100', 76), O('99', 'A', '400', 3000)], returns: I.returns.slice(7 + 4).concat([R('11', '100', 'NOT_AS_DESCRIBED \u2014 "very poor quality"'), R('11', '100', 'NOT_AS_DESCRIBED \u2014 "it broke in a day"'), R('11', '100', 'NOT_AS_DESCRIBED'), R('11', '100', 'NOT_AS_DESCRIBED'), R('11', '100', 'DEFECTIVE_ITEM'), R('11', '100', 'NO_LONGER_NEED_ITEM')]) })).P.find(p => p.key === 'Case');
 ok(Z.st === 'clear' && Z.rec[0] === 'sup' && /4\.4 stars/.test(Z.rec[2]), 'poor-quality words and a supplier under the rules: ' + Z.rec.join(' | '));
+/* a new supplier: two returns in its first thirty orders, first used inside 45 days */
+const E = (first) => A.rbFold(Object.assign({}, I, { orders: I.orders.concat([O('11', 'A', '700', 9, first)]), returns: I.returns.concat([R('11', '700', 'DEFECTIVE_ITEM'), R('11', '700', 'DEFECTIVE_ITEM')]) })).early.filter(x => x.p === '700').length;
+ok(E('2026-12-01') === 1 && E('2026-10-01') === 0, 'an early warning is for a supplier that is really new');
+const M = (rating) => A.rbMeter([{ account: 'A', metric_type: 'x', json: JSON.stringify({ dimensionMetrics: [{ dimension: { name: 'C' }, metrics: [{ metricKey: 'RATE', value: '23.81', benchmark: { rating } }] }] }) }])[0];
+ok(M('NOT_APPLICABLE').none === 1 && M('AVERAGE').none === 0 && M('VERY_HIGH').very === 1, 'where eBay gives no judgement, none is shown');
 /* a decision and what came after */
 const d = { id: 1, choice: 'sup', at: '2026-12-20T10:00:00Z', n0: 230, r0: 7 };
 ok(A.rbDecide(c, d, { n: 40, ripe: 0, r: 0 }, B.p0, '2027-01-02').st === 'done' && A.rbDecide(c, d, { n: 40, ripe: 40, r: 6 }, B.p0, '2027-01-02').st === 'clear', 'a decided product leaves the list and comes back when returns do');
