@@ -4016,12 +4016,12 @@ function pvTokens(s) {
 /* 24 Nov: moved so the pulse family runs its seeds again — the mode row has to be SET to live and
    every account's switch written, and a marker from the rehearsal build would skip that family. No
    DDL statement changed with it. */
-const ADTOOL_SCHEMA_VERSION = '2027-01-02.8';   // 2 Jan: biz_marks (Business overview). Before it 2027-01-02.7: traffic_decisions (Accounts traffic page). Before it 2027-01-02.6: ads_decisions (Advertising overview 1). Before it 2027-01-02.5: sales_decisions (Sales analysis). Before it 2027-01-02.4: nothing new, item_risk_ack's own line left the source with its page. Before it 2027-01-02.3: ae_products mark_desc and mark_ship (the shop's own marks). Before it 2027-01-02.2: ae_products store_id, ship_kind and img; ret_decisions, ret_notes, ret_warned, ae_reviews, ae_stores (Product Returns). Before it 2026-12-30.2: 30 Dec: ls_files, ls_data, ls_pics and ls_log (Listing studio). Before it 2026-12-30.1: 30 Dec: hi_candidates done_at (the product is complete) and links_at (its other sellers were searched). Before it: 2026-12-29.1, 29 Dec: ae_products store_rate, opts, lands, hist and hi_supplier_cands.chg. Before it: 2026-12-28.6, 28 Dec: hi_supplier_cands.ship_kind (free delivery or Choice only). Before it: 2026-12-28.5, 28 Dec: adtool_ppc_approval (New item approval). Before it: 2026-12-28.4,   // 28 Dec: sup_swaps (dead links switch by themselves). Before it: 2026-12-28.3, 28 Dec: sup_finds and sup_tries (three supplier links for every active listing). Before it: 2026-12-28.2, 28 Dec: ae_products (the last AliExpress reading of every product) and hi_supplier_cands.read_at. Before it: 2026-12-27.1, 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
+const ADTOOL_SCHEMA_VERSION = '2027-01-02.9';   // 2 Jan: cs_refund_decide (refund box decisions, made at its own site). Before it 2027-01-02.8: biz_marks (Business overview). Before it 2027-01-02.7: traffic_decisions (Accounts traffic page). Before it 2027-01-02.6: ads_decisions (Advertising overview 1). Before it 2027-01-02.5: sales_decisions (Sales analysis). Before it 2027-01-02.4: nothing new, item_risk_ack's own line left the source with its page. Before it 2027-01-02.3: ae_products mark_desc and mark_ship (the shop's own marks). Before it 2027-01-02.2: ae_products store_id, ship_kind and img; ret_decisions, ret_notes, ret_warned, ae_reviews, ae_stores (Product Returns). Before it 2026-12-30.2: 30 Dec: ls_files, ls_data, ls_pics and ls_log (Listing studio). Before it 2026-12-30.1: 30 Dec: hi_candidates done_at (the product is complete) and links_at (its other sellers were searched). Before it: 2026-12-29.1, 29 Dec: ae_products store_rate, opts, lands, hist and hi_supplier_cands.chg. Before it: 2026-12-28.6, 28 Dec: hi_supplier_cands.ship_kind (free delivery or Choice only). Before it: 2026-12-28.5, 28 Dec: adtool_ppc_approval (New item approval). Before it: 2026-12-28.4,   // 28 Dec: sup_swaps (dead links switch by themselves). Before it: 2026-12-28.3, 28 Dec: sup_finds and sup_tries (three supplier links for every active listing). Before it: 2026-12-28.2, 28 Dec: ae_products (the last AliExpress reading of every product) and hi_supplier_cands.read_at. Before it: 2026-12-27.1, 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
 /* the fingerprint of every DDL statement in engine/worker.js, held to this value by the suite */
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '474-d8bf98cc';
+const ADTOOL_SCHEMA_DDL_HASH = '475-0f49f183';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -9408,12 +9408,32 @@ async function returnsCfg(env) {
   const now = new Date(), monthName = now.toLocaleString('en-GB', { month: 'long', timeZone: 'Europe/London' }).toUpperCase();
   return { url: c.returns_bridge_url || '', key: c.returns_bridge_key || '', from: c.returns_sheet_from || '2026-12-01', tabs, mid, midnightTab: c.returns_midnight_tab || monthName };
 }
+/* 2 Jan 2027 (owner: an Arabic line on the refund box): the bridge lets one request in at a time and makes the others wait 25 seconds;
+   then Google refuses them in whatever language it picks that minute (Dutch on 16 Dec, Arabic today), and the page showed
+   that text raw. Now every bridge error is said in English, and a "busy" one is known for what it is: nothing was read or
+   written, so it is safe to try again. cfg.patient = how many more times (set by the background jobs only). */
+/* BRIDGEWORDS-PURE-BEGIN */
+const BRIDGE_BUSY_RE = /lock timeout|holding the lock|vergrendel|\u0645\u0647\u0644\u0629 \u0627\u0644\u062A\u0623\u0645\u064A\u0646|the sheet is busy/i;
+function bridgeWords(s) {
+  s = String(s == null ? '' : s);
+  if (BRIDGE_BUSY_RE.test(s)) return 'the sheet is busy with another job';
+  if (/[\u0370-\u1DFF\u2E80-\uD7FF]/.test(s)) return 'Google Sheets answered with an error of its own';
+  return s;
+}
+/* BRIDGEWORDS-PURE-END */
 async function returnsBridge(cfg, body, ms) {
+  let left = Number(cfg && cfg.patient) || 0;
+  for (;;) {
+    try { return await returnsBridgeOnce(cfg, body, ms); }
+    catch (e) { if (!e || !e.busy || left-- <= 0) throw e; await new Promise(r => setTimeout(r, 4000)); }
+  }
+}
+async function returnsBridgeOnce(cfg, body, ms) {
   if (!cfg.url || !cfg.key) throw new Error('returns bridge not configured (returnsBridgeSet)');
   const r = await fetch(cfg.url, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, redirect: 'follow', body: JSON.stringify(Object.assign({ key: cfg.key }, body)), signal: AbortSignal.timeout(ms || 60000) });
   const t = await r.text();
-  let j; try { j = JSON.parse(t); } catch (e) { throw new Error('bridge answered ' + r.status + ': ' + t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 160)); }
-  if (!j.ok) throw new Error('bridge: ' + String(j.error || 'failed'));
+  let j; try { j = JSON.parse(t); } catch (e) { throw new Error('bridge answered ' + r.status + ': ' + bridgeWords(t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 160))); }
+  if (!j.ok) { const e = new Error('bridge: ' + bridgeWords(j.error || 'failed')); e.busy = BRIDGE_BUSY_RE.test(String(j.error || '')); throw e; }
   return j.result;
 }
 /* 2 Jan 2027 (owner: "January has been added in the same link where December was — start feeding it"): on 1 January every
@@ -10136,8 +10156,8 @@ function csRefundBoxInrWords(x) {
 /* 13 Dec 2026 (owner): "show me the whole process of each approved case before you run it" — a read-only dossier of
    every row picked: the sheet row, eBay's live state of the return / cancellation / order, what the Engine WOULD do
    (the exact eBay call and body) and what it would write back. Nothing is sent anywhere. */
-async function csAutoPreview(env, ids) {
-  const cfg = await returnsCfg(env);
+async function csAutoPreview(env, ids, patient) {
+  const cfg = await returnsCfg(env); cfg.patient = Number(patient) || 0;
   const sheet = await midnightRows(cfg);
   const H = (sheet.headers || []).map(h => String(h || '').replace(/\s+/g, ' ').trim());
   const out = [];
@@ -10439,9 +10459,11 @@ async function csAutoRefundRun(env, opts) {
   const rep = { at: new Date().toISOString(), midnight, mode, only, tab: cfg.midnightTab, looked: 0, refunded: [], waiting: [], urgent: [], disapproved: 0, undecided: 0, errors: [], columns: null };
   const seen = [];   /* every open row read this run, for the refund box (full runs only) */
   if (!cfg.url || !cfg.key) { rep.errors.push('bridge not configured'); return rep; }
+  if (!only) cfg.patient = 3;   /* the hourly run waits its turn: on 2 Jan it gave up on a busy sheet and the box kept an old list */
+  const logRun = () => env.DB.prepare("INSERT INTO cs_auto_runs (kind, at, midnight, mode, report) VALUES ('REFUND', ?1, ?2, ?3, ?4)").bind(rep.at, midnight ? 1 : 0, mode, JSON.stringify(rep).slice(0, 6000)).run().catch(() => {});
   try { rep.columns = await returnsBridge(cfg, { action: 'columns', sheet: 'midnight', tab: cfg.midnightTab, columns: [{ header: CS_AUTO_APPROVAL_COL, options: CS_AUTO_APPROVAL_OPTIONS }, { header: CS_AUTO_RESULT_COL }] }); }
   catch (e) { rep.errors.push('columns: ' + String(e && e.message || e).slice(0, 160)); }
-  let sheet; try { sheet = await midnightRows(cfg); } catch (e) { rep.errors.push('rows: ' + String(e && e.message || e).slice(0, 160)); return rep; }
+  let sheet; try { sheet = await midnightRows(cfg); } catch (e) { rep.errors.push('rows: ' + String(e && e.message || e).slice(0, 160)); await logRun(); return rep; }
   rep.tab = sheet.label; for (const x of sheet.errors) rep.errors.push('rows: ' + x);
   const H = (sheet.headers || []).map(h => String(h || '').replace(/\s+/g, ' ').trim().toUpperCase());
   const col = re => H.findIndex(h => re.test(h));
@@ -10593,9 +10615,14 @@ async function csAutoRefundRun(env, opts) {
     } catch (e) { rep.errors.push(account + ' ' + idVal + ': ' + String(e && e.message || e).slice(0, 160)); await csAutoPut(env, k, Object.assign({}, base, { status: 'FAILED', note: String(e && e.message || e).slice(0, 300) })); }
   }
   /* a tab that is there but did not answer this hour: the box keeps the last complete list rather than losing its rows */
-  if (!only && !sheet.errors.length) await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('cs_refund_sheet', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now')")
-    .bind(JSON.stringify({ at: rep.at, tab: rep.tab, looked: rep.looked, rows: seen.slice(0, 200) })).run().catch(() => {});
-  await env.DB.prepare("INSERT INTO cs_auto_runs (kind, at, midnight, mode, report) VALUES ('REFUND', ?1, ?2, ?3, ?4)").bind(rep.at, midnight ? 1 : 0, mode, JSON.stringify(rep).slice(0, 6000)).run().catch(() => {});
+  if (!only && !sheet.errors.length) {
+    /* a decision pressed in the portal while this run was going is newer than what it read */
+    let was = null; try { was = JSON.parse((await tfFlag(env, 'cs_refund_sheet', '')) || 'null'); } catch (e) { was = null; }
+    for (const o of ((was && was.rows) || [])) if (o.decided_at && o.decided_at >= rep.at) { const n = seen.findIndex(x => String(x.id) === String(o.id)); if (n >= 0) seen[n] = o; }
+    await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('cs_refund_sheet', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now')")
+      .bind(JSON.stringify({ at: rep.at, tab: rep.tab, looked: rep.looked, rows: seen.slice(0, 200) })).run().catch(() => {});
+  }
+  await logRun();
   await flushNotifyQueue(env).catch(() => {});
   return rep;
 }
@@ -10743,7 +10770,7 @@ function csRefundBoxTab(b) { try { return String((JSON.parse((b && b.cols) || '{
 async function csRefundBoxBuild(env, opts) {
   opts = opts || {};
   await ensureCsAutoSchema(env); await ensureRefundBox(env);
-  const cases = await csAutoPreview(env, null);
+  const cases = await csAutoPreview(env, null, opts.patient);
   const cfg = await returnsCfg(env);
   const now = new Date().toISOString(), day = csAutoUkDay(Date.now());
   const rep = { at: now, day, pulled: cases.length, added: 0, refreshed: 0, kept: 0, reopened: [] };
@@ -10864,7 +10891,7 @@ async function csRefundBoxBuild(env, opts) {
 async function csRefundBoxCron(env) {
   const h = csAutoUkHour();
   let buildErr = '';
-  try { await csRefundBoxBuild(env, { notify: h === 23 }); }
+  try { await csRefundBoxBuild(env, { notify: h === 23, patient: 3 }); }
   catch (e) {
     buildErr = String(e && e.message || e).slice(0, 200);
     if (h === 23) { await queueNotify(env, 'management', 'refund_box', '⚠ The 11:30 PM refund box could not read the Midnight sheet (' + buildErr.slice(0, 120) + ') — open the eBay Live Customer Service page and press "Pull now".', 'refundbox:fail:' + csAutoUkDay(Date.now())).catch(() => {}); await flushNotifyQueue(env).catch(() => {}); }
@@ -10898,6 +10925,7 @@ async function csRefundRecon(env, opts) {
     missed: [], cleared_open: [], review: [], waiting_return: [] };
   if (rep.build_error) rep.errors.push('the refund box could not be built this hour: ' + rep.build_error.slice(0, 120));
   if (!cfg.url || !cfg.key) rep.errors.push('the returns bridge is not configured');
+  if (!opts.quiet) cfg.patient = 2;   /* the hourly check waits its turn; "Check now" on the page does not */
   let mid = null;
   if (cfg.url && cfg.key) { try { mid = await midnightRows(cfg); } catch (e) { rep.errors.push('Midnight sheet not read: ' + String(e && e.message || e).slice(0, 120)); } }
   if (mid) {
@@ -11273,8 +11301,82 @@ async function csRefundBoxKick(env, waitUntil, budget) {
   return { sending: rows.length, swept, due, job };
 }
 /* the two-minute cron: a row still waiting when nobody has the page open is finished here (one read when nothing waits) */
+/* 2 Jan 2027 (owner: "proceed things accurately" — the decision pressed on DECEMBER row 261 at 13:05 met a busy sheet and
+   was lost): a press is KEPT first (cs_refund_decide) and written after. One pass at a time reads the sheet once for every
+   decision waiting, then writes each on its own row; a busy sheet only puts it off, and the page's own reads and the
+   two-minute cron carry on until it is written. Only a real reason ends it (already refunded, the row is gone), or 45
+   minutes without an answer. Writes the sheet, never eBay: no money moves here. */
+/* DECIDE-PURE-BEGIN */
+const RD_DEAD_MS = 70000, RD_AGAIN_MS = 12000, RD_GIVEUP_MS = 45 * 60000;
+let REFUND_DECIDE_OK = false;
+async function ensureRefundDecide(env) {
+  if (REFUND_DECIDE_OK) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS cs_refund_decide (id TEXT PRIMARY KEY, decision TEXT DEFAULT '', mgmt INTEGER DEFAULT 0, who TEXT DEFAULT '', email TEXT DEFAULT '', row_no INTEGER DEFAULT 0, tab TEXT DEFAULT '', at TEXT DEFAULT '', tries INTEGER DEFAULT 0, run_at TEXT DEFAULT '', next_at TEXT DEFAULT '', note TEXT DEFAULT '')").run();
+  REFUND_DECIDE_OK = true;
+}
+/* one row of the box's copy of the sheet (cs_refund_sheet); false when it is not listed */
+async function csRefundSheetPatch(env, id, fn) {
+  const row = await env.DB.prepare("SELECT value FROM portal_config WHERE key = 'cs_refund_sheet'").first().catch(() => null);
+  let rec = null; try { rec = JSON.parse((row && row.value) || 'null'); } catch (e) { rec = null; }
+  const x = rec && Array.isArray(rec.rows) ? rec.rows.find(r => String(r.id) === String(id)) : null;
+  if (!x) return false;
+  fn(x);
+  await env.DB.prepare("UPDATE portal_config SET value = ?1, updated_at = datetime('now') WHERE key = 'cs_refund_sheet'").bind(JSON.stringify(rec)).run().catch(() => {});
+  return true;
+}
+const csFinal = (m) => Object.assign(new Error(m), { final: true });
+async function csRefundDecideOne(env, cfg, sheet, q) {
+  const id = String(q.id), dec = q.decision, mgmt = !!Number(q.mgmt);
+  /* full phrases only: the bare word "approved" is inside "Disapproved" */
+  const pick = dec === 'DISAPPROVE' ? ['disapproved'] : (mgmt ? ['approved by m98m'] : ['approved by customer service']);
+  const word = dec === 'DISAPPROVE' ? 'Disapproved' : (mgmt ? 'Approved by M98M' : 'Approved by Customer Service');
+  const H = (sheet.headers || []).map(h => String(h || '').replace(/\s+/g, ' ').trim().toUpperCase());
+  const cId = H.findIndex(h => /^ID NUMBER|ID NO/.test(h)), cAppr = H.indexOf(CS_AUTO_APPROVAL_COL), cRes = H.indexOf(CS_AUTO_RESULT_COL);
+  if (cId < 0 || cAppr < 0) throw csFinal('the ' + sheet.label + ' tab has no ID Number / APPROVAL column');
+  const same = (sheet.rows || []).filter(r => String((r.cells || [])[cId] || '').trim() === id);
+  const hit = same.find(r => r._row === Number(q.row_no) && (!q.tab || r._tab === q.tab)) || same.find(r => r._row === Number(q.row_no)) || same[0];
+  if (!hit) { if (sheet.errors.length) throw new Error('the sheet was not read in full'); throw csFinal('ID ' + id + ' is not on the ' + sheet.label + ' tab any more'); }
+  if (!midCol(hit, cAppr)) throw csFinal('the ' + hit._tab + ' tab has no APPROVAL column');
+  const result = cRes >= 0 ? String((hit.cells || [])[cRes] || '').trim() : '';
+  if (/^REFUNDED|^ALREADY REFUNDED|^REFUND SENT/i.test(result)) throw csFinal('already refunded (' + result.slice(0, 60) + ') — nothing changed');
+  const cells = { [midCol(hit, cAppr)]: { pick, value: word } };
+  if (midCol(hit, cRes)) cells[midCol(hit, cRes)] = (dec === 'DISAPPROVE' ? 'DISAPPROVED' : 'APPROVED') + ' in the portal by ' + q.who + ' · ' + csAutoUk(q.at) + ' UK' + (dec === 'DISAPPROVE' ? ' — no refund' : ' — refunded only on the owner’s Send in the 11:30 PM box');
+  const w = await midnightRowset(cfg, hit._tab, { row: hit._row, cells, guard: { col: midCol(hit, cId), value: id } });
+  if ((w.notes || []).length) throw csFinal(w.notes.join('; ').slice(0, 160));
+  await csRefundSheetPatch(env, id, x => { delete x.pending; delete x.err; delete x.err_at; x.approval = word; x.state = dec === 'DISAPPROVE' ? 'DISAPPROVED' : (x.state === 'REVIEW' ? 'REVIEW' : 'APPROVED'); x.row = hit._row; x.tab = hit._tab; x.by = q.who; x.decided_at = new Date().toISOString(); });
+  await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'REFUND_SHEET_DECIDE', ?2, ?3, ?4, datetime('now'))").bind(String(q.email || ''), ('midnight ' + hit._tab + ' row ' + hit._row + ' ' + id).slice(0, 200), String((hit.cells || [])[cAppr] || '').slice(0, 60), word).run().catch(() => {});
+}
+async function csRefundDecideRunner(env, patient) {
+  await ensureRefundDecide(env);
+  const iso = (ms) => new Date(ms).toISOString();
+  for (let pass = 0; pass < 6; pass++) {
+    const now = Date.now(), dead = iso(now - RD_DEAD_MS), stamp = iso(now) + '#' + Math.random().toString(36).slice(2, 8);
+    /* one pass at a time; each takes every decision that is waiting */
+    const took = await env.DB.prepare("UPDATE cs_refund_decide SET run_at = ?1 WHERE COALESCE(run_at, '') < ?2 AND COALESCE(next_at, '') <= ?3 AND NOT EXISTS (SELECT 1 FROM cs_refund_decide b WHERE b.run_at >= ?2)").bind(stamp, dead, iso(now)).run().catch(() => null);
+    if (!took || !took.meta || !took.meta.changes) return;
+    const rows = ((await env.DB.prepare('SELECT * FROM cs_refund_decide WHERE run_at = ?1 ORDER BY at').bind(stamp).all().catch(() => ({ results: [] }))).results) || [];
+    const cfg = await returnsCfg(env); cfg.patient = Number(patient) || 0;
+    /* a press made on the same row while this one was being written is the newer word: `at` keeps the two apart */
+    const end = async (q, err) => { const d = await env.DB.prepare('DELETE FROM cs_refund_decide WHERE id = ?1 AND at = ?2').bind(q.id, q.at).run().catch(() => null); if (err && d && d.meta && d.meta.changes) await csRefundSheetPatch(env, q.id, x => { delete x.pending; x.err = String(err).slice(0, 200); x.err_at = new Date().toISOString(); }); };
+    const later = async (q, why) => {
+      if (Date.now() - Date.parse(q.at) > RD_GIVEUP_MS) return await end(q, 'the sheet did not answer for 45 minutes (' + String(why).slice(0, 80) + ') — press again');
+      await env.DB.prepare("UPDATE cs_refund_decide SET run_at = '', next_at = ?3, tries = tries + 1, note = ?4 WHERE id = ?1 AND at = ?2").bind(q.id, q.at, iso(Date.now() + RD_AGAIN_MS), String(why).slice(0, 160)).run().catch(() => {});
+    };
+    let sheet = null, bad = '', mark = stamp;
+    try { sheet = await midnightRows(cfg); } catch (e) { bad = String(e && e.message || e); }
+    for (const q of rows) {
+      if (bad) { await later(q, bad); continue; }
+      { const m2 = iso(Date.now()) + stamp.slice(stamp.indexOf('#')); await env.DB.prepare('UPDATE cs_refund_decide SET run_at = ?2 WHERE run_at = ?1').bind(mark, m2).run().catch(() => {}); mark = m2; }   /* still at work */
+      try { await csRefundDecideOne(env, cfg, sheet, q); await end(q); }
+      catch (e) { const m = String(e && e.message || e); if (e && e.final) await end(q, m); else { await later(q, m); if (e && e.busy) bad = m; } }
+    }
+    if (bad) return;
+  }
+}
+/* DECIDE-PURE-END */
 async function csRefundBoxTick(env) {
   await ensureRefundBox(env);
+  await csRefundDecideRunner(env, 2).catch(e => console.log('refund decide', String(e && e.message || e).slice(0, 160)));
   const k = await csRefundBoxKick(env, null, RB_TICK_BUDGET_MS);
   if (k && k.job) await k.job;
 }
@@ -12222,6 +12324,7 @@ async function returnsSheetFeed(env, opts) {
   const cfg = await returnsCfg(env);
   const report = { filed: [], filed_dup: [], midnight: [], midnight_dup: [], errors: [], skipped_no_tab: [] };
   if (!cfg.url || !cfg.key) { report.errors.push('bridge not configured'); return report; }
+  cfg.patient = 2;
   /* the tabs' own dropdown words, read once a run */
   let retInspect = null, midInspect = null;
   const started = Date.now();
@@ -56054,6 +56157,15 @@ const ROUTES = {
         ctx.env.DB.prepare("SELECT ref, row_no, account, kind, title, buyer, status, choice, amount, ebay_amount, cleared_at, order_id, removed_at, removed_by, removed_prev, inr, cols FROM cs_refund_box WHERE cleared_at != '' AND cleared_at >= ?1 ORDER BY cleared_at DESC LIMIT 60").bind(new Date(Date.now() - 30 * 86400000).toISOString()).all().catch(() => ({ results: [] })),
         reconNow ? null : tfFlag(ctx.env, 'cs_refund_recon', '')]);
       const pullRec = J(pullRaw), sheetRec = J(sheetRaw);
+      /* 2 Jan 2027: the decisions pressed here and not on the sheet yet are shown from their own record, and carried on */
+      await ensureRefundDecide(ctx.env).catch(() => {});
+      const dq = ((await ctx.env.DB.prepare('SELECT id, decision, who, at, tries FROM cs_refund_decide').all().catch(() => ({ results: [] }))).results) || [];
+      if (dq.length && ctx.waitUntil) ctx.waitUntil(csRefundDecideRunner(ctx.env, 0).catch(() => {}));
+      for (const x of ((sheetRec && sheetRec.rows) || [])) {
+        const q = dq.find(d => String(d.id) === String(x.id));
+        if (q) { x.pending = { decision: q.decision, by: q.who, at: q.at, tries: Number(q.tries) || 0 }; delete x.err; } else delete x.pending;
+        if (x.err) x.err = bridgeWords(x.err);
+      }
       const inBox = new Set(((inBoxRs && inBoxRs.results) || []).map(x => String(x.ref)));
       /* 14 Dec 2026: a row decided from this box (Approve / Disapprove) stays listed with who decided it until the next
          hourly read of the sheet, so the press shows here as well as on the sheet */
@@ -56131,51 +56243,16 @@ const ROUTES = {
       const id = String(p.id || '').trim(), rowHint = Number(p.row) || 0, dec = String(p.decision || '').toUpperCase();
       if (!id) throw new Error('SAY: which row? (its ID Number)');
       if (dec !== 'APPROVE' && dec !== 'DISAPPROVE') throw new Error('SAY: Approve or Disapprove');
-      const env = ctx.env, who = String(ctx.user.name || ctx.email || ''), email = String(ctx.email || '');
-      const mgmt = ctx.user.role === 'Management' || !!ctx.user.super;
-      /* full phrases only: the bare word "approved" is inside "Disapproved" */
-      const pick = dec === 'DISAPPROVE' ? ['disapproved'] : (mgmt ? ['approved by m98m'] : ['approved by customer service']);
-      const word = dec === 'DISAPPROVE' ? 'Disapproved' : (mgmt ? 'Approved by M98M' : 'Approved by Customer Service');
-      /* the box's copy of the sheet (cs_refund_sheet) learns the decision at once, and again when the cell is written */
-      const patch = async (fn) => {
-        const row = await env.DB.prepare("SELECT value FROM portal_config WHERE key = 'cs_refund_sheet'").first().catch(() => null);
-        let rec = null; try { rec = JSON.parse((row && row.value) || 'null'); } catch (e) { rec = null; }
-        const x = rec && Array.isArray(rec.rows) ? rec.rows.find(r => String(r.id) === id) : null;
-        if (!x) return false;
-        fn(x);
-        await env.DB.prepare("UPDATE portal_config SET value = ?1, updated_at = datetime('now') WHERE key = 'cs_refund_sheet'").bind(JSON.stringify(rec)).run().catch(() => {});
-        return true;
-      };
-      let tabHint = '';
-      const listed = await patch(x => { tabHint = String(x.tab || ''); x.pending = { decision: dec, by: who, at: new Date().toISOString() }; delete x.err; });
-      if (!listed) throw new Error('SAY: that row is not in the box’s copy of the sheet — press Pull now, then decide');
-      const run = async () => {
-        try {
-          const cfg = await returnsCfg(env);
-          const sheet = await midnightRows(cfg);
-          const H = (sheet.headers || []).map(h => String(h || '').replace(/\s+/g, ' ').trim().toUpperCase());
-          const cId = H.findIndex(h => /^ID NUMBER|ID NO/.test(h)), cAppr = H.indexOf(CS_AUTO_APPROVAL_COL), cRes = H.indexOf(CS_AUTO_RESULT_COL);
-          if (cId < 0 || cAppr < 0) throw new Error('the ' + sheet.label + ' tab has no ID Number / APPROVAL column');
-          const same = (sheet.rows || []).filter(r => String((r.cells || [])[cId] || '').trim() === id);
-          const hit = same.find(r => r._row === rowHint && (!tabHint || r._tab === tabHint)) || same.find(r => r._row === rowHint) || same[0];
-          if (!hit) throw new Error(sheet.errors.length ? 'the sheet was not read in full (' + sheet.errors.join(' · ').slice(0, 100) + ') — press again in a minute' : 'ID ' + id + ' is not on the ' + sheet.label + ' tab any more');
-          if (!midCol(hit, cAppr)) throw new Error('the ' + hit._tab + ' tab has no APPROVAL column');
-          const result = cRes >= 0 ? String((hit.cells || [])[cRes] || '').trim() : '';
-          if (/^REFUNDED|^ALREADY REFUNDED|^REFUND SENT/i.test(result)) throw new Error('already refunded (' + result.slice(0, 60) + ') — nothing changed');
-          const stamp = csAutoUk(new Date().toISOString());
-          const cells = { [midCol(hit, cAppr)]: { pick, value: word } };
-          if (midCol(hit, cRes)) cells[midCol(hit, cRes)] = (dec === 'DISAPPROVE' ? 'DISAPPROVED' : 'APPROVED') + ' in the portal by ' + who + ' · ' + stamp + ' UK' + (dec === 'DISAPPROVE' ? ' — no refund' : ' — refunded only on the owner’s Send in the 11:30 PM box');
-          const w = await midnightRowset(cfg, hit._tab, { row: hit._row, cells, guard: { col: midCol(hit, cId), value: id } });
-          if ((w.notes || []).length) throw new Error(w.notes.join('; ').slice(0, 160));
-          await patch(x => { delete x.pending; delete x.err; x.approval = word; x.state = dec === 'DISAPPROVE' ? 'DISAPPROVED' : (x.state === 'REVIEW' ? 'REVIEW' : 'APPROVED'); x.row = hit._row; x.tab = hit._tab; x.by = who; x.decided_at = new Date().toISOString(); });
-          await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'REFUND_SHEET_DECIDE', ?2, ?3, ?4, datetime('now'))").bind(email, ('midnight ' + hit._tab + ' row ' + hit._row + ' ' + id).slice(0, 200), String((hit.cells || [])[cAppr] || '').slice(0, 60), word).run().catch(() => {});
-        } catch (e) {
-          const msg = String(e && e.message || e).slice(0, 200);
-          await patch(x => { delete x.pending; x.err = msg; x.err_at = new Date().toISOString(); });
-        }
-      };
+      const env = ctx.env, who = String(ctx.user.name || ctx.email || '');
+      await ensureRefundDecide(env);
+      let tab = '';
+      if (!await csRefundSheetPatch(env, id, x => { tab = String(x.tab || ''); delete x.pending; delete x.err; delete x.err_at; })) throw new Error('SAY: that row is not in the box’s copy of the sheet — press Pull now, then decide');
+      /* kept first, written after (csRefundDecideRunner): a busy sheet puts a decision off, it never loses it */
+      await env.DB.prepare("INSERT INTO cs_refund_decide (id, decision, mgmt, who, email, row_no, tab, at, tries, run_at, next_at, note) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, '', '', '') ON CONFLICT(id) DO UPDATE SET decision = ?2, mgmt = ?3, who = ?4, email = ?5, row_no = ?6, tab = ?7, at = ?8, tries = 0, run_at = '', next_at = '', note = ''")
+        .bind(id, dec, ctx.user.role === 'Management' || !!ctx.user.super ? 1 : 0, who, String(ctx.email || ''), rowHint, tab, new Date().toISOString()).run();
+      const run = () => csRefundDecideRunner(env, 0).catch(e => console.log('refund decide', String(e && e.message || e).slice(0, 160)));
       if (ctx.waitUntil) ctx.waitUntil(run()); else await run();
-      return { started: true, id, decision: dec, word };
+      return { started: true, id, decision: dec };
     },
   },
   /* 13 Dec 2026 (owner): the "Ask eBay to step in" box. {} = the list (and a few seconds of any check still running);

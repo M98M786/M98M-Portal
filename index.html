@@ -1142,7 +1142,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270102-1244';
+var BUILD = '20270102-1313';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -25585,16 +25585,16 @@ VIEW_CSS.push(
       api('csRefundBox', {}).then(function (r) {
         if (ep === CXAR.ep) { CXAR.data = r; }
         var x = (((r.sheet || {}).rows) || []).filter(function (y) { return String(y.id) === String(id); })[0];
-        var over = !x || !x.pending || n >= 25;
+        var over = !x || !x.pending || n >= 60;
         if (over) {
           delete CXAR.dec[id];
           if (x && x.err) { toast('Not written on the sheet: ' + x.err); }
           else if (x && !x.pending) { toast((decision === 'DISAPPROVE' ? 'Disapproved' : 'Approved') + ' — written on the Midnight sheet, ' + (x.tab ? x.tab + ' ' : '') + 'row ' + x.row); }
           else if (!x) { toast('Done — the row has moved on (refresh if it does not show)'); }
-          else { toast('Still writing — the row shows the result when the sheet answers'); }
+          else { toast('The sheet is still busy. Your decision is kept and the Engine writes it by itself'); }
         }
         cxArPaint();
-        if (!over) { setTimeout(tick, 3000); }
+        if (!over) { setTimeout(tick, n < 25 ? 3000 : 15000); }
       }).catch(function () { if (n < 25) { setTimeout(tick, 3000); } else { delete CXAR.dec[id]; cxArPaint(); } });
     };
     setTimeout(tick, 2500);
@@ -25618,7 +25618,7 @@ VIEW_CSS.push(
     lst.slice(0, CXAR.sheetAll ? lst.length : 8).forEach(function (x) {
       var isOrd = /^\d{2}-\d{5}-\d{5}$/.test(String(x.id || ''));
       var busy = x.pending || CXAR.dec[x.id];
-      var st = busy ? ['Writing “' + ((busy.decision || busy) === 'DISAPPROVE' ? 'Disapproved' : 'Approved') + '” on the sheet…', '#58a6ff']
+      var st = busy ? ['Writing “' + ((busy.decision || busy) === 'DISAPPROVE' ? 'Disapproved' : 'Approved') + '” on the sheet…' + (x.pending && x.pending.tries ? ' The sheet is busy; your decision is kept and written as soon as it is free.' : ''), '#58a6ff']
         : x.state === 'URGENT' ? ['Decide now — eBay deadline in ' + x.hours + ' h', '#f85149']
         : x.state === 'REVIEW' ? ['A person checks it: ' + (x.why || 'see the sheet'), '#f85149']
         : x.state === 'APPROVED' ? ['Approved — joins this box at 23:30 UK (or press Pull now)', '#3fb950']
@@ -37023,7 +37023,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         { h: 'Before you decide', items: [
           '<b>Buyer cancellations are decided by the Engine at UK midnight</b> (its live switch was on when read on 22 December): not yet ordered on AliExpress = accepted, with at most 2 a day per account; already ordered = declined and the buyer told. A request close to eBay\u2019s deadline is decided at once, even over the 2.',
           '<b>No refund leaves by itself.</b> A row approved on the Midnight sheet waits in the refund box, rebuilt every hour, until Management or the Team Lead presses Send.',
-          '<b>Midnight Return Tasks has one tab a month.</b> New rows go on this month\u2019s tab (UK date). The refund box, the hourly check and the Approve / Disapprove boxes read <b>this month\u2019s tab and last month\u2019s</b>, and every answer is written on the tab the row is on. Before the 1st, copy the last tab, name it with the new month in capitals and empty its rows. Until that is done new rows go on last month\u2019s tab, and Management gets a bell once a day.'] }
+          '<b>Midnight Return Tasks has one tab a month.</b> New rows go on this month\u2019s tab (UK date). The refund box, the hourly check and the Approve / Disapprove boxes read <b>this month\u2019s tab and last month\u2019s</b>, and every answer is written on the tab the row is on. Before the 1st, copy the last tab, name it with the new month in capitals and empty its rows. Until that is done new rows go on last month\u2019s tab, and Management gets a bell once a day.',
+          'A press of <b>Approve</b> or <b>Disapprove</b> is kept at once and written on the sheet after. If the sheet is busy the Engine tries again by itself, every two minutes even with the page closed, for up to 45 minutes. Nobody needs to press twice unless the row says so.'] }
       ],
       what: 'Every buyer message on every account, with the whole conversation, the reply the system would send, and the reply the team actually sent.',
       who: 'Management, Ops Head, Team Lead, CS \u2014 all of them in full', source: 'eBay\u2019s own messaging API, every account, every 2 to 30 minutes',
