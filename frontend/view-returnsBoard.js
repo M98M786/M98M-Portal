@@ -86,7 +86,7 @@
       (show.length ? '<div class="rb-sp">' + show.map(function (x) { return spareCard(p, x, can); }).join('') + '</div>' : '') +
       (l.length > 3 ? '<div style="margin-top:10px">' + btn('data-rb-all="1"', S.all ? 'Show the first 3' : 'Show all ' + l.length) + '</div>' : '') +
       '<details><summary>Your supplier rules</summary><ul><li>Rating 4.5 to 5, 500 or more sold, and Choice with free delivery from \u00a38 (or free delivery). A product that costs \u00a38 or more may charge for delivery.</li><li>Reviews: the 1, 2 and 3 star ones are read first, then the newest. Delivery complaints or quality complaints over 3% of all ratings, or 2 or more making over 5% of the last 90 days, rule a supplier out.</li>' +
-      '<li>If none passes, the seller itself is studied: 92% positive, 10,000 sold in the store, steady sales of 8,000 a month, and good reviews on its other products. The reason is then written on the card.</li><li>AliExpress does not show what a store sells in a month. The portal counts it from two readings at least a week apart.</li></ul></details>';
+      '<li>Until its reviews are read, a supplier can pass on the shop\u2019s own AliExpress marks: 4.5 or more for delivery and for \u201citem as described\u201d. The card then says so.</li><li>If none passes, the seller itself is studied: 92% positive, 10,000 sold in the store, steady sales of 8,000 a month, and good reviews on its other products. The reason is then written on the card.</li><li>AliExpress does not show what a store sells in a month. The portal counts it from two readings at least a week apart.</li></ul></details>';
   }
   function words(p) {
     var L = S.ls[p.key]; if (!p.themes.length) { return ''; }

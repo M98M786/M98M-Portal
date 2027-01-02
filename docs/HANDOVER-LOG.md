@@ -4909,7 +4909,7 @@ the three cheapest; reviews studied for delivery and quality, the recent ones mo
 sold, 8,000 to 10,000 a month, its other products' reviews), with the reason and the ticked boxes shown.
 
 **Engine.** `RETBOARD-PURE` block (rbFold, rbChecks, rbSpares, rbDecide, rbMeter ...; `node scripts/returnsboard-test.js`). Routes `returnsBoard` (KV
-ten minutes, decisions read live on top), `returnsDecide`, `returnsNote`, `returnsFind` (haSupFind by photo, then rbMoreFind: every look-alike of both photos, the best sold read, 4.5+ and 500+ sold kept (a search by the title's words was tried and dropped: it brought other designs); filed by splFileAlts), `returnsUse` (supplierAltPick
+ten minutes, decisions read live on top), `returnsDecide`, `returnsNote`, `returnsFind` (haSupFind by photo, then rbMoreFind: every look-alike of both photos, the best sold read, 4.5+ and 500+ sold kept; filed by splFileAlts), `returnsSearch` (the connection's word search, 50 a page, most sold first; files nothing) and `returnsAdd` (files the ones whose photo a person compared), `returnsUse` (supplierAltPick
 for every live listing of the product; "main" also writes item_links, which the order book reads first), `returnsListing` (GetItem, a day in KV),
 `supplierStudyQueue` (splkey, at most 40 readings a day) and `POST /hi/sup` with a one-off token. `/hi/js/sup.mjs` reads a product's reviews (1, 2 and 3
 stars first, then the newest) or a store's feedback and products. `returnsEarlyWarn` rides the :33 slot, working in the 09:00 UK hour. Tables:

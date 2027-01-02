@@ -1471,7 +1471,7 @@
         { h: 'Your supplier rules (2 January 2027)', rows: [
           ['First choice', 'Rating <b>4.5 to 5</b>, <b>500 or more sold</b>, and Choice with free delivery from \u00a38 (or free delivery). The three cheapest that pass come first.'],
           ['Product of \u00a38 or more', 'The delivery rule is set aside.'],
-          ['Reviews', 'The 1, 2 and 3 star reviews are read first, then the newest. <b>Delivery</b> and <b>quality</b> complaints rule a supplier out when they are 3 or more and over 3% of all ratings, or 2 or more and over 5% of the last 90 days.'],
+          ['Reviews', 'The 1, 2 and 3 star reviews are read first, then the newest. <b>Delivery</b> and <b>quality</b> complaints rule a supplier out when they are 3 or more and over 3% of all ratings, or 2 or more and over 5% of the last 90 days. Until they are read, the shop\u2019s own marks from the AliExpress connection stand in: 4.5 or more for delivery speed and for \u201citem as described\u201d. The card then says \u201cPasses, by the shop\u2019s marks\u201d.'],
           ['Only if nothing passes', 'The seller is studied: <b>92% positive</b>, <b>10,000 sold</b> in the store (more sold comes first), steady sales of about <b>8,000 a month</b>, and good reviews on its other products. The reason and the ticked boxes stand on the card.'],
           ['What AliExpress does not show', 'A store\u2019s monthly sales. The portal counts them from two readings at least a week apart; until then the box shows a question mark.'],
           ['Same product', 'A supplier with the same photo counts as the same. A look-alike needs a person to tick that the photos were compared.'] ] },

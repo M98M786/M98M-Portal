@@ -1503,7 +1503,7 @@ function aeProductOf(r) {
   const marks = [store.item_as_described_rating, store.communication_rating, store.shipping_speed_rating].map(aeNum).filter(x => x > 0);
   return { id: String(b.product_id || ''), title: String(b.subject || ''), state: String(b.product_status_type || ''), sold: String(b.sales_count === undefined ? '' : b.sales_count),
     rating: aeNum(b.avg_evaluation_rating), reviews: aeNum(b.evaluation_count), store: String(store.store_name || ''), store_id: String(store.store_id || ''),
-    store_rate: marks.length ? Math.round(marks.reduce((n, x) => n + x, 0) / marks.length * 100) / 100 : null,
+    store_rate: marks.length ? Math.round(marks.reduce((n, x) => n + x, 0) / marks.length * 100) / 100 : null, mark_desc: aeNum(store.item_as_described_rating) || 0, mark_ship: aeNum(store.shipping_speed_rating) || 0,
     img: String(media.image_urls || '').split(';')[0] || '', imgs: String(media.image_urls || '').split(';').filter(Boolean).slice(0, 8), skus };
 }
 /* 28 Dec 2026, evening (owner: "target only the suppliers that give free delivery in Choice, or free delivery outside it").
@@ -1580,7 +1580,7 @@ function aeFaceOf(pid, r, delivery, at) {
      of the ones in stock; and every country the goods leave from (GB first) */
   const known = r.skus.filter(s => s.stock !== null), has = known.filter(s => s.stock > 0), ship = aeShipFace(delivery);
   const lands = [...new Set(has.map(s => s.from).concat([aeLand(ship.from)]).filter(Boolean))].sort((x, y) => (y === 'GB') - (x === 'GB') || (x < y ? -1 : 1));
-  return { pid, at, exists: true, store_rate: r.store_rate || null, store_id: r.store_id || '', opts: known.length, opts_out: known.length - has.length, opts_low: has.filter(s => s.stock < 5).length, opt_min: has.length ? Math.min(...has.map(s => s.stock)) : 0, lands, on_sale: live, title: r.title, img: r.img, imgs: r.imgs || [], store: r.store, rating: r.rating > 0 ? r.rating : null, reviews: r.reviews, sold: aeNum(String(r.sold).replace(/[+,]/g, '')), sold_text: r.sold,
+  return { pid, at, exists: true, store_rate: r.store_rate || null, mark_desc: r.mark_desc || 0, mark_ship: r.mark_ship || 0, store_id: r.store_id || '', opts: known.length, opts_out: known.length - has.length, opts_low: has.filter(s => s.stock < 5).length, opt_min: has.length ? Math.min(...has.map(s => s.stock)) : 0, lands, on_sale: live, title: r.title, img: r.img, imgs: r.imgs || [], store: r.store, rating: r.rating > 0 ? r.rating : null, reviews: r.reviews, sold: aeNum(String(r.sold).replace(/[+,]/g, '')), sold_text: r.sold,
     price: low ? low.price : null, price_to: high ? high.price : null, cur: low ? low.cur : '', option: low ? low.name : '', sku_id: low ? low.sku_id : '', options: r.skus.length,
     stock: r.skus.reduce((n, s) => n + (s.stock || 0), 0), ...ship };
 }
@@ -1826,7 +1826,7 @@ async function aeShip(env, a, pid, skuId) {
    shows a supplier link shows this row, so no two pages can differ. Delivery that was not asked keeps what stood before. */
 async function aeKeep(env, f) {
   try {
-    await env.DB.prepare("INSERT INTO ae_products (pid, at, on_sale, price, price_to, stock, ship_uk, ship, days, rating, sold_text, title, store_rate, opts, opts_out, opts_low, opt_min, lands, hist, store_id, ship_kind, img) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22) ON CONFLICT(pid) DO UPDATE SET at = ?2, on_sale = ?3, img = CASE WHEN ?22 != '' THEN ?22 ELSE img END, " +
+    await env.DB.prepare("INSERT INTO ae_products (pid, at, on_sale, price, price_to, stock, ship_uk, ship, days, rating, sold_text, title, store_rate, opts, opts_out, opts_low, opt_min, lands, hist, store_id, ship_kind, img, mark_desc, mark_ship) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24) ON CONFLICT(pid) DO UPDATE SET at = ?2, on_sale = ?3, mark_desc = CASE WHEN ?23 > 0 THEN ?23 ELSE mark_desc END, mark_ship = CASE WHEN ?24 > 0 THEN ?24 ELSE mark_ship END, img = CASE WHEN ?22 != '' THEN ?22 ELSE img END, " +
       "store_id = CASE WHEN ?20 != '' THEN ?20 ELSE store_id END, ship_kind = CASE WHEN ?7 >= 0 THEN ?21 ELSE ship_kind END, " +
       "price = ?4, price_to = ?5, stock = ?6, ship_uk = CASE WHEN ?7 >= 0 THEN ?7 ELSE ship_uk END, ship = CASE WHEN ?7 >= 0 THEN ?8 ELSE ship END, days = CASE WHEN ?7 >= 0 THEN ?9 ELSE days END, rating = ?10, sold_text = ?11, title = CASE WHEN ?12 != '' THEN ?12 ELSE title END, " +
       /* one point a day; a product read before 29 Dec 2026 starts its history with the reading that stood */
@@ -1834,7 +1834,7 @@ async function aeKeep(env, f) {
       "hist = CASE WHEN ?19 = '' OR instr(hist, substr(?19, 1, 9)) > 0 THEN hist ELSE substr((CASE WHEN hist = '' AND on_sale = 1 AND price > 0 AND substr(at, 3, 8) != substr(?19, 1, 8) THEN substr(at, 3, 8) || ':' || CAST(replace(replace(sold_text, ',', ''), '+', '') AS INTEGER) || ':' || price || ':' || MAX(stock, 0) || ';' ELSE hist END) || ?19, -900) END")
       .bind(String(f.pid), f.at, f.exists && f.on_sale ? 1 : 0, f.price || 0, f.price_to || f.price || 0, f.exists ? Number(f.stock) || 0 : 0, f.ship_uk === true ? 1 : f.ship_uk === false ? 0 : -1, f.ship || 0,
         f.days_min !== null && f.days_min !== undefined && f.days_max ? f.days_min + '\u2013' + f.days_max : '', f.rating || 0, String(f.sold_text || '').slice(0, 20), String(f.title || '').slice(0, 200),
-        f.store_rate || 0, Number(f.opts) || 0, Number(f.opts_out) || 0, Number(f.opts_low) || 0, Number(f.opt_min) || 0, (f.lands || []).join(',').slice(0, 40), aePoint(f), String(f.store_id || ''), f.ship_uk === null || f.ship_uk === undefined ? '' : aeShipKind(f), String(f.img || '').slice(0, 300)).run();
+        f.store_rate || 0, Number(f.opts) || 0, Number(f.opts_out) || 0, Number(f.opts_low) || 0, Number(f.opt_min) || 0, (f.lands || []).join(',').slice(0, 40), aePoint(f), String(f.store_id || ''), f.ship_uk === null || f.ship_uk === undefined ? '' : aeShipKind(f), String(f.img || '').slice(0, 300), Number(f.mark_desc) || 0, Number(f.mark_ship) || 0).run();
     const h = HOTMEM.get('ae:shelf'); if (h) h.v[String(f.pid)] = { price: f.exists && f.on_sale ? f.price || 0 : 0, price_to: f.price_to || 0, on: f.exists && f.on_sale ? 1 : 0, at: f.at };
   } catch (e) { /* the reading itself still answers whoever asked */ }
 }
@@ -2502,7 +2502,7 @@ async function aeFillSearch(env, a, words, page, sort, raw) {
   const j = await aeCall(env, 'aliexpress.ds.text.search', q, a), r = aeInner(j), d = r && r.data !== undefined && r.data !== null ? r.data : r;
   const hits = aeList(d && d.products !== undefined ? d.products : d).map(x => ({ pid: String(x.itemId || x.product_id || '').replace(/\D/g, '') || aePid(x.itemUrl), title: String(x.title || x.product_title || ''),
     img: String(x.itemMainPic || x.product_main_image_url || '').replace(/^\/\//, 'https://'), price: aeNum(x.targetSalePrice !== undefined ? x.targetSalePrice : x.salePrice),
-    cur: String(x.targetSalePriceCurrency || x.targetOriginalPriceCurrency || x.salePriceCurrency || '')})).filter(x => x.pid);
+    cur: String(x.targetSalePriceCurrency || x.targetOriginalPriceCurrency || x.salePriceCurrency || ''), rating: aeNum(x.score) || 0, sold: Number(String(x.orders || '').replace(/[^\d]/g, '')) || 0 })).filter(x => x.pid);
   return raw ? { hits, raw: JSON.stringify(j).slice(0, 1800) } : { hits };
 }
 async function aeFillWords(env, p, who) {
@@ -4005,12 +4005,12 @@ function pvTokens(s) {
 /* 24 Nov: moved so the pulse family runs its seeds again — the mode row has to be SET to live and
    every account's switch written, and a marker from the rehearsal build would skip that family. No
    DDL statement changed with it. */
-const ADTOOL_SCHEMA_VERSION = '2027-01-02.2';   // 2 Jan: ae_products store_id, ship_kind and img; ret_decisions, ret_notes, ret_warned, ae_reviews, ae_stores (Product Returns). Before it 2026-12-30.2: 30 Dec: ls_files, ls_data, ls_pics and ls_log (Listing studio). Before it 2026-12-30.1: 30 Dec: hi_candidates done_at (the product is complete) and links_at (its other sellers were searched). Before it: 2026-12-29.1, 29 Dec: ae_products store_rate, opts, lands, hist and hi_supplier_cands.chg. Before it: 2026-12-28.6, 28 Dec: hi_supplier_cands.ship_kind (free delivery or Choice only). Before it: 2026-12-28.5, 28 Dec: adtool_ppc_approval (New item approval). Before it: 2026-12-28.4,   // 28 Dec: sup_swaps (dead links switch by themselves). Before it: 2026-12-28.3, 28 Dec: sup_finds and sup_tries (three supplier links for every active listing). Before it: 2026-12-28.2, 28 Dec: ae_products (the last AliExpress reading of every product) and hi_supplier_cands.read_at. Before it: 2026-12-27.1, 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
+const ADTOOL_SCHEMA_VERSION = '2027-01-02.3';   // 2 Jan: ae_products mark_desc and mark_ship (the shop's own marks). Before it 2027-01-02.2: ae_products store_id, ship_kind and img; ret_decisions, ret_notes, ret_warned, ae_reviews, ae_stores (Product Returns). Before it 2026-12-30.2: 30 Dec: ls_files, ls_data, ls_pics and ls_log (Listing studio). Before it 2026-12-30.1: 30 Dec: hi_candidates done_at (the product is complete) and links_at (its other sellers were searched). Before it: 2026-12-29.1, 29 Dec: ae_products store_rate, opts, lands, hist and hi_supplier_cands.chg. Before it: 2026-12-28.6, 28 Dec: hi_supplier_cands.ship_kind (free delivery or Choice only). Before it: 2026-12-28.5, 28 Dec: adtool_ppc_approval (New item approval). Before it: 2026-12-28.4,   // 28 Dec: sup_swaps (dead links switch by themselves). Before it: 2026-12-28.3, 28 Dec: sup_finds and sup_tries (three supplier links for every active listing). Before it: 2026-12-28.2, 28 Dec: ae_products (the last AliExpress reading of every product) and hi_supplier_cands.read_at. Before it: 2026-12-27.1, 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
 /* the fingerprint of every DDL statement in engine/worker.js, held to this value by the suite */
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '467-e55bee3e';
+const ADTOOL_SCHEMA_DDL_HASH = '469-96dd09ff';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -4041,7 +4041,7 @@ async function adtSchemaMarked(env) {
    already holds everything of that version, so only what came after it is sent, and the marker follows. Any other marker
    takes the full pass above. WITH EVERY BUMP: put the new statements in `sql` and the versions left behind in `from`, or
    empty both. */
-const ADTOOL_SCHEMA_STEP = { from: ['2026-12-30.1'], sql: () => LS_DDL };
+const ADTOOL_SCHEMA_STEP = { from: ['2027-01-02.2'], sql: () => AE_MORE_DDL.filter(q => / mark_/.test(q)) };
 let ADTOOL_SCHEMA_STEPPING = null;
 function adtSchemaStep(env) {
   return ADTOOL_SCHEMA_STEPPING || (ADTOOL_SCHEMA_STEPPING = (async () => {
@@ -36144,13 +36144,16 @@ function rbChecks(f, v, t) {
   const uk = Number(f.ship_uk), free = uk === 1 && (kind === 'free' || (!kind && fee === 0)), ch = uk === 1 && kind === 'choice';
   r.push(['Free delivery', uk === 0 ? 'n' : uk !== 1 ? 'u' : ch || free || cost >= RB_BAR.over ? 'y' : kind ? 'n' : 'u', uk === 0 ? 'does not deliver to the UK' : uk !== 1 || !(ch || free || cost >= RB_BAR.over || kind) ? 'not read yet' : ch ? 'Choice, free from \u00a38' : free ? 'free' : (fee ? '\u00a3' + fee.toFixed(2) + ' delivery' : 'delivery is charged') + (cost >= RB_BAR.over ? ', costs over \u00a38' : '')]);
   const read = v && Number(v.n_read) > 0, view = read ? Object.assign({ total: Math.max(Number(v.n_total) || 0, Number(v.n_read) || 0) }, v) : null;
-  r.push(read ? rbTalk(view, 'deliv', 'Delivery complaints') : ['Delivery complaints', 'u', 'not read yet']);
-  r.push(read ? rbTalk(view, 'qual', 'Quality complaints') : ['Quality complaints', 'u', 'not read yet']);
+  /* 2 Jan 2027 (owner: "use the API"): the connection has no review text, but it has the shop's marks out of 5 for delivery speed and for
+     "item as described". Both 4.5 or more stand in until the product's own reviews are read; a lower mark leaves the question open. */
+  const md = Number(f.mark_desc) || 0, ms = Number(f.mark_ship) || 0, marks = !read && md >= RB_BAR.rating && ms >= RB_BAR.rating;
+  r.push(read ? rbTalk(view, 'deliv', 'Delivery complaints') : ['Delivery complaints', marks ? 'y' : 'u', ms ? 'shop\u2019s delivery mark ' + ms + ' of 5' : 'not read yet']);
+  r.push(read ? rbTalk(view, 'qual', 'Quality complaints') : ['Quality complaints', marks ? 'y' : 'u', md ? 'shop\u2019s \u201cas described\u201d mark ' + md + ' of 5' : 'not read yet']);
   const rule = r.slice(0, 3), talk = r.slice(3), bad = l => l.some(x => x[1] === 'n'), open = l => l.some(x => x[1] === 'u'), stop = bad(talk) || uk === 0;
   const p = String(f.hist || '').split(';').map(x => x.split(':')).filter(x => x.length === 4 && Number(x[3]) > 0), k = p.map(x => Number(x[3])), days = p.length > 1 ? Math.round((Date.parse('20' + p[p.length - 1][0]) - Date.parse('20' + p[0][0])) / 864e5) : 0, falls = k.map((x, i) => i ? k[i - 1] - x : 0), fall = falls.filter(x => x > 0).reduce((a, b) => a + b, 0);
   const daily = k.length < 3 ? 'too few readings yet' : falls.some(x => x > Math.max(60, sold * 0.03)) ? 'one big jump, not clear' : falls.some(x => x < 0) ? 'the seller refilled the stock' : fall > 0 ? 'stock fell ' + fall + ' in ' + days + ' days' : 'no change in ' + days + ' days';
-  const out = { rows: r, sold, daily, days: String(f.days || '').replace(/\u2013/g, ' to '), stop: stop ? 1 : 0, by: 'rule', seller: [], big: t ? Number(t.sold) || 0 : 0 };
-  if (!bad(rule) || stop) return Object.assign(out, stop ? { res: 'n', say: bad(talk) ? 'Buyers complain' : 'Fails a rule', ok: 0 } : open(rule) ? { res: 'u', say: 'Not proven yet', ok: 0 } : open(talk) ? { res: 'u', say: 'Reviews not read yet', ok: 0 } : { res: 'y', say: 'Passes your rules', ok: 1 });
+  const out = { rows: r, sold, daily, days: String(f.days || '').replace(/\u2013/g, ' to '), stop: stop ? 1 : 0, by: marks ? 'marks' : 'rule', seller: [], big: t ? Number(t.sold) || 0 : 0 };
+  if (!bad(rule) || stop) return Object.assign(out, stop ? { res: 'n', say: bad(talk) ? 'Buyers complain' : 'Fails a rule', ok: 0 } : open(rule) ? { res: 'u', say: 'Not proven yet', ok: 0 } : open(talk) ? { res: 'u', say: 'Reviews not read yet', ok: 0 } : { res: 'y', say: marks ? 'Passes, by the shop\u2019s marks' : 'Passes your rules', ok: 1 });
   /* outside the first rules: the seller has to carry it */
   if (!t || !Number(t.pos)) return Object.assign(out, { res: 'n', say: 'Fails a rule', ok: 0 });
   const sv = { total: Number(t.n_rev) || 0, recent: Number(t.recent) || 0, deliv: t.deliv, qual: t.qual, recent_deliv: t.recent_deliv, recent_qual: t.recent_qual }, mon = rbMonth(t.hist), S = [];
@@ -36161,7 +36164,7 @@ function rbChecks(f, v, t) {
   out.seller = S; out.by = 'seller';
   const no = S.filter(x => x[1] === 'n'), miss = rule.filter(x => x[1] === 'n').map(x => x[2]);
   if (no.length) return Object.assign(out, { res: 'n', say: 'Fails a rule', ok: 0 });
-  if (open(talk)) return Object.assign(out, { res: 'u', say: 'Reviews not read yet', ok: 0 });
+  if (!read) return Object.assign(out, { res: 'u', say: 'Reviews not read yet', ok: 0 });
   const un = S.filter(x => x[1] === 'u').map(x => x[0].toLowerCase());
   return Object.assign(out, { res: 'y', say: 'Qualifies by its seller', ok: 1, why: 'Outside your first rules (' + miss.join(', ') + '). Offered because the seller is ' + Number(t.pos) + '% positive with ' + Number(t.sold).toLocaleString('en-GB') + '+ sold, and neither this product nor its other products show a pattern of delivery or quality complaints.' + (un.length ? ' Still open: ' + un.join(', ') + '.' : '') });
 }
@@ -36193,7 +36196,7 @@ function rbAdvise(p, p0) {
   if (worst) return ['sup', 'Stop using supplier ' + name(worst.s) + '.', worst.s.r + ' of its ' + worst.s.n + ' orders came back. The other suppliers of this product: ' + (p.r - worst.s.r) + ' of ' + (p.n - worst.s.n) + '.'];
   const th = (p.themes || [])[0], tell = th ? ' ' + th.n + ' buyers write about ' + th.t + '.' : '';
   /* the owner's rules come before the causes: a supplier under 4.5 stars, or with too many delivery or quality complaints, is left */
-  const lead = now[0] || p.s[0] || {}, rw = (lead.c || {}).rows || [], bad = [rw[0], rw[3], rw[4]].filter(r => r && r[1] === 'n'), pass = now.concat(old).filter(s => s !== lead && s.c && s.c.res === 'y' && !s.c.gone && s.v && s.v[0] !== 'w')[0], next = (p.spare || []).filter(x => x.ok)[0];
+  const lead = now[0] || p.s[0] || {}, rw = (lead.c || {}).rows || [], bad = [rw[0], rw[3], rw[4]].filter(r => r && r[1] === 'n'), pass = now.concat(old).filter(s => s !== lead && s.c && s.c.res === 'y' && s.c.by !== 'marks' && !s.c.gone && s.v && s.v[0] !== 'w')[0], next = (p.spare || []).filter(x => x.ok)[0];
   const say = bad.map(r => /complaints/.test(r[0]) ? r[0].toLowerCase() + ' ' + r[2] : r[2]).join(', ');
   const go = pass ? 'Change the supplier to ' + name(pass) + '.' : next ? 'Change the supplier: one that passes is ready below.' : '';
   const who = pass ? ' ' + name(pass) + ' passes your rules and we already bought ' + pass.n + ' from it.' : '';
@@ -36261,7 +36264,7 @@ function rbSpare(a, f, v, t) {
 }
 /* the cheapest first among those that pass; then the ones only waiting for their reviews; then the ones a seller carries, the biggest store first */
 function rbSpares(l) {
-  const cost = x => x.price + (x.kind === 'choice' ? 0 : x.ship) || 1e9, rank = x => x.ok ? (x.c.by === 'seller' ? 1 : 0) : x.no || x.c.res === 'n' ? 4 : x.same ? 2 : 3;
+  const cost = x => x.price + (x.kind === 'choice' ? 0 : x.ship) || 1e9, rank = x => x.ok ? (x.c.by === 'seller' ? 1 : x.c.by === 'marks' ? 0.5 : 0) : x.no || x.c.res === 'n' ? 4 : x.same ? 2 : 3;
   return l.filter(x => !x.c.gone).sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? b.c.big - a.c.big : 0) || cost(a) - cost(b)).slice(0, 6);
 }
 /* the decisions laid over the board: a decided product leaves the list, and comes back by itself when its orders since then are again more than luck */
@@ -36365,12 +36368,24 @@ async function rbSuppliers(env, p) {
 async function rbProduct(env, ctx, key) { const B = await rbBase(env, ctx.waitUntil), p = B.P.find(x => x.key === String(key || '')); if (!p) throw new Error('SAY: this product is not on the page any more; press Refresh'); return { B, p }; }
 /* new suppliers for one product: the portal's own picture search (the photo of our listing and of the supplier in use). What it finds is filed
    with the other alternatives; a look-alike stays marked with its likeness, because only a person can say it is the same product. */
+const rbRow = (it, x, src) => ({ pid: x.pid, src, title: x.title, exists: x.exists !== false, ship_uk: x.ship_uk, qty: x.stock, price: aeRange(x), rating: x.rating, reviews: x.reviews, sold: x.sold, sold_plus: /\+/.test(String(x.sold_text || '')), store: x.store, choice: aeShipKind(x) === 'choice', free_ship: x.ship === 0, delivery: x.ship_uk ? haSupShip(x) : '', passes: false, note: supPackNo(it.title, x.title) || (/pack size|out of stock|no longer/i.test(x.why || '') ? x.why : '') });
+/* the connection's word search, most sold first, 50 a page with rating and sales. It brings other designs too, so nothing it finds is
+   filed by itself: a person compares the photos and files the right ones with rbAdd. */
+async function rbWordHits(env, words, page) { const a = await aeAny(env); aeFg(a); return (await aeFillSearch(env, a, words, page, 'orders,desc')).hits; }
+async function rbAdd(env, p, pids) {
+  const it = await rbItem(env, p); if (!it) throw new Error('SAY: this listing has no photo on record'); const a = await aeAny(env), own = new Set(p.s.map(s => s.p)), rows = []; aeFg(a);
+  for (const pid of pids) { if (own.has(pid)) continue; const g = await aeRead(env, pid, { a, fresh: true }); if (g.exists) rows.push(rbRow(it, g, 'photo compared, looks alike')); }
+  if (rows.length) await splFileAlts(env, it.item_id, rows, rows.length); return rows.length;
+}
+async function rbItem(env, p) {
+  return (await rbIn(env, 'SELECT item_id, title, image, status, qty FROM items_api WHERE item_id IN (#)', p.ids.slice(0, 90))).filter(x => x.image).sort((a, b) => (b.status === 'ACTIVE') - (a.status === 'ACTIVE') || p.ids.indexOf(a.item_id) - p.ids.indexOf(b.item_id))[0];
+}
 async function rbFind(env, p) {
-  const it = (await rbIn(env, 'SELECT item_id, title, image, status, qty FROM items_api WHERE item_id IN (#)', p.ids.slice(0, 90))).filter(x => x.image).sort((a, b) => (b.status === 'ACTIVE') - (a.status === 'ACTIVE') || p.ids.indexOf(a.item_id) - p.ids.indexOf(b.item_id))[0];
+  const it = await rbItem(env, p);
   if (!it) throw new Error('SAY: this listing has no photo on record, so a picture search is not possible');
   const main = (p.s.find(s => s.live && !s.c.gone) || p.s.find(s => !s.c.gone) || {}).p || '';
   const f = await haSupFind(env, it.image, main, main ? async m => haMainSim('', it.title, m.title) >= 0.15 : null, { own: true, fg: true });
-  const row = (x, src) => ({ pid: x.pid, src, title: x.title, exists: x.exists !== false, ship_uk: x.ship_uk, qty: x.stock, price: aeRange(x), rating: x.rating, reviews: x.reviews, sold: x.sold, sold_plus: /\+/.test(String(x.sold_text || '')), store: x.store, choice: aeShipKind(x) === 'choice', free_ship: x.ship === 0, delivery: x.ship_uk ? haSupShip(x) : '', passes: false, note: supPackNo(it.title, x.title) || (/pack size|out of stock|no longer/i.test(x.why || '') ? x.why : '') });
+  const row = (x, src) => rbRow(it, x, src);
   const like = (f.like || []).filter(x => x.at && x.score >= 0.6).slice(0, 5);
   await splFileAlts(env, it.item_id, (f.same || []).filter(x => x.at && !x.unread).map(x => row(x, x.own ? SUP_OWN : 'same photo as another link')).concat(like.map(x => row(x, 'looks ' + Math.round(x.score * 100) + '% alike'))), f.seen || 0);
   /* that search stops at the nearest photos, often new shops without sales. Here every look-alike AliExpress sees is taken, the best sold are
@@ -36437,11 +36452,11 @@ async function rbStudyQueue(env, limit) {
   const out = [], seen = {}, room = Math.max(0, Math.min(limit, RB_READS - used)), add = (kind, id, why) => { if (out.length < room && id && !seen[kind + id]) { seen[kind + id] = 1; out.push({ kind, id: String(id), why, url: kind === 'reviews' ? 'https://www.aliexpress.com/item/' + id + '.html' : 'https://www.aliexpress.com/store/' + id + '/pages/' + (kind === 'store' ? 'feedback.html' : 'all-items.html?sortType=orders_desc') }); } };
   const ord = { clear: 0, watch: 1, done: 2, ok: 3 }, L = P.slice().sort((a, b) => ord[a.st] - ord[b.st]), need = L.filter(p => p.st === 'clear' || p.st === 'watch');
   const spare = await Promise.all(need.map(p => rbSuppliers(env, p)));
-  need.forEach((p, i) => { let good = spare[i].filter(x => x.ok && x.c.by === 'rule').length; for (const x of spare[i]) if (good < 3 && !x.no && x.c.say === 'Reviews not read yet' && !done[x.p]) { add('reviews', x.p, 'new supplier for ' + p.t.slice(0, 50)); good++; } });
+  need.forEach((p, i) => { let good = spare[i].filter(x => x.ok && x.c.by === 'rule').length; for (const x of spare[i]) if (good < 3 && !x.no && (x.c.say === 'Reviews not read yet' || x.c.by === 'marks' && x.ok) && !done[x.p]) { add('reviews', x.p, 'new supplier for ' + p.t.slice(0, 50)); good++; } });
   need.forEach(p => p.s.filter(s => s.live && !s.c.gone && !done[s.p]).forEach(s => add('reviews', s.p, 'supplier in use')));
   /* the seller is opened only where no supplier passes the first rules */
   const sid = {}; for (const x of await rbIn(env, 'SELECT pid, store_id FROM ae_products WHERE pid IN (#)', [...new Set(spare.flat().map(x => x.p))])) sid[x.pid] = x.store_id;
-  need.forEach((p, i) => { if (spare[i].some(x => (x.ok || x.c.say === 'Reviews not read yet') && x.c.by === 'rule')) return; for (const x of spare[i].filter(y => !y.c.stop && !y.no).slice(0, 3)) { const s = sid[x.p]; if (!s) continue; if (!dst['s' + s]) add('store', s, 'seller of a supplier outside the rules'); if (!dst['i' + s]) add('items', s, 'seller of a supplier outside the rules'); if (!done[x.p]) add('reviews', x.p, 'new supplier for ' + p.t.slice(0, 50)); } });
+  need.forEach((p, i) => { if (spare[i].some(x => (x.ok || x.c.say === 'Reviews not read yet') && x.c.by !== 'seller')) return; for (const x of spare[i].filter(y => !y.c.stop && !y.no).slice(0, 3)) { const s = sid[x.p]; if (!s) continue; if (!dst['s' + s]) add('store', s, 'seller of a supplier outside the rules'); if (!dst['i' + s]) add('items', s, 'seller of a supplier outside the rules'); if (!done[x.p]) add('reviews', x.p, 'new supplier for ' + p.t.slice(0, 50)); } });
   L.filter(p => p.st === 'done' || p.st === 'ok').slice(0, 30).forEach(p => p.s.filter(s => s.live && s.n >= 20 && !s.c.gone && !done[s.p]).forEach(s => add('reviews', s.p, 'supplier in use')));
   for (const x of out) { x.t = [...crypto.getRandomValues(new Uint8Array(24))].map(b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join(''); await env.HOT.put('hi:sst:' + x.t, x.kind + ':' + x.id, { expirationTtl: 7200 }); }
   return { list: out, used, of: RB_READS };
@@ -40005,6 +40020,8 @@ const AE_MORE_DDL = [
   "ALTER TABLE ae_products ADD COLUMN store_id TEXT DEFAULT ''",
   "ALTER TABLE ae_products ADD COLUMN ship_kind TEXT DEFAULT ''",
   "ALTER TABLE ae_products ADD COLUMN img TEXT DEFAULT ''",
+  "ALTER TABLE ae_products ADD COLUMN mark_desc REAL DEFAULT 0",
+  "ALTER TABLE ae_products ADD COLUMN mark_ship REAL DEFAULT 0",
   "ALTER TABLE hi_supplier_cands ADD COLUMN chg TEXT DEFAULT ''",
 ];
 /* what changed at a supplier between two AliExpress readings, written in the same row update (no extra write): 'price',
@@ -53184,6 +53201,17 @@ const ROUTES = {
       if (!ctx.user.super && RB_DECIDE.concat('Product Hunter').indexOf(ctx.user.role) < 0) throw new AuthError('auth');
       const { p: x } = await rbProduct(ctx.env, ctx, p.key), r = await rbFind(ctx.env, x); try { await ctx.env.HOT.delete(RB_KV); } catch (e) { /* lapses */ }
       return Object.assign(r, { spare: await rbSuppliers(ctx.env, x), searched: new Date().toISOString() });
+    },
+  },
+  returnsSearch: {
+    auth: 'any', fn: async (p, ctx) => { if (!ctx.user.super && ctx.user.role !== 'Management') throw new AuthError('auth'); const q = String(p.q || '').trim(); if (q.length < 3) throw new Error('SAY: which words?'); return { hits: await rbWordHits(ctx.env, q, p.page) }; },
+  },
+  returnsAdd: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!ctx.user.super && ctx.user.role !== 'Management') throw new AuthError('auth');
+      const pids = [...new Set((Array.isArray(p.pids) ? p.pids : []).map(x => String(x).replace(/\D/g, '')).filter(Boolean))].slice(0, 12); if (!pids.length) throw new Error('SAY: which suppliers?');
+      const { p: x } = await rbProduct(ctx.env, ctx, p.key), n = await rbAdd(ctx.env, x, pids); try { await ctx.env.HOT.delete(RB_KV); } catch (e) { /* lapses */ }
+      return { added: n, spare: await rbSuppliers(ctx.env, x) };
     },
   },
   returnsUse: {

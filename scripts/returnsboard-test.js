@@ -26,6 +26,8 @@ ok(res(F()).res === 'u' && res(F()).ok === 0, 'never offered before its reviews 
 ok(res(F(), V({ deliv: 31 })).res === 'n' && res(F(), V({ deliv: 30 })).ok === 1, 'delivery complaints over 3% are a pattern');
 ok(res(F(), V({ qual: 3, recent_qual: 3 })).res === 'n' && res(F(), V({ qual: 1, recent_qual: 1 })).ok === 1, 'recent quality complaints weigh more, one is not a pattern');
 ok(res(F({ on_sale: 0 }), V()).gone === 1 && res(null).res === '', 'gone and unread');
+ok(res(F({ mark_desc: 4.7, mark_ship: 4.8 })).ok === 1 && res(F({ mark_desc: 4.7, mark_ship: 4.8 })).by === 'marks' && /marks/.test(res(F({ mark_desc: 4.7, mark_ship: 4.8 })).say), 'the shop\u2019s marks stand in while the reviews are unread');
+ok(res(F({ mark_desc: 4.4, mark_ship: 4.8 })).res === 'u' && res(F({ mark_desc: 4.9, mark_ship: 4.9 }), V({ qual: 60 })).res === 'n', 'a low mark keeps the question open, and read reviews outrank the marks');
 /* the seller's way in */
 const W = F({ sold_text: '120' }), g = res(W, V(), T());
 ok(g.ok === 1 && g.by === 'seller' && /Outside your first rules \(120 sold\)/.test(g.why) && g.seller.length === 4 && /Still open: steady sales/.test(g.why), 'qualifies by its seller, with the reason: ' + g.why);
