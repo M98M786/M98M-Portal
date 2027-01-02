@@ -1142,7 +1142,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270102-1119';
+var BUILD = '20270102-1123';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -68192,8 +68192,8 @@ function saveSchedule() {
   const HD = ['Sold', 'After eBay fees', 'Products', 'Profit before ads', 'Ads, VAT in', 'VAT', 'Refunds', 'Kept', 'Of £100'], CE = b => b.n ? [td(g2(b.sold)), td(g2(b.sold - b.fee)), td(g2(b.ali)), td(g2(b.kept + b.ads)), td(g2(b.ads)), td(g2(b.vat)), td(g2(b.ret)), td(g2(b.kept), b.kept < 0 ? 'w' : ''), td(g2(b.mg))] : HD.map(() => td('–'));
   const truth = (f, t) => { const k = `v|${f}|${t}|${S.a}`; if (!G[k] && !ERR[k]) { if (!RUN[k] && typeof truthPage === 'function') { RUN[k] = truthPage(S.a ? { from: f, to: t, account: S.a } : { from: f, to: t }).then(d => { G[k] = d; AT[k] = Date.now(); }).catch(e => { ERR[k] = (e && e.message) || 'no answer'; }).then(() => { delete RUN[k]; if (on()) { draw([17, 24]); } }); } } return G[k] ? G[k].metrics || {} : null; };
   const wrote = M => { const v = M && M.ROWS_COVERAGE && M.ROWS_COVERAGE.value; return v && v.orders != null ? `${nf(v.rows)} of ${nf(v.orders)} orders written in the books` : ''; };
-  /* the portal counts each figure a second time by other code; this says how many agree */
-  const chk = M => { if (!M) { return ''; } const k = ['SOLD_SHEET', 'ACTUAL_AFTER_RETURNS', 'ACTUAL_PROFIT', 'VAT_TO_HMRC', 'TRUE_EARNING', 'ALI_COST', 'MARGIN', 'SOLD_API', 'LATE_NOW'].map(x => M[x] && M[x].verify && M[x].verify.status).filter(Boolean), p = k.filter(x => x === 'PASS').length, f = k.filter(x => x === 'FAIL').length; return k.length ? `<p class="note">Counted a second time by the Truth Check: ${p} of ${k.length} figures agree${f ? `, <span class="dn">${f} do not</span>` : ''}. <a href="#truthCheck">Open Truth Check</a></p>` : ''; };
+  /* the portal counts some figures a second time by other code; this says what came of it, and never calls a figure wrong because it has no second count */
+  const chk = M => { if (!M) { return ''; } const k = ['SOLD_SHEET', 'ACTUAL_AFTER_RETURNS', 'ACTUAL_PROFIT', 'VAT_TO_HMRC', 'TRUE_EARNING', 'ALI_COST', 'MARGIN', 'SOLD_API', 'LATE_NOW', 'AWAITING_DISPATCH', 'MONEY_BY_ACCOUNT'].map(x => M[x] && M[x].verify && M[x].verify.status), c = s => k.filter(x => x === s).length, p = c('PASS'), f = c('FAIL'), w = c('STALE'), t = [p ? `${p} ${pl(p, 'agrees', 'agree')}` : '', f ? `<span class="dn">${f} ${pl(f, 'does', 'do')} not</span>` : '', w ? `${w} ${pl(w, 'waits', 'wait')} for the books to be written` : ''].filter(Boolean); return t.length ? `<p class="note">Figures counted a second time by other code: ${t.join(', ')}. ${see('truthCheck') ? '<a href="#truthCheck">Open Truth Check</a>' : ''}</p>` : ''; };
   R[17] = () => {
     const w = win(), q = bef(w), l = led(S.a, w.f, w.t), l0 = led(S.a, q.f, q.t), b = bk(S.a, w.f, w.t), z = bk(S.a, q.f, q.t), nw = !b.n, ok = z.ok && !nw, x = (v, f) => nw ? '–' : (f || gb)(v), sb = (v, f) => ok ? `<small>${(f || gb)(v)} before</small>` : '', ac = AC(S.a), ds = Array.from({ length: w.n }, (_, i) => addD(w.t, -i)).filter(d => d <= YD), N = adsN(), o = G.desk && G.desk.open, D = dups(S.a), M = w.f === TO ? null : truth(w.f, w.t);
     set(17, S.m === 'c' ? `All together, ${acN(S.a)}` : `Day by day, ${acN(S.a)}`, `${cap(w.lab)}${w.be ? ', against ' + w.be : ''}.`,
@@ -68323,7 +68323,7 @@ function saveSchedule() {
       if (TO) { boxes(); draw(); } load(); adtPoll('bo_body', 300000, () => load()); adtPoll('bo_wa', 60000, () => get('live', 0));
     }
   };
-  window.M98M_BIZ = { S, G, R, NEED, led, bk, adv, trf, win, bef, mon, norm, LINE, LAY, NAME, NEEDS, waste, kp, put: (k, d) => { G[k] = d; AT[k] = Date.now(); lay(k); }, px };   /* read by scripts/businessone-test.js */
+  window.M98M_BIZ = { S, G, R, NEED, led, bk, adv, trf, win, bef, mon, norm, LINE, LAY, NAME, NEEDS, waste, kp, chk, put: (k, d) => { G[k] = d; AT[k] = Date.now(); lay(k); }, px };   /* read by scripts/businessone-test.js */
 })();
 
 /* ---------- view-zz-csTools.js ---------- */

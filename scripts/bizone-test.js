@@ -36,6 +36,8 @@ const nr = P.norm([...Array(12).fill(0).map((_, i) => ({ v: 110 + i % 2 })), { v
 P.put('adsi', { rows: [['1', 'Sir Hasib', 'A', '', 3, 4, 0, 0, 30, 60, 0, 0, 0, 0, 1, 0], ['2', 'Sir Hasib', 'B', '', 0, 0, 0, 0, 7, 50, 0, 0, 0, 0, 1, 1], ['3', 'Sir Hasib', 'C', '', 0, 0, 0, 0, 9, 1, 0, 0, 0, 0, 1, 0], ['4', 'Sir Hasib', 'D', '', 2, 4, 0, 0, 10, 50, 0, 0, 0, 0, 1, 0]] });
 ok(P.waste('').L.length === 2 && near(P.waste('').s, 17), 'ads past what they earned back: no break-even known, no judgement');
 
+const vf = s => ({ verify: { status: s } }), ck = P.chk({ LATE_NOW: vf('PASS'), ACTUAL_PROFIT: vf('STALE'), MARGIN: vf('UNVERIFIED') }); ok(/1 agrees, 1 waits for/.test(ck) && !/not</.test(ck) && P.chk({ MARGIN: vf('UNVERIFIED') }) === '' && /1 does not/.test(P.chk({ MARGIN: vf('FAIL') })), 'a figure with no second count is never called wrong');
+
 /* ---- the decision lines ---- */
 const cs = (id, mv, due) => ['RETURN', 'Sir Hasib', '1', 'Lamp', 'b', 'r', mv === 2 ? 'ITEM_DELIVERED' : 'OPEN', due || '', mv, day(3), 5, id, 'o'];
 const desk = { cases: [cs('c1', 1, '2026-12-30'), cs('c2', 1, '2027-01-05'), cs('c3', 2), cs('c4', 0)], waiting: [['Sir Hasib', 'bob', '1', 'Lamp', T + 'T08:00:00Z', 'q', 'hi']], open: { late: 1, due: 0, wait: 4, rows: [['Sir Hasib', 'o1', 9, '2026-12-30']], by: [] }, loss: [], std: [], health: [], counts: [], refunds: [], ads: { all: { active: 9, none: 1 }, by: {}, none: [['Sir Hasib', '77', 'N']], multi: [['Sir Hasib', '5', 'M', 'X and Y', 1], ['Sir Hasib', '6', 'M', 'X and Z', 0]] }, pulse: {}, marks: {}, bad: [] };
