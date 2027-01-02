@@ -50,7 +50,7 @@ ok(api.pagCanSee(null) === false, 'nobody signed in must not see it');
 {
   const rd = f => fs.readFileSync(require('path').join(__dirname, '..', f), 'utf8').replace(/\r/g, ''), sh = rd('src/shell.html'), ov = rd('frontend/view-adtool-overview.js');
   const k = /look: 1,\n\s*keys: \[([^\]]*)\]/.exec(sh), got = k ? k[1].replace(/[\s']/g, '') : '';
-  ok(got === 'traffic,overview,adtoolOverview,adsOverview1,dashboard,soldRoas,profitAds,adsCentre,mktDesk,activeListings,goLive,adtoolListingRevisions,tracking,csShadow,huntQueue,approvedArchive,orderProcessing,itemRisk,adtoolApproval,instructions', 'the pins stand in the owner\'s order: ' + got);
+  ok(got === 'traffic,overview,adsOverview1,dashboard,soldRoas,profitAds,adsCentre,mktDesk,activeListings,goLive,adtoolListingRevisions,tracking,csShadow,huntQueue,approvedArchive,orderProcessing,itemRisk,adtoolApproval,instructions,adtoolOverview', 'the pins stand in the owner\'s order: ' + got);
   ok(sh.indexOf("'profitAdsLosses'") > 0, 'the shell knows the losses action');
   ok(ov.indexOf('SOLD_ROAS') < 0 && ov.indexOf('ovSold') < 0, 'no ROAS box on the Advertising overview');
 }

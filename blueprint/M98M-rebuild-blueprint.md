@@ -1,6 +1,6 @@
 # M98M — the rebuild blueprint
 
-Generated from the source on build 20270102-0424. Nothing in Parts B to H is typed by hand.
+Generated from the source on build 20270102-0446. Nothing in Parts B to H is typed by hand.
 
 **Contents** — A. Read first, and the rebuild order · B. Database · C. The clock · D. Engine actions · E. Google side · F. Pages · G. Settings and constants · H. Page-by-page rules · I. Sheet contract
 
@@ -6885,7 +6885,7 @@ Engine actions: adsBoard, adsEarnSeries, adsNegativeAck, adsNegativeDay, adtoolL
 
 Google-side actions: acknowledgeSignal, mySignals
 
-### Advertising overview 1 — `adsOverview1` (not listed in the sidebar)
+### Advertising overview — `adsOverview1` (not listed in the sidebar)
 File: `frontend/view-zz-adsOne.js` · Who: Management
 
 view-zz-adsOne.js — Advertising overview 1 (owner, 2 Jan 2027: "keep the old Advertising overview as it is; develop Option 1, show it under it as Advertising overview 1, and put the hour graph, the last part, at the very top; everything else in order beneath it"). The order of the page is his: ad cost by the hour, what £1 brought back and why, where the money went, the ads to decide, week by week, accounts. Figures: adsOne. part days = every account-day of 92 days, added up here, so an account or a period box needs no new reading; part items = the listings exactly as Profit after ads holds them; part hours = one period's hours. Choices: adsOneDecide, which changes nothing on eBay. Money is the ads' own sales against their cost before VAT. No red: gold = below the line it needs. It wears the Sales analysis page's classes (.sb, view-zz-salesBoard.js) and adds only its own parts under .ao.
@@ -10910,7 +10910,7 @@ What is coming for revision and on which day; and the revision agent’s track r
 
 ## Advertising
 
-### Advertising overview
+### Advertising overview 1
 The front door of the advertising tool: what the money did today and over the window you pick.
 
 *Who: Management, Ops Head, Advertising Manager · Figures from: The intraday ad snapshot and eBay’s own ad reports · Checked 2 Jan 2027*
@@ -10950,8 +10950,8 @@ The front door of the advertising tool: what the money did today and over the wi
 - Nothing here is ever sent to eBay.
 - Spend is the orange bar, orders the green one; the last block always says how fresh the rest is.
 
-### Advertising overview 1
-What £1 of ads brought back, why it changed, where the ad money went and which ads to act on. The first Advertising overview stays as it was, just above this page.
+### Advertising overview
+What £1 of ads brought back, why it changed, where the ad money went and which ads to act on. The first overview stays as it was, now named Advertising overview 1, at the end of the pinned list.
 
 *Who: Management · Figures from: The advertising Engine’s listing days and hours, and Profit after ads for what each listing needs · Checked 2 Jan 2027*
 

@@ -1142,7 +1142,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270102-0424';
+var BUILD = '20270102-0446';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -7067,7 +7067,7 @@ window.M98M_ADS_ONLY = true;
     label: 'Overview', hidden: true, order: 62, roles: ROLES,
     icon: '<path d="M3 3v18h18"/><path d="m6 15 4-4 3 3 5-7"/>',
     render: function () {
-      return '<div class="ov-wrap">' + adtHgroup('Overview', 'Where the ad money went, and how today is going') +
+      return '<div class="ov-wrap">' + adtHgroup(window.M98M_ADS_ONLY ? 'Overview' : 'Advertising overview 1', 'Where the ad money went, and how today is going') +
         /* the sub-page is not a sidebar line (the owner fixed the ten pages on 28 Oct), so this is
            the way in to it. Hidden views stay reachable by hash. */
         '<div class="ov-win" style="margin:-4px 0 12px">These same figures over the listings that carry a product video: ' +
@@ -25896,13 +25896,15 @@ function enterApp(user){
          customers, the hunts on their way to a lister, the orders, then what waits for his yes and the rulebook. Traffic he
          did not name, so it stays first. Send to listers was brought up from the Hunting group. The advertising pages that left
          this list on 7 Dec 2026 stand unchanged in the /ads/ portal. look: 1 = coloured icon tiles, a line between the sets. */
+      /* 2 Jan 2027, later (owner): the first overview stays, at the very end, as "Advertising overview 1"; the new page takes its name */
       look: 1,
-      keys: ['traffic', 'overview', 'adtoolOverview', 'adsOverview1', 'dashboard', 'soldRoas', 'profitAds',
+      keys: ['traffic', 'overview', 'adsOverview1', 'dashboard', 'soldRoas', 'profitAds',
              'adsCentre', 'mktDesk',
              'activeListings', 'goLive', 'adtoolListingRevisions',
              'tracking', 'csShadow',
              'huntQueue', 'approvedArchive', 'orderProcessing', 'itemRisk',
-             'adtoolApproval', 'instructions'] },
+             'adtoolApproval', 'instructions',
+             'adtoolOverview'] },
     /* Husnain Naeem. Price revision and Product history are new to this role and open with every
        earning stripped by the engine (the owner: "go with the privacy of calculation breakdown in
        profit in his portal"); Ads command centre was already in his sidebar but the engine refused
@@ -25922,7 +25924,7 @@ function enterApp(user){
       keys: ['adtoolProduct'] }   /* 7 Dec, evening (owner): restored */
   ];
   /* a label that reads right in a mixed list: "Overview" alone says nothing next to Business overview */
-  var PIN_LABEL = { adtoolOverview: 'Advertising overview', adsOverview1: 'Advertising overview\u00a01', dashboard: 'Sales analysis', adtoolStopped: 'Activated & stopped' };
+  var PIN_LABEL = { adtoolOverview: 'Advertising overview\u00a01', adsOverview1: 'Advertising overview', dashboard: 'Sales analysis', adtoolStopped: 'Activated & stopped' };
   /* gmail treats dots and googlemail.com as the same mailbox, and Sir Hasib signs in under both
      spellings — so compare the normalised address, never the typed one */
   function pinNorm(e){
@@ -25942,8 +25944,8 @@ function enterApp(user){
     soldRoas: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>' };
   /* one colour a set; a line is drawn where the colour changes */
   var PIN_HUE = {};
-  [['#f2b035', 'traffic overview adtoolOverview adsOverview1 dashboard soldRoas profitAds'], ['#f08a5d', 'adsCentre mktDesk'], ['#5aa9e6', 'activeListings goLive adtoolListingRevisions'],
-   ['#4fc08d', 'tracking csShadow'], ['#b98ce6', 'huntQueue approvedArchive orderProcessing itemRisk'], ['#9aa6b6', 'adtoolApproval instructions']]
+  [['#f2b035', 'traffic overview adsOverview1 dashboard soldRoas profitAds'], ['#f08a5d', 'adsCentre mktDesk'], ['#5aa9e6', 'activeListings goLive adtoolListingRevisions'],
+   ['#4fc08d', 'tracking csShadow'], ['#b98ce6', 'huntQueue approvedArchive orderProcessing itemRisk'], ['#9aa6b6', 'adtoolApproval instructions adtoolOverview']]
     .forEach(function(s){ s[1].split(' ').forEach(function(k){ PIN_HUE[k] = s[0]; }); });
   var PIN_OF = {}, PIN_LOOK = {};
   PIN_GROUPS.forEach(function(g){ g.emails.forEach(function(e){ var k = pinNorm(e); if(!PIN_OF[k]) { PIN_OF[k] = g.keys; PIN_LOOK[k] = !!g.look; } }); });

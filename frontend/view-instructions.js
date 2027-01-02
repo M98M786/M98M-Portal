@@ -222,7 +222,7 @@
           'A feed that is not wired yet <b>says so</b> rather than showing an invented number.' ] }
       ] },
 
-    { key: 'adtoolOverview', label: 'Advertising overview', checked: '2 Jan 2027',
+    { key: 'adtoolOverview', label: 'Advertising overview 1', checked: '2 Jan 2027',
       detail: [
         { h: 'What to read here before acting anywhere else', items: [
           'Spend against orders by hour \u2014 the shape tells you whether the money is landing in the hours that sell.',
@@ -258,7 +258,7 @@
           'The last block always tells you how up to date the rest is.' ] }
       ] },
 
-    { key: 'adsOverview1', label: 'Advertising overview 1', checked: '2 Jan 2027',
+    { key: 'adsOverview1', label: 'Advertising overview', checked: '2 Jan 2027',
       detail: [
         { h: 'The days', rows: [
           ['7 days \u00b7 30 days', 'End on the last day eBay has reported, usually yesterday from about 08:05, and are set against as many days just before.'],
@@ -285,7 +285,7 @@
           ['Compared', '08:00 to 23:00, where the hour has at least 5 orders and 1.5% of them. A brighter bar is 15% dearer than the average.'],
           ['00:01 to 07:01', 'Click ads are off. The money shown there is from the evening before, reaches the portal in one reading and is dealt back as an estimate, so those hours are not compared.'] ] }
       ],
-      what: 'What \u00a31 of ads brought back, why it changed, where the ad money went and which ads to act on. The first Advertising overview stays as it was, just above this page.',
+      what: 'What \u00a31 of ads brought back, why it changed, where the ad money went and which ads to act on. The first overview stays as it was, now named Advertising overview 1, at the end of the pinned list.',
       who: 'Management', source: 'The advertising Engine\u2019s listing days and hours, and Profit after ads for what each listing needs',
       flow: [
         { k: 'auto', t: 'The hour graph stands at the top', d: 'Ad money of each hour divided by the orders of that hour. The owner\u2019s word, 2 January 2027.' },

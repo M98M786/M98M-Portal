@@ -5042,3 +5042,8 @@ now and a second failure is said (`unread`); the new page shows "did not load" w
 nightly Google backup does not hold them yet.
 **Files.** engine/worker.js, src/shell.html, frontend/view-zz-adsOne.js (new), view-instructions.js, scripts/adsone-test.js (new), profitads-test.js, build
 outputs. Schema 2027-01-02.6. No cron.
+
+## 2027-01-02 04:50 UTC · WINDOWS · The two Advertising overview names swapped
+
+**Owner's word (2 Jan).** Move the old Advertising overview to the very end and show it as "Advertising overview 1"; show the new one as "Advertising overview". Change nothing else.
+**Done.** Names and pin order only. Keys, addresses and page contents unchanged: `#adsOverview1` is now called Advertising overview, `#adtoolOverview` is Advertising overview 1. The /ads/ portal keeps its heading.

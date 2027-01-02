@@ -237,10 +237,10 @@
   }
 
   VIEWS.adsOverview1 = {
-    label: 'Advertising overview 1', hidden: true, icon: '<path d="M3 20h18"/><path d="M4 14l5-5 4 4 7-8"/>', roles: ['Management'], order: 62.1,
+    label: 'Advertising overview', hidden: true, icon: '<path d="M3 20h18"/><path d="M4 14l5-5 4 4 7-8"/>', roles: ['Management'], order: 62.1,
     render: function () {
       const sec = (t, s, b) => '<section class="sb-c"><h2 id="ao_' + t + '">\u2026</h2><p class="sb-sub" id="ao_' + s + '"></p>' + b + '</section>', dot = (c, t) => '<span><i style="' + c + ';border-radius:7px"></i>' + t + '</span>';
-      return '<div class="hgroup enter d1"><h1>Advertising <span class="goldtext">overview 1</span></h1><button class="minibtn" id="ao_re" style="margin-left:auto">Refresh</button></div>' +
+      return '<div class="hgroup enter d1"><h1>Advertising <span class="goldtext">overview</span></h1><button class="minibtn" id="ao_re" style="margin-left:auto">Refresh</button></div>' +
         '<div class="sb ao" id="ao_root"><div class="sb-ctl"><div class="sb-bx" id="ao_pe"></div><div class="sb-bx" id="ao_ac"></div></div><p class="sb-st" id="ao_st">Reading the ad figures\u2026</p><div id="ao_body" hidden>' +
         '<section class="sb-c"><h2 id="ao_ht">\u2026</h2><p class="sb-sub">Ad money of the hour, divided by all orders of that hour. The small figure is the number of orders.</p><div class="ao-sc" id="ao_hc"></div><p class="sb-note" id="ao_hn"></p></section>' +
         '<section class="sb-c sb-hero"><div><h2 id="ao_h1t"></h2><div class="sb-big" id="ao_big"></div><p class="sb-ch" id="ao_chg"></p><div class="ao-gg" id="ao_gg"></div><div class="sb-kp" id="ao_kp"></div><div class="sb-late" id="ao_tod"></div></div><div><h2 id="ao_wt"></h2><p class="sb-sub">Three things decide what an ad brings back.</p><div id="ao_why"></div></div></section>' +

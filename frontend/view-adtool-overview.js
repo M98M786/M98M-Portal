@@ -101,7 +101,7 @@
     label: 'Overview', hidden: true, order: 62, roles: ROLES,
     icon: '<path d="M3 3v18h18"/><path d="m6 15 4-4 3 3 5-7"/>',
     render: function () {
-      return '<div class="ov-wrap">' + adtHgroup('Overview', 'Where the ad money went, and how today is going') +
+      return '<div class="ov-wrap">' + adtHgroup(window.M98M_ADS_ONLY ? 'Overview' : 'Advertising overview 1', 'Where the ad money went, and how today is going') +
         /* the sub-page is not a sidebar line (the owner fixed the ten pages on 28 Oct), so this is
            the way in to it. Hidden views stay reachable by hash. */
         '<div class="ov-win" style="margin:-4px 0 12px">These same figures over the listings that carry a product video: ' +
