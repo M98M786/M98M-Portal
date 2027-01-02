@@ -542,7 +542,8 @@ export default {
        client to sign in with, and a locked caller who cannot read it sees only "Backend not
        reachable yet." The refusal stays the ORDINARY 'auth' — a lock that announces itself tells
        the guesser when to come back. */
-    if (!ipFree && route.auth !== 'public' && throttleLocked(THROTTLE, callerIp, Date.now())) {
+    const addrLocked = !ipFree && throttleLocked(THROTTLE, callerIp, Date.now());
+    if (addrLocked && route.auth !== 'public' && lockRefuses(body)) {
       return json({ ok: false, error: 'auth' }, 200, cors);
     }
     const tReq = Date.now();   /* 19 Dec: sign-in check time is reported with each answer too */
@@ -682,7 +683,7 @@ export default {
         /* and per ADDRESS, in memory. Only a GUESSABLE credential counts (see authFailCountable):
            a role refusal of an identified person, or a tab whose session simply lapsed, is not an
            attack. Only the moment it locks is written down. */
-        if (!ipFree && authFailCountable(body, ctx2.user, officeGateOff())) {
+        if (!ipFree && !addrLocked && authFailCountable(body, ctx2.user, officeGateOff())) {
           const hit = throttleNote(THROTTLE, callerIp, Date.now());
           if (hit.justLocked) {
             const lockRef = 'engine:lock:' + ukDate('') + ':' + (callerIp || 'none').replace(/[^a-z0-9]/gi, '');
@@ -953,6 +954,15 @@ function authFailCountable(body, user, gateOff) {
   return true;
 }
 
+/* WHOM A LOCKED ADDRESS STILL LETS KNOCK (2 Jan 2027). The lock is there against guessing. A 64-hex session and a token
+   signed by Google cannot be guessed, so they are always CHECKED, lock or no lock: the lock used to answer them 'auth'
+   unread, which signed the whole address out and refused its sign-ins for 15 minutes. Keys and bare calls stay refused. */
+function lockRefuses(body) {
+  const b = body || {};
+  if (b.key) return true;
+  return !(/^[0-9a-f]{64}$/i.test(String(b.session || '')) || /^[\w-]+\.[\w-]+\.[\w-]+$/.test(String(b.idToken || '')));
+}
+
 function officeExempt(officeIp, ip) {
   const addr = ipKey(ip);
   if (!addr) return false;
@@ -1090,6 +1100,7 @@ async function authorize(env, idToken, session) {
     email = await env.HOT.get(kvKey);
     if (!email) {
       const r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken));
+      if (r.status === 429 || r.status >= 500) throw new Error('SAY: Google is not answering the sign-in check right now \u2014 try again in a minute');   /* not a refusal */
       if (!r.ok) throw new AuthError('auth');
       const t = await r.json();
       /* WHO ASKED, before who answered. A token for any other OAuth client is refused here, and
@@ -1129,7 +1140,7 @@ async function authorize(env, idToken, session) {
     const key = mailKey(email);
     const rs = await env.DB.prepare(
       'SELECT email, name, role, status, modules, tools, super FROM users'
-    ).all().catch(() => ({ results: [] }));
+    ).all();   /* 2 Jan 2027: a read that failed is not "no such person" */
     const twins = (rs.results || []).filter((u) => mailKey(u.email) === key);
     if (twins.length === 1) {
       user = twins[0];
@@ -5169,7 +5180,7 @@ async function splKeyOk(env, key) {
   if (k.length < 24) return false;
   const envKey = String(env.SUPPLIER_READER_KEY || '');
   if (envKey && k === envKey) return true;
-  const cfg = await tfFlag(env, 'supplier_reader_key', '');
+  const cfg = await keyFlag(env, 'supplier_reader_key');
   return cfg !== '' && k === cfg;
 }
 /* one batch of readings from the eyes (the office-PC reader, or the older browser extension): stored on the link row,
@@ -37483,12 +37494,19 @@ async function tfFlag(env, key, dflt) {
   const v = row && row.value != null ? String(row.value) : '';
   return v !== '' ? v : (dflt == null ? '' : dflt);
 }
+/* 2 Jan 2027 (owner signed out of every login): tfFlag answers a failed read with the default, so while D1 was overloaded
+   (03:32 to 03:36) the PC helpers' RIGHT keys read as wrong; twenty of those locked the owner's own address. A key that
+   could not be looked up is not a wrong key: this read throws, the call answers "request failed", and nothing is counted. */
+async function keyFlag(env, key) {
+  const row = await env.DB.prepare('SELECT value FROM portal_config WHERE key = ?1').bind(key).first();
+  return row && row.value != null ? String(row.value) : '';
+}
 async function tfKeyOk(env, key) {
   const k = String(key || '');
   if (k.length < 16) return false;
   const envKey = String(env.TRACKING_KEY || '');
   if (envKey && k === envKey) return true;
-  const cfg = await tfFlag(env, 'tracking_fetch_key', '');
+  const cfg = await keyFlag(env, 'tracking_fetch_key');
   return cfg !== '' && k === cfg;
 }
 
@@ -38174,7 +38192,7 @@ async function csShadowKeyOk(env, key) {
   if (k.length < 24) return false;
   const envKey = String(env.CS_SHADOW_KEY || '');
   if (envKey && k === envKey) return true;
-  const cfg = await tfFlag(env, 'cs_shadow_key', '');
+  const cfg = await keyFlag(env, 'cs_shadow_key');
   return cfg !== '' && k === cfg;
 }
 /* 7 Dec (owner): the Customer Service team (roles CS / Customer Service) and the Team Lead have the shadow in
@@ -38212,7 +38230,7 @@ async function sheetKeyOk(env, key) {
   if (k.length < 24) return false;
   const envKey = String(env.SHEET_TRACKING_KEY || '');
   if (envKey && k === envKey) return true;
-  const cfg = await tfFlag(env, 'sheet_tracking_key', '');
+  const cfg = await keyFlag(env, 'sheet_tracking_key');
   return cfg !== '' && k === cfg;
 }
 async function sheetTrackingIntake(env, p) {

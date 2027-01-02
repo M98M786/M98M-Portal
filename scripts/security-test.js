@@ -21,10 +21,10 @@ const pure = cut('/* SECURITY-PURE-BEGIN */', '/* SECURITY-PURE-END */');
    has never heard of, so the only honest way to unit-test its pure parts is to cut them out and
    hand them back by name. `new Function` (not eval) because a strict-mode eval keeps its own
    bindings to itself. */
-const NAMES = ['GOOGLE_AUD', 'audOk', 'ipKey', 'officeExempt', 'throttleNote', 'throttleLocked', 'sqlNow', 'sessionNeedsTouch', 'authFailCountable'];
+const NAMES = ['GOOGLE_AUD', 'audOk', 'ipKey', 'officeExempt', 'throttleNote', 'throttleLocked', 'sqlNow', 'sessionNeedsTouch', 'authFailCountable', 'lockRefuses'];
 const PURE = new Function(pure + '\nreturn {' + NAMES.join(', ') + '};')();
 for (const n of NAMES) if (PURE[n] === undefined) { console.log('FAIL: the pure block does not define ' + n); process.exit(1); }
-const { GOOGLE_AUD, audOk, ipKey, officeExempt, throttleNote, throttleLocked, sqlNow, sessionNeedsTouch, authFailCountable } = PURE;
+const { GOOGLE_AUD, audOk, ipKey, officeExempt, throttleNote, throttleLocked, sqlNow, sessionNeedsTouch, authFailCountable, lockRefuses } = PURE;
 
 const fails = [], ok = (c, m) => { if (!c) fails.push(m); };
 
@@ -152,6 +152,15 @@ ok(!throttleLocked(L, '7.7.7.7', 901000), 'the lock did not release on schedule'
    and should be; that is the control working, not the defect.) */
 for (let i = 0; i < 19; i++) throttleNote(L, '7.7.7.7', 901000 + i);
 ok(!throttleLocked(L, '7.7.7.7', 901500), 'it re-locked without 20 fresh failures — the knocks taken during the lock were counted');
+
+/* ---- 9. a locked address never signs real people out (2 Jan 2027) ---------- */
+ok(!lockRefuses({ session: 'a'.repeat(64) }), 'a session was refused unread at a locked address — everybody there is signed out');
+ok(!lockRefuses({ idToken: 'aa.bb-c.d_d' }), 'a Google sign-in was refused unread at a locked address');
+ok(lockRefuses({ key: 'x' }) && lockRefuses({ key: 'x', session: 'a'.repeat(64) }) && lockRefuses({ key: 'x', idToken: 'a.b.c' }), 'a key guess got past the lock');
+ok(lockRefuses({}) && lockRefuses(null) && lockRefuses({ session: 'short' }) && lockRefuses({ idToken: 'junk' }), 'a bare probe got past the lock');
+for (const k of ['tracking_fetch_key', 'supplier_reader_key', 'cs_shadow_key', 'sheet_tracking_key']) {
+  ok(src.indexOf("keyFlag(env, '" + k + "')") > 0 && src.indexOf("const cfg = await tfFlag(env, '" + k + "'") < 0, k + ' is read through a helper that turns a database failure into a wrong key');
+}
 
 console.log(fails.length ? 'FAIL (' + fails.length + ')\n' + fails.join('\n') : 'ALL PASS');
 process.exit(fails.length ? 1 : 0);

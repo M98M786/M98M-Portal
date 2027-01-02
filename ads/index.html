@@ -685,6 +685,7 @@ function apiFinished(){
 }
 
 function apiSend(action, payload, timeoutMs){
+  if(noCreds() && action !== 'getPublicConfig'){ showReauth(); return Promise.resolve({ ok:false, error:'auth' }); }
   var req = { action:action, idToken:STATE.idToken, session:STATE.session, payload:payload||{} };
   if (isSheetWrite(action)) { req.idem = apiIdem(); }
   var body = JSON.stringify(req);
@@ -951,6 +952,7 @@ function engineNetTest(host){
   one(0);
 }
 function engineCall(action, payload, timeoutMs){
+  if(noCreds() && action !== 'getPublicConfig'){ showReauth(); return Promise.reject(new Error('auth')); }
   var url = engineBase();
   var canRetry = ENGINE_WRITE_ACTIONS.indexOf(action) < 0;
   var once = function(u){
@@ -1140,7 +1142,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270102-0346';
+var BUILD = '20270102-0356';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -1545,10 +1547,10 @@ function trySilentSignIn(){
 
 function onCredential(resp){
   var wasIn = !!(STATE.user && STATE.user.status === 'approved');
-  STATE.idToken = resp.credential;
+  STATE.idToken = resp.credential; TAB_IN = Date.now();
   sessSave(resp.credential);
   try { localStorage.setItem('m98m:knows', '1'); } catch(e) {}
-  if(wasIn){ hideReauth(); toast('Session refreshed — carry on.'); return; }
+  if(wasIn){ hideReauth(); if(!STATE.session){ mintPortalSession(); } toast('Session refreshed — carry on.'); return; }
   $('loginStatus').className='auth-status info'; $('loginStatus').innerHTML='<div class="spinner"></div>Checking your access…';
   api('whoami').then(routeUser).catch(function(e){
     $('loginStatus').className='auth-status err';
@@ -26767,17 +26769,36 @@ $('avatar').onclick=signOut;
    boot's silent Google sign-in re-mints a fresh one without the person touching anything. */
 /* the engine's office-IP gate (7 Oct) answers with this sentence — a refusal of the PLACE, not the person */
 function isOfficeRefusal(e){ return !!(e && /only opens from the office/i.test(String(e.message||''))); }
+/* 2 Jan 2027 (owner: "I am being signed out of both my logins"): one 'auth' answer is not proof that the sign-in has ended.
+   A page this person may not open answers the same word, and it used to wipe the stored sign-in for every tab. Now the
+   Engine is asked about the sign-in itself, twice, and only two plain refusals end it. */
+var HEAL_BUSY = false, HEAL_AT = 0;
+function sessionReallyOver(tok){
+  var ask = function(){ return engineCall('sessionHello', {}, 15000).then(function(){ return false; }, function(e){ return !!(e && e.message === 'auth'); }); };
+  return ask().then(function(no){
+    if(!no || STATE.session !== tok){ return false; }
+    return new Promise(function(r){ setTimeout(r, 4000); }).then(function(){ return STATE.session === tok ? ask() : false; });
+  });
+}
+/* ends THIS token only: a newer sign-in another tab has stored meanwhile is left alone */
+function psessDrop(tok){ var p = psessLoad(); if(p && p.token === tok){ psessClear(); } }
 function authSelfHeal(){
   try{
+    if (HEAL_BUSY || !STATE.session || Date.now() - HEAL_AT < 60000) return false;
     var last = Number(sessionStorage.getItem('m98m:authHeal') || 0);
-    if (Date.now() - last < 600000) return false;               // once per 10 min — never a loop
-    sessionStorage.setItem('m98m:authHeal', String(Date.now()));
-    psessClear(); sessClear();
-    location.reload();
-    return true;
-  }catch(e){ return false; }
+    if (Date.now() - last < 600000) return false;               // one reload per 10 min — never a loop
+    var tok = STATE.session; HEAL_BUSY = true; HEAL_AT = Date.now();
+    sessionReallyOver(tok).then(function(over){
+      HEAL_BUSY = false; if(!over){ return; }
+      try{ sessionStorage.setItem('m98m:authHeal', String(Date.now())); }catch(e){}
+      psessDrop(tok); sessClear(); location.reload();
+    }, function(){ HEAL_BUSY = false; });
+  }catch(e){ HEAL_BUSY = false; }
+  return false;
 }
-function signOut(){ try{ if(STATE.session){ api('sessionEnd', { session: STATE.session }).catch(function(){}); } }catch(e){} try{ google.accounts.id.disableAutoSelect(); }catch(e){} try{ localStorage.removeItem('m98m:knows'); }catch(e){} cacheClearAll(); sessClear(); psessClear(); STATE.idToken=null; STATE.session=null; STATE.user=null; show('loginScreen'); $('loginStatus').textContent=''; }
+/* a signed-in screen with nothing left to sign its calls with: it says so and asks nobody (bare calls count as probing) */
+function noCreds(){ return !!(STATE.user && STATE.user.status === 'approved' && !STATE.idToken && !STATE.session); }
+function signOut(){ try{ if(STATE.session){ api('sessionEnd', { session: STATE.session }).catch(function(){}); } }catch(e){} try{ google.accounts.id.disableAutoSelect(); }catch(e){} try{ localStorage.removeItem('m98m:knows'); }catch(e){} cacheClearAll(); sessClear(); psessClear(); try{ localStorage.setItem('m98m:out', String(Date.now())); }catch(e){} STATE.idToken=null; STATE.session=null; STATE.user=null; show('loginScreen'); $('loginStatus').textContent=''; }
 
 /* ---- THE REPORT GATE (owner, 10 Sept — 4-hourly since 25 Sept: "if a staff member has not added his
    report within a 20-minute margin of the checkpoint, stop giving him his portal and alert him
@@ -26845,6 +26866,7 @@ var SESS_KEY = 'm98m:sess';
    reload boots straight into the app. Google's token becomes a sign-in ceremony, not a leash:
    the Engine checks the session against its own table on every call, and the role still comes
    from the users table server-side — storing identity here only paints the shell faster. */
+var TAB_IN = Date.now();   /* when this tab was last signed in: a sign-out elsewhere after it signs this tab out too */
 var PSESS_KEY = 'm98m:psess', PIDENT_KEY = 'm98m:pident';
 function psessSave(tok, user){ try{ localStorage.setItem(PSESS_KEY, tok); localStorage.setItem(PIDENT_KEY, JSON.stringify(user||{})); }catch(e){} }
 function psessClear(){ try{ localStorage.removeItem(PSESS_KEY); localStorage.removeItem(PIDENT_KEY); }catch(e){} }
@@ -26873,7 +26895,21 @@ function mintPortalSession(){
    the mint until it lands; one success and that device never sees the sign-in screen again. */
 setInterval(function(){
   try{
-    if(STATE.user && (STATE.idToken || STATE.session) && !psessLoad()){ STATE.session = null; mintPortalSession(); }
+    if(!STATE.user || psessLoad()){ return; }
+    /* signed out by hand in another tab: this one follows */
+    if(Number(localStorage.getItem('m98m:out') || 0) > TAB_IN){
+      STATE.session = null; STATE.idToken = null; STATE.user = null; sessClear();
+      show('loginScreen'); $('loginStatus').className='auth-status info'; $('loginStatus').textContent='You signed out in another tab.'; return;
+    }
+    /* 2 Jan 2027: the stored copy is gone but this tab's own sign-in may be perfectly good. It used to be thrown away here,
+       which left the tab with nothing ("unknown action"). Now it is checked and put back. */
+    if(STATE.session){
+      var tok = STATE.session;
+      engineCall('sessionHello', {}, 15000).then(function(d){ if(STATE.session === tok && !psessLoad()){ psessSave(tok, (d && d.user) || STATE.user); } }, function(e){
+        if(!(e && e.message === 'auth')){ return; }
+        sessionReallyOver(tok).then(function(over){ if(over && STATE.session === tok){ STATE.session = null; if(tokenMsLeft() > 0){ mintPortalSession(); } else { STATE.idToken = null; showReauth(); } } });
+      });
+    } else if(STATE.idToken){ mintPortalSession(); } else { showReauth(); }
   }catch(e){}
 }, 45000);
 function sessSave(tok){ try{ sessionStorage.setItem(SESS_KEY, tok); }catch(e){} }
@@ -26941,8 +26977,11 @@ function bootSignIn(cfg){
         }
       }).catch(function(e){
         if(e && e.message === 'auth'){
-          psessClear(); STATE.session = null; STATE.user = null;
-          show('loginScreen'); trySilentSignIn();
+          sessionReallyOver(ps.token).then(function(over){
+            if(!over){ return; }
+            psessDrop(ps.token); STATE.session = null; STATE.user = null;
+            show('loginScreen'); trySilentSignIn();
+          });
         } else if(isOfficeRefusal(e)){
           /* 7 Oct: a stored session opened from outside the office — the cached paint must not
              stand while every call refuses; back to the sign-in screen with the reason */

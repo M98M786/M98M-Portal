@@ -5014,3 +5014,16 @@ overview and `sales_daily` are as they were. This replaces the "two profits on o
 **Owner's word.** "Show the Product Returns sidebar entry in the pinned sidebar, below Order processing."
 **What.** `itemRisk` added to the owner's pin group after `orderProcessing` and moved (not doubled) out of Management for that group only; the
 Team Lead's sidebar is unchanged. **Files.** src/shell.html, scripts/profitads-test.js, build outputs.
+
+## 2027-01-02 04:10 UTC · WINDOWS · Signed out of every login: the address lock
+
+**Owner's word (2 Jan).** Both his logins were thrown out and the sign-in said "could not be verified".
+**Cause, from err_log.** D1 was overloaded 03:30 to 03:36. The key checks of the PC helpers (lsJob, huntAutofillQueue, csShadowPush) read
+their key through `tfFlag`, which answers a failed read with an empty value, so right keys counted as wrong ones. Twenty refusals lock an
+address for 15 minutes, and the lock answered 'auth' to everybody there, sessions and Google sign-ins unread. The shell then wiped the
+stored sign-in on that one answer. On 1 Jan at 21:50 a tab that had lost its credentials did the same with bare calls.
+**Engine.** `keyFlag` throws when a key cannot be read; `lockRefuses`: a locked address refuses keys and bare calls only, sessions and
+Google tokens are always checked; a failed users read or a Google 429 / 5xx is no longer 'auth'; refusals during a lock are not counted.
+**Shell.** A sign-in is ended only after `sessionHello` refuses twice; only that token is dropped; a tab whose stored copy vanished checks
+it and puts it back; a tab with no credentials asks to sign in and sends nothing; a sign-out by hand still signs out every tab.
+**Tests.** security-test.js part 9, new signin-test.js.
