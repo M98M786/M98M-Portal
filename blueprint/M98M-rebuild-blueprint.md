@@ -1,6 +1,6 @@
 # M98M — the rebuild blueprint
 
-Generated from the source on build 20270102-0104. Nothing in Parts B to H is typed by hand.
+Generated from the source on build 20270102-0114. Nothing in Parts B to H is typed by hand.
 
 **Contents** — A. Read first, and the rebuild order · B. Database · C. The clock · D. Engine actions · E. Google side · F. Pages · G. Settings and constants · H. Page-by-page rules · I. Sheet contract
 
@@ -2673,7 +2673,7 @@ Tables: reports_2h
 ### returnsEarlyWarn
 Slots (UTC): `33 * * * *` · engine/worker.js:36462
 
-the days' own figures for every listing that sold or spent. THE SALES SIDE IS THE ORDER BOOK ITSELF (owner, 31 Dec 2026: "pick the paid cost; no gap in this data"): every order of the UK days, with what the buyer paid, the fee eBay charged on it and the AliExpress cost typed when it was bought (orderCostsFast carries that cell here every two minutes). The ad side is the grain the Overview's six tiles read (today from the running ad sample, finished days from eBay's report). ONLY PROCESSED ORDERS bring figures in (pagOrderState reads the order and its row's colour); the rest are counted by reason. A replacement's cost is added to its order's (orders.cost holds one cost only, whichever tab was read last). A bought order whose cost is not typed, or whose fee eBay has not posted, is filled from that same item's other orders of the 30 days before (its own option first) and counted as such by …
+each hour the gaps above; at 09:00 UK a supplier new to a product that already has two returns inside its first thirty orders (each pair told once)
 
 Tables: ae_products, ae_reviews, ae_stores, cases, cs_metrics, items_api, late_marks, orders, ret_warned, supplier_alts, users
 

@@ -36270,7 +36270,7 @@ function rbMeter(rows) {
   const out = [];
   for (const r of (rows || [])) { let j; try { j = JSON.parse(r.json || '{}'); } catch (e) { continue; }
     const l = (j.dimensionMetrics || []).map(d => { const m = k => (d.metrics || []).find(x => x.metricKey === k) || {}, t = m('RATE'), b = t.benchmark || {}; return { cat: String((d.dimension || {}).name || (d.dimension || {}).value || ''), you: t.value == null ? null : Number(t.value), peer: b.metadata && b.metadata.average != null ? Number(b.metadata.average) : null, rating: String(b.rating || ''), n: Number(m('COUNT').value) || 0, of: Number(m('TRANSACTION_COUNT').value) || 0 }; }).filter(x => x.you !== null);
-    const sc = x => /VERY_HIGH/i.test(x.rating) ? 3 : /HIGH/i.test(x.rating) ? 2 : 0; l.sort((a, b) => sc(b) - sc(a) || b.n - a.n);
+    const sc = x => /VERY_HIGH/i.test(x.rating) ? 3 : /HIGH/i.test(x.rating) ? 2 : 0; const judged = x => /NOT_APPLICABLE/i.test(x.rating) || !x.rating ? 0 : 1; l.sort((a, b) => sc(b) - sc(a) || judged(b) - judged(a) || b.n - a.n);
     out.push({ account: r.account, kind: r.metric_type, at: r.synced_at, none: l.length && l.every(x => /NOT_APPLICABLE/i.test(x.rating) || !x.rating) ? 1 : 0, very: l.filter(x => sc(x) === 3).length, high: l.filter(x => sc(x) === 2).length, rows: l.slice(0, 4) }); }
   return out;
 }
@@ -36320,7 +36320,7 @@ async function rbCompute(env) {
   I.alts = {}; for (const a of await rbIn(env, "SELECT * FROM supplier_alts WHERE pid != '0' AND page_exists != 0 AND item_id IN (#)", Object.keys(ids)).catch(() => [])) { (I.alts[a.item_id] = I.alts[a.item_id] || []).push(a); pids[a.pid] = pids[a.pid] || 0; }
   await rbFacts(env, I, Object.keys(pids));
   const b = rbFold(I);
-  const ordr = { clear: 0, watch: 1, done: 2, ok: 3 }; b.blank = [...new Set(b.P.slice().sort((x, y) => ordr[x.st] - ordr[y.st]).flatMap(p => p.s.filter(s => s.live).map(s => s.p)))].filter(x => { const f = I.facts[x]; return !f || (Number(f.on_sale) && Number(f.ship_uk) !== 0 && !f.ship_kind); }).slice(0, 60);
+  const ordr = { clear: 0, watch: 1, done: 2, ok: 3 }; b.blank = [...new Set(b.P.slice().sort((x, y) => ordr[x.st] - ordr[y.st]).flatMap(p => p.s.filter(s => s.live).map(s => s.p).concat(p.st === 'clear' || p.st === 'watch' ? p.spare.filter(x => !x.no && !x.c.rows.some(r => r[1] === 'n')).map(x => x.p) : [])))].filter(x => { const f = I.facts[x]; return !f || (Number(f.on_sale) && Number(f.ship_uk) !== 0 && !f.ship_kind); }).slice(0, 60);
   for (const p of b.P) p.searched = p.ids.map(id => (I.alts[id] || []).map(a => String(a.found_at || '')).sort().pop() || '').sort().pop() || '';
   const byWeek = {}, wk = d => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - (t.getUTCDay() + 6) % 7); return t.toISOString().slice(0, 10); }, w0 = wk(from) < from ? adtAddDays(wk(from), 7) : from;
   for (const d of days) { const w = wk(d.d); if (w >= w0) (byWeek[w] = byWeek[w] || [w, 0, 0])[1] += Number(d.n); }
@@ -36448,7 +36448,6 @@ async function rbStudyReceive(env, req) {
   try { await env.HOT.delete('hi:sst:' + t); await env.HOT.delete(RB_KV); } catch (e) { /* lapses */ }
   return say({ ok: true, kind, id });
 }
-/* once a day: a supplier that is new to a product and already has two returns inside its first thirty orders (each pair told once) */
 /* reads what the board still misses about the suppliers in use. One that gave no answer rests for six hours. */
 async function rbReadSome(env, pids, max) {
   const k = 'rb:tried', now = Date.now(); let t = {}; try { t = JSON.parse((await env.HOT.get(k)) || '{}') || {}; } catch (e) { t = {}; }
@@ -36459,6 +36458,7 @@ async function rbReadSome(env, pids, max) {
   let n = 0; for (let i = 0; i < due.length; i += 4) n += (await Promise.all(due.slice(i, i + 4).map(async x => { const f = await aeWatchRead(env, x, a); if (f.exists === null) return 0; if (f.kept) await aeKeep(env, f); return 1; }))).reduce((s, x) => s + x, 0);
   if (n) await env.HOT.delete(RB_KV); return n;
 }
+/* each hour the gaps above; at 09:00 UK a supplier new to a product that already has two returns inside its first thirty orders (each pair told once) */
 async function returnsEarlyWarn(env) {
   const B0 = await rbBase(env); if (B0.blank.length) await rbReadSome(env, B0.blank, 12).catch(() => 0);
   if (ukHourAt(Date.now(), 'Europe/London') !== 9) return 'returnsEarlyWarn: 09:00 UK only';
