@@ -5641,9 +5641,9 @@ function run(argv) {
     /hour_clock_empty_today: !!\(todayEmpty && earlierHeld\)/.test(trHB) &&
     /const todayEmpty = day === today &&/.test(trHB) && /const earlierHeld = /.test(trHB) &&
     /const hourDay = okDate\(p\.hour_date\) \? String\(p\.hour_date\) : ukDate\(''\);/.test(trBoard), null);
-  t('traffic: the page and the key-authed probe read the hour block through ONE function, so the screen and the evidence a manager is handed cannot disagree about whether an hour holds anything',
+  t('traffic: the two pages (2 Jan 2027: the Accounts traffic page too) and the key-authed probe read the hour block through ONE function, so the screen and the evidence a manager is handed cannot disagree about whether an hour holds anything',
     (src.match(/async function trafficHourBlock\(/g) || []).length === 1 &&
-    (src.match(/await trafficHourBlock\(/g) || []).length === 2 &&
+    (src.match(/await trafficHourBlock\(/g) || []).length === 3 &&
     /const HB = await trafficHourBlock\(ctx\.env, \{ day: hourDay, account, from: dFrom, to: dTo, today: ukDate\(''\) \}\);/.test(trBoard) &&
     /const HB = await trafficHourBlock\(env, \{ day, account, from, to: today, today \}\);/.test(trProbe) &&
     !/FROM traffic_hour/.test(trBoard) && !/FROM traffic_hour/.test(trProbe), null);

@@ -351,7 +351,7 @@
         '</div></a>';
     };
     box.innerHTML = '<div class="ac-tiles">' +
-      tile('traffic', 'Shop views · this month', fmtK(trTm.views),
+      tile('trafficAccounts', 'Shop views · this month', fmtK(trTm.views),
         fmtK(trTm.imp) + ' impressions · ' + fmtK(trLm.views) + ' views last month') +
       tile('adsCentre', 'Listings advertised', fmtK(ads.advertised),
         'of ' + fmtK(adsTot) + ' live · ' + fmtK(ads.unadvertised) + ' not advertised') +
@@ -1764,7 +1764,7 @@
         t('ordersBoard', 'Overdue dispatch', d.overdue, d.awaiting + ' open orders', Number(d.overdue) > 0) +
         t('adsCentre', 'Ad spend today', gbp(d.ad_spend_today), d.ad_sold_today + ' sold via ads') +
         t('adsCentre', 'Wasting £3+ today', d.waste_n, 'no order yet', Number(d.waste_n) > 0) +
-        t('traffic', 'Impressions · ' + (d.traffic_date ? esc(String(d.traffic_date).slice(5)) : 'latest'), (Number(d.impressions_today) >= 10000 ? (d.impressions_today / 1000).toFixed(1) + 'k' : d.impressions_today), d.views_today + ' listing views · eBay trails a day') +
+        t('trafficAccounts', 'Impressions · ' + (d.traffic_date ? esc(String(d.traffic_date).slice(5)) : 'latest'), (Number(d.impressions_today) >= 10000 ? (d.impressions_today / 1000).toFixed(1) + 'k' : d.impressions_today), d.views_today + ' listing views · eBay trails a day') +
         t('adtoolItemCampaigns', 'Campaign gaps', (Number(d.uncampaigned) || 0) + ' / ' + (Number(d.duplicates) || 0), 'no campaign / duplicated', Number(d.duplicates) > 0) +
         t('mgmtDesk', 'Letters · 48h', d.letters_open,
           Number(d.letters_backlog) > Number(d.letters_open)

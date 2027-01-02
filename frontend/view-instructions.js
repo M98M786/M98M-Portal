@@ -31,7 +31,7 @@
   var DEPTS = [
     { name: 'My desk',          hue: 'blue',  keys: ['home', 'tasks', 'deptTasks', 'approvals', 'reports'] },
     { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'profitAds', 'soldRoas', 'mktDesk', 'supplierDesk', 'aliConnect', 'alibabaConnect', 'productSourcing', 'pageUpdates', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts', 'adtoolListingRevisions'] },
-    { name: 'Advertising',      hue: 'warn',  keys: ['adtoolOverview', 'adsOverview1', 'adsCentre', 'ppc', 'adSignals', 'adtoolStopped', 'adtoolPeak', 'marketing', 'traffic', 'liveSplit', 'cpc', 'potentialCpc'] },
+    { name: 'Advertising',      hue: 'warn',  keys: ['adtoolOverview', 'adsOverview1', 'adsCentre', 'ppc', 'adSignals', 'adtoolStopped', 'adtoolPeak', 'marketing', 'trafficAccounts', 'traffic', 'liveSplit', 'cpc', 'potentialCpc'] },
     { name: 'Orders',           hue: 'ok',    keys: ['orderProcessing', 'ordersBoard', 'tracking', 'orders', 'replacements', 'sourcing'] },
     { name: 'Listings',         hue: 'blue',  keys: ['activeListings', 'goLive', 'listDesk', 'listStudio', 'listingCorrections', 'revisionDesk', 'listingDecisions', 'listing', 'listingArchive', 'pipeline', 'calculator'] },
     { name: 'Hunting',          hue: 'gold',  keys: ['huntQueue', 'huntDesk', 'localHunt', 'hunting', 'approvedArchive', 'huntRevisions', 'huntRecords', 'ideaBox'] },
@@ -127,7 +127,41 @@
           'It stays silent until the data has landed at least once, so it can never cry wolf about a feed that has not run.' ] }
       ] },
 
-    { key: 'traffic', label: 'Traffic', checked: '22 Dec 2026',
+    { key: 'trafficAccounts', label: 'Accounts traffic page', checked: '2 Jan 2027',
+      detail: [
+        { h: 'The boxes at the top', rows: [
+          ['Days', 'Finished days only, ending yesterday. Today shows the day so far once eBay has begun counting it, set against the other day up to the same time.'],
+          ['Compare with', 'The days just before, or as many days beginning on the same date a month before.'],
+          ['Accounts', 'One box or a name in the accounts table turns the whole page to that account.'] ] },
+        { h: 'Why the sales changed', items: [
+          'Items sold = times seen \u00d7 opened of every 100 seen \u00d7 bought of every 100 opened. The change is shared out over these three, and the three always add up to the whole change.',
+          'The gold cell in the accounts table is the step that moved that account the most.'] },
+        { h: 'The five groups of listings', rows: [
+          ['Stock running out', 'Stock is no more than it sold in 7 days, and it sold 3 or more.'],
+          ['Lost its place', 'Seen under half as often a day as in the 23 days before, from at least 400 a day.'],
+          ['Seen, not opened', 'Seen 9,000 times or more in 30 days and opened half as often as usual for its account, or less.'],
+          ['Opened, not bought', 'Visitors enough for 4 sales at its account\u2019s usual rate, and a third of that or less was sold.'],
+          ['Sells when opened', '6 sales or more at twice its account\u2019s usual rate, and seen under 9,000 times.'] ] },
+        { h: 'Not shown on purpose', items: [
+          'No profit, cost or ad money stands on this page, because four roles open it. Ads appear only as a count of clicks.'] }
+      ],
+      what: 'How often each account was seen, opened and bought from, why the sales changed, and which listings need work.',
+      who: 'Management, Ops Head, Team Lead, Advertising Manager', source: 'eBay\u2019s Traffic Report (days, and the listings of its 7 and 30 day report), the orders for sales by hour, and the advertising Engine for ad clicks',
+      flow: [
+        { k: 'auto', t: 'The red and green day graph stands at the top', d: 'Times seen and times opened for each day, with the days compared in a closed box below it.' },
+        { k: 'person', t: 'You press the days and the account', d: 'Everything from day figures moves with it. The listings use eBay\u2019s own 7 and 30 days and do not.' },
+        { k: 'person', t: 'You press a group, then a listing', d: 'Its figures stand beside the usual of its account, with one suggestion outlined in gold.' },
+        { k: 'person', t: 'You press a choice', d: '<b>It is saved with your name and nothing else: nothing on eBay changes.</b> Press it again to take it off.' },
+        { k: 'auto', t: 'The choice is measured', d: 'Items sold in the 7 days before against up to 7 days after.' }
+      ],
+      bullets: [
+        { h: 'Reading it', items: [
+          'Gold went down or needs a decision. Red is used only in the day graph, for times seen.',
+          'Seen and opened by hour are the portal\u2019s own estimate. Sold by hour is exact.',
+          'The page before this one is kept as <b>Old traffic page</b>, unchanged.' ] }
+      ] },
+
+    { key: 'traffic', label: 'Old traffic page', checked: '22 Dec 2026',
       detail: [
         { h: 'Judging a drop', items: [
           '<b>Impressions flat, views down</b> \u2192 eBay is still showing us; buyers stopped clicking. Look at the price, the photo and the delivery estimate \u2014 this is what happened on 15 December when the estimate crossed Christmas.',

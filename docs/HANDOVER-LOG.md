@@ -5069,3 +5069,15 @@ the period boxes (always today, all accounts; every 5 minutes). `trend()` rebuil
 **Engine.** `adsOne` part `earn` -> `aoEarn`: `adsEarnSeries` for 92 days and today, so both pages show one set of figures (old days kept 12 h, the last 35 days 15 min,
 today 150 s). That action answers noughts when a query fails; `aoEarn` refuses a whole stretch of noughts instead of keeping it.
 **Files.** engine/worker.js, frontend/view-zz-adsOne.js, view-instructions.js, scripts/adsone-test.js, build outputs. No table, no cron. The old overview is unchanged.
+
+## 2027-01-02 10:31 UTC · WINDOWS · Accounts traffic page: a new page on top, the page before it kept as Old traffic page
+
+**Owner's word (2 Jan, after seeing a sample).** Keep the traffic page as it is, title it Old traffic page and move it down beside the old Advertising overview; build
+the new one live, title it Accounts traffic page and keep it at the top.
+**Page.** `#trafficAccounts`, view-zz-trafficOne.js, own styles (every class starts with `tf-`, all under `.tf`), also in the /ads/ portal. His day graph first, then what
+sold, why it changed, accounts, listings that need work, share of the top listings, hours, weeks, every listing. `#traffic` keeps its address and contents.
+**Engine.** `trafficOne` (parts days, items, hours; kept 3, 15 and 3 to 15 min; no eBay call) and `trafficOneDecide` (table `traffic_decisions`, in backupDump; sends nothing
+to eBay). Four roles open it, so no profit, cost or ad money is sent, only ad clicks.
+**Left as it is on the old page, at his word to retain it:** a month back of 31 days counts 30 November twice, the dates beside it, and "7 days" adds six finished days.
+**Files.** engine/worker.js, src/shell.html, scripts/build.py, frontend/view-zz-trafficOne.js (new), view-traffic.js (title only), view-overview.js (two links),
+view-instructions.js, scripts/trafficone-test.js (new), profitads-test.js, build outputs. Schema 2027-01-02.7. No cron.

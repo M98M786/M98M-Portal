@@ -170,7 +170,8 @@ ADS_MERGED_FILES = [
     'view-soldRoas.js',         # 31 Dec 2026: Profit-based ROAS of the listings that sold (the Overview's box + its page), Management only
     'view-aa-decisionGraphs.js', # 28 Dec 2026: the decision graphs drawn inside the brief and on Marketing strategy (window.DG)
     'view-hunting.js',
-    'view-traffic.js',          # Traffic
+    'view-traffic.js',          # Old traffic page
+    'view-zz-trafficOne.js',    # 2 Jan 2027: Accounts traffic page (carries its own styles)
     'view-advertisingMoney.js', # Advertising (money)
     'view-potential-cpc.js',    # Potential CPC
     'view-cpc.js',              # Keyword approvals (7 Dec, owner); the file's CPC research page rides along hidden
@@ -184,7 +185,7 @@ ADS_MERGED_FILES = [
 # The five merged pages the 28 Oct spec keeps, which the shell's ADS_MERGED allowlist must also carry.
 # ADS_HIDDEN_KEYS ride along hidden (routable by hash, never in the sidebar): Past situation's
 # acknowledgement link opens #adSignals, so losing it would silently break that page.
-ADS_MERGED_KEYS = ['adsCentre', 'marketing', 'mktDesk', 'traffic', 'advertising', 'potentialCpc', 'keywordApprovals']
+ADS_MERGED_KEYS = ['adsCentre', 'marketing', 'mktDesk', 'trafficAccounts', 'traffic', 'advertising', 'potentialCpc', 'keywordApprovals']
 ADS_HIDDEN_KEYS = ['adSignals']
 
 

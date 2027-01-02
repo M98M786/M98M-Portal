@@ -723,13 +723,13 @@
   }
 
   VIEWS.traffic = {
-    label: 'Traffic',
+    label: 'Old traffic page',   /* 2 Jan 2027 (owner): kept as it was under this name; the new one is view-zz-trafficOne.js */
     order: 7.6,
     roles: TR_ROLES,
     icon: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
     prefetch: function () { return api('trafficBoard', { range: 7 }); },
     render: function () {
-      return '<div class="hgroup enter d1"><h1>Account <span class="goldtext">traffic</span></h1>' +
+      return '<div class="hgroup enter d1"><h1>Old <span class="goldtext">traffic page</span></h1>' +
           '<span class="sub">impressions, views, CTR and conversion, per account, per day, per listing · eBay’s own Traffic Report</span></div>' +
         '<div class="card enter d2"><div class="bd">' +
           '<div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap">' +
