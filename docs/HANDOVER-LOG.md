@@ -5098,6 +5098,29 @@ Two campaigns at once: counted after 90 minutes (dup_state, as the alert does); 
 **Files.** engine/worker.js, src/shell.html, frontend/view-zz-businessOne.js (new), view-overview.js (title only), view-kpis2.js and view-zz-salesBoard.js (one link each),
 view-instructions.js, scripts/bizone-test.js (new), adsone-test.js, profitads-test.js, trafficone-test.js, build outputs. Schema 2027-01-02.8. No cron.
 
+## 2 Jan 2027 — Midnight Return Tasks: two month tabs
+
+**Owner's word.** "January has been added for returns in the same link where December was; start feeding the returns into it."
+**Found.** The feed already pointed at JANUARY (the tab is worked out from the UK date) and nothing was waiting for it. But the refund box, the hourly check, Send's sheet check,
+the result writes and Approve / Disapprove had moved to JANUARY with it: from 1 January the rows still open on DECEMBER (eBay refund-by 4 and 5 January among them) were read by nothing,
+and a decision pressed before the tab existed failed with "no tab JANUARY".
+**Engine.** `midnightTabs` = this month's tab and the one before it. `midnightRows` reads both, one bridge call after the other, and gives each row its `_tab` (and `_cols` when that tab's
+columns stand differently); a tab nobody has made is `missing`, one that did not answer is an `error`, and then the box keeps its last complete list. `midnightRowset` writes on the row's own tab
+and throws when the guard refuses (the old write took a refusal for a success). Box rows keep the tab inside `cols`, so no schema change; older rows are found by their ID.
+New rows: this month's tab, or last month's while this month's is missing (it was Main Sheet, which nothing reads), with one bell a day. A matter still open on last month's tab is not filed twice.
+**Every month.** Copy the last tab, name it with the new month in capitals, empty its rows. Nothing to set in the portal. The RETURNS & REFUNDS workbook is a file a month and still needs its link changed in the bridge.
+**Files.** engine/worker.js, frontend/view-csShadow.js, view-instructions.js, scripts/midnighttabs-test.js (new), build outputs. No cron, no schema change.
+
+## 2 Jan 2027 — Refund box: decisions are kept, then written; English messages only
+
+**Owner's word.** A screenshot of an Arabic error under "Waiting for Approved / Disapproved": put it right and make things proceed accurately.
+**Found.** The text was Google's "lock timeout", in the language Google picked that minute. The bridge lets one request in at a time; the press on DECEMBER row 261 (13:05:14) met the :00 slot's own
+sheet work, waited 25 seconds, was refused, and the decision was gone. The hourly `csAutoRefundRun` gave up the same way and left no record, so `cs_refund_sheet` stood at 31 December.
+**Engine.** `bridgeWords` puts every bridge error in English; a lock refusal is `busy` (nothing was read or written) and the background jobs try again (`cfg.patient`). `cs_refund_decide` keeps each press;
+`csRefundDecideRunner` reads the sheet once for all of them and writes each on its own row, one pass at a time, carried on by the page's reads and the two-minute `csRefundBoxTick`, for 45 minutes at most.
+The hourly reading never puts an older state over a decision made while it ran, and a failed run is recorded in `cs_auto_runs`.
+**Files.** engine/worker.js, frontend/view-csShadow.js, view-instructions.js, scripts/refunddecide-test.js (new), build outputs. No cron. Schema 2027-01-02.9 (the new table is made on first use).
+
 ## 2027-01-02 13:55 UTC · WINDOWS · Business overview: every decision line checked at its source, and a line marked Done leaves the list
 
 **Owner's word (2 Jan).** An order shown as not sent was delivered; the two cases "past the answer date" and their dates were wrong; a line he had marked Done still showed.

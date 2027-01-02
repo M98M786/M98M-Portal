@@ -4016,12 +4016,12 @@ function pvTokens(s) {
 /* 24 Nov: moved so the pulse family runs its seeds again — the mode row has to be SET to live and
    every account's switch written, and a marker from the rehearsal build would skip that family. No
    DDL statement changed with it. */
-const ADTOOL_SCHEMA_VERSION = '2027-01-02.8';   // 2 Jan: biz_marks (Business overview). Before it 2027-01-02.7: traffic_decisions (Accounts traffic page). Before it 2027-01-02.6: ads_decisions (Advertising overview 1). Before it 2027-01-02.5: sales_decisions (Sales analysis). Before it 2027-01-02.4: nothing new, item_risk_ack's own line left the source with its page. Before it 2027-01-02.3: ae_products mark_desc and mark_ship (the shop's own marks). Before it 2027-01-02.2: ae_products store_id, ship_kind and img; ret_decisions, ret_notes, ret_warned, ae_reviews, ae_stores (Product Returns). Before it 2026-12-30.2: 30 Dec: ls_files, ls_data, ls_pics and ls_log (Listing studio). Before it 2026-12-30.1: 30 Dec: hi_candidates done_at (the product is complete) and links_at (its other sellers were searched). Before it: 2026-12-29.1, 29 Dec: ae_products store_rate, opts, lands, hist and hi_supplier_cands.chg. Before it: 2026-12-28.6, 28 Dec: hi_supplier_cands.ship_kind (free delivery or Choice only). Before it: 2026-12-28.5, 28 Dec: adtool_ppc_approval (New item approval). Before it: 2026-12-28.4,   // 28 Dec: sup_swaps (dead links switch by themselves). Before it: 2026-12-28.3, 28 Dec: sup_finds and sup_tries (three supplier links for every active listing). Before it: 2026-12-28.2, 28 Dec: ae_products (the last AliExpress reading of every product) and hi_supplier_cands.read_at. Before it: 2026-12-27.1, 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
+const ADTOOL_SCHEMA_VERSION = '2027-01-02.9';   // 2 Jan: cs_refund_decide (refund box decisions, made at its own site). Before it 2027-01-02.8: biz_marks (Business overview). Before it 2027-01-02.7: traffic_decisions (Accounts traffic page). Before it 2027-01-02.6: ads_decisions (Advertising overview 1). Before it 2027-01-02.5: sales_decisions (Sales analysis). Before it 2027-01-02.4: nothing new, item_risk_ack's own line left the source with its page. Before it 2027-01-02.3: ae_products mark_desc and mark_ship (the shop's own marks). Before it 2027-01-02.2: ae_products store_id, ship_kind and img; ret_decisions, ret_notes, ret_warned, ae_reviews, ae_stores (Product Returns). Before it 2026-12-30.2: 30 Dec: ls_files, ls_data, ls_pics and ls_log (Listing studio). Before it 2026-12-30.1: 30 Dec: hi_candidates done_at (the product is complete) and links_at (its other sellers were searched). Before it: 2026-12-29.1, 29 Dec: ae_products store_rate, opts, lands, hist and hi_supplier_cands.chg. Before it: 2026-12-28.6, 28 Dec: hi_supplier_cands.ship_kind (free delivery or Choice only). Before it: 2026-12-28.5, 28 Dec: adtool_ppc_approval (New item approval). Before it: 2026-12-28.4,   // 28 Dec: sup_swaps (dead links switch by themselves). Before it: 2026-12-28.3, 28 Dec: sup_finds and sup_tries (three supplier links for every active listing). Before it: 2026-12-28.2, 28 Dec: ae_products (the last AliExpress reading of every product) and hi_supplier_cands.read_at. Before it: 2026-12-27.1, 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
 /* the fingerprint of every DDL statement in engine/worker.js, held to this value by the suite */
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '474-d8bf98cc';
+const ADTOOL_SCHEMA_DDL_HASH = '475-0f49f183';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -9408,13 +9408,101 @@ async function returnsCfg(env) {
   const now = new Date(), monthName = now.toLocaleString('en-GB', { month: 'long', timeZone: 'Europe/London' }).toUpperCase();
   return { url: c.returns_bridge_url || '', key: c.returns_bridge_key || '', from: c.returns_sheet_from || '2026-12-01', tabs, mid, midnightTab: c.returns_midnight_tab || monthName };
 }
+/* 2 Jan 2027 (owner: an Arabic line on the refund box): the bridge lets one request in at a time and makes the others wait 25 seconds;
+   then Google refuses them in whatever language it picks that minute (Dutch on 16 Dec, Arabic today), and the page showed
+   that text raw. Now every bridge error is said in English, and a "busy" one is known for what it is: nothing was read or
+   written, so it is safe to try again. cfg.patient = how many more times (set by the background jobs only). */
+/* BRIDGEWORDS-PURE-BEGIN */
+const BRIDGE_BUSY_RE = /lock timeout|holding the lock|vergrendel|\u0645\u0647\u0644\u0629 \u0627\u0644\u062A\u0623\u0645\u064A\u0646|the sheet is busy/i;
+function bridgeWords(s) {
+  s = String(s == null ? '' : s);
+  if (BRIDGE_BUSY_RE.test(s)) return 'the sheet is busy with another job';
+  if (/[\u0370-\u1DFF\u2E80-\uD7FF]/.test(s)) return 'Google Sheets answered with an error of its own';
+  return s;
+}
+/* BRIDGEWORDS-PURE-END */
 async function returnsBridge(cfg, body, ms) {
+  let left = Number(cfg && cfg.patient) || 0;
+  for (;;) {
+    try { return await returnsBridgeOnce(cfg, body, ms); }
+    catch (e) { if (!e || !e.busy || left-- <= 0) throw e; await new Promise(r => setTimeout(r, 4000)); }
+  }
+}
+async function returnsBridgeOnce(cfg, body, ms) {
   if (!cfg.url || !cfg.key) throw new Error('returns bridge not configured (returnsBridgeSet)');
   const r = await fetch(cfg.url, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, redirect: 'follow', body: JSON.stringify(Object.assign({ key: cfg.key }, body)), signal: AbortSignal.timeout(ms || 60000) });
   const t = await r.text();
-  let j; try { j = JSON.parse(t); } catch (e) { throw new Error('bridge answered ' + r.status + ': ' + t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 160)); }
-  if (!j.ok) throw new Error('bridge: ' + String(j.error || 'failed'));
+  let j; try { j = JSON.parse(t); } catch (e) { throw new Error('bridge answered ' + r.status + ': ' + bridgeWords(t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 160))); }
+  if (!j.ok) { const e = new Error('bridge: ' + bridgeWords(j.error || 'failed')); e.busy = BRIDGE_BUSY_RE.test(String(j.error || '')); throw e; }
   return j.result;
+}
+/* 2 Jan 2027 (owner: "January has been added in the same link where December was — start feeding it"): on 1 January every
+   refund reader and writer moved to the JANUARY tab at once. Until somebody made that tab nothing could be read or decided
+   ("no tab JANUARY", 2 Jan 11:10), and once it was there the December rows still waiting for a decision — eBay refund-by
+   dates 4 and 5 January — were on no list. Now BOTH month tabs are read, this month's and the one before it: a row stays
+   in the refund box until it is finished, every row knows its own tab, and an answer is written on the tab the row is on.
+   New rows still go on this month's tab only. */
+/* MIDTABS-PURE-BEGIN */
+const MID_MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+const midHead = (h) => String(h || '').replace(/\s+/g, ' ').trim().toUpperCase();
+/* [this month's tab, the month before it] — a tab pinned by returns_midnight_tab counts as this month's */
+function midnightTabs(cfg) {
+  const cur = String((cfg && cfg.midnightTab) || '').trim(), i = MID_MONTHS.indexOf(midHead(cur));
+  return i < 0 ? [cur] : [cur, MID_MONTHS[(i + 11) % 12]];
+}
+/* one tab's raw rows put into the list: the first tab's columns lead, a later tab's cells are laid under the same headers
+   by name (its own column numbers kept in _cols), so a tab whose columns stand differently is still read right */
+function midnightMerge(out, tab, s) {
+  const heads = (s && s.headers) || [];
+  let cols = null;
+  if (!out.headers) out.headers = heads.slice();
+  else if (heads.map(midHead).join('|') !== out.headers.map(midHead).join('|')) {
+    cols = {};
+    heads.forEach((h, j) => {
+      const n = midHead(h); if (!n) return;
+      let k = out.headers.findIndex(x => midHead(x) === n);
+      if (k < 0) k = out.headers.push(h) - 1;
+      if (!cols[k]) cols[k] = j + 1;
+    });
+  }
+  for (const r of ((s && s.rows) || [])) {
+    const c = r.cells || [];
+    out.rows.push(Object.assign({}, r, { _tab: tab }, cols ? { _cols: cols, cells: out.headers.map((_, k) => (cols[k] ? c[cols[k] - 1] : '')) } : {}));
+  }
+  out.tabs.push(tab);
+  return out;
+}
+/* the 1-based sheet column of header number i on the row's own tab (0 = that tab has no such column) */
+function midCol(r, i) { return i < 0 ? 0 : r && r._cols ? (r._cols[i] || 0) : i + 1; }
+/* both tabs, one bridge call after the other (the bridge holds one lock). missing = a month tab nobody has made yet;
+   errors = a tab that is there but could not be read this time. Throws only when no tab at all could be read. */
+async function midnightRows(cfg, ms) {
+  const out = { headers: null, rows: [], tabs: [], missing: [], errors: [] };
+  for (const tab of midnightTabs(cfg)) {
+    try { midnightMerge(out, tab, await returnsBridge(cfg, { action: 'rows', sheet: 'midnight', tab, raw: true }, ms)); }
+    catch (e) { const m = String(e && e.message || e).slice(0, 120); (/no tab /i.test(m) ? out.missing : out.errors).push(/no tab /i.test(m) ? tab : tab + ': ' + m); }
+  }
+  if (!out.tabs.length) throw new Error(out.errors.concat(out.missing.map(t => 'no tab ' + t)).join(' · ').slice(0, 200));
+  out.label = out.tabs.slice().reverse().join(' + ');
+  return out;
+}
+/* a write on one Midnight row: on the tab it is known to be on, else (a box row from before tabs were kept) on the tab
+   whose row holds its ID — the guard decides, so a row number never lands on the other month's row. Throws when not written. */
+async function midnightRowset(cfg, tab, body) {
+  let why = '';
+  for (const t of (tab ? [tab] : body.guard ? midnightTabs(cfg) : [cfg.midnightTab])) {
+    try { const w = await returnsBridge(cfg, Object.assign({ action: 'rowset', sheet: 'midnight', tab: t }, body)); if (w && w.ok) return w; why = t + ' row ' + body.row + ': ' + String((w && w.note) || 'the sheet did not take it'); }
+    catch (e) { why = String(e && e.message || e); if (!/no tab /i.test(why)) throw e; }
+  }
+  throw new Error(why.slice(0, 200));
+}
+/* MIDTABS-PURE-END */
+/* the tab a NEW Midnight row goes on: this month's, or last month's while this month's has not been made yet (it used to be
+   'Main Sheet', which no refund reader looks at) */
+async function midnightNewTab(cfg) {
+  const have = (await returnsBridge(cfg, { action: 'tabs', sheet: 'midnight' })) || [];
+  for (const want of midnightTabs(cfg)) { const t = have.find(x => midHead(x.name) === midHead(want)); if (t) return String(t.name); }
+  throw new Error('no tab "' + cfg.midnightTab + '" on the Midnight Return Tasks workbook');
 }
 /* 21 Dec 2026 (owner: "not five minutes, every two minutes, as the work goes on"): the AliExpress cost and order number of
    today's and yesterday's day tabs, straight from the order books. The 15-minute book mirror stays the full copy (new rows,
@@ -9772,9 +9860,13 @@ async function csCaseRefundFile(env, f, o) {
   try {
     /* 1. Midnight Return Tasks, the month tab, in the team's words */
     const acctWant = String(cfg.mid[f.account] || f.account);
-    const midTab = await returnsRealTab(cfg, { sheet: 'midnight' }, cfg.midnightTab);
+    let midTab = await midnightNewTab(cfg);
+    /* 2 Jan 2027: the order's row may still be open on last month's tab — the refund rides on that one, not on a second row */
+    let old = null;
+    for (const t of midnightTabs(cfg).slice(1)) if (midHead(t) !== midHead(midTab)) { const open = (await csMidnightRowsFor(cfg, t, f.orderId).catch(() => [])).filter(r => !r.fin); if (open.length) old = { tab: t, row: open[open.length - 1].row }; }
     const midCells = { 'Account Name': { pick: [acctWant.toLowerCase(), acctWant.toLowerCase().split(' ')[0]], fallback: acctWant }, 'Product Name': f.title, 'Product Identification': { pick: ['order number'], fallback: 'Order Number ID' }, 'ID Number': f.orderId, 'Reason for Refund': { pick: w.reason, fallback: f.nature_name }, 'Refund TYP': typ + qtyNote };
-    const mRes = await returnsBridge(cfg, { action: 'append', sheet: 'midnight', tab: midTab, rows: [{ ref: f.row.case_key, keys: [{ header: 'ID Number', value: f.orderId }], cells: midCells }] });
+    if (old) midTab = old.tab;
+    const mRes = old ? { skipped: [{ dup: { row: old.row } }] } : await returnsBridge(cfg, { action: 'append', sheet: 'midnight', tab: midTab, rows: [{ ref: f.row.case_key, keys: [{ header: 'ID Number', value: f.orderId }], cells: midCells }] });
     let mAdd = (mRes.added || [])[0];
     const mSkip = (mRes.skipped || [])[0];
     let mid = mAdd ? { row: mAdd.row } : { row: mSkip && mSkip.dup && mSkip.dup.row, already: true };
@@ -10064,9 +10156,9 @@ function csRefundBoxInrWords(x) {
 /* 13 Dec 2026 (owner): "show me the whole process of each approved case before you run it" — a read-only dossier of
    every row picked: the sheet row, eBay's live state of the return / cancellation / order, what the Engine WOULD do
    (the exact eBay call and body) and what it would write back. Nothing is sent anywhere. */
-async function csAutoPreview(env, ids) {
-  const cfg = await returnsCfg(env);
-  const sheet = await returnsBridge(cfg, { action: 'rows', sheet: 'midnight', tab: cfg.midnightTab, raw: true });
+async function csAutoPreview(env, ids, patient) {
+  const cfg = await returnsCfg(env); cfg.patient = Number(patient) || 0;
+  const sheet = await midnightRows(cfg);
   const H = (sheet.headers || []).map(h => String(h || '').replace(/\s+/g, ' ').trim());
   const out = [];
   for (const r of (sheet.rows || [])) {
@@ -10088,9 +10180,9 @@ async function csAutoPreview(env, ids) {
     const partial = typ.match(/PARTIAL\s*£?\s*([\d.]+)/i); const amount = partial ? Math.round(Number(partial[1]) * 100) / 100 : 0;
     const isOrder = /^\d{2}-\d{5}-\d{5}$/.test(idVal);
     /* 1-based sheet columns, kept with the box row so the after-send write needs no sheet read */
-    const ci = re => H.findIndex(h => re.test(h.toUpperCase())) + 1;
-    const d = { row: r._row, sheet_row: rowObj, account, approval: appr, approved: /^APPROVED/i.test(appr), refund_type: amount ? 'PARTIAL £' + amount.toFixed(2) : 'FULL', checks: [], ebay: {}, plan: null, writes: [],
-      cols: { id: ci(/^ID N/), res: ci(/^SYSTEM RESULT$/), done: ci(/REDUNDED|REFUNDED TO CUSTOMER/) } };
+    const ci = re => midCol(r, H.findIndex(h => re.test(h.toUpperCase())));
+    const d = { row: r._row, tab: r._tab, sheet_row: rowObj, account, approval: appr, approved: /^APPROVED/i.test(appr), refund_type: amount ? 'PARTIAL £' + amount.toFixed(2) : 'FULL', checks: [], ebay: {}, plan: null, writes: [],
+      cols: { tab: r._tab, id: ci(/^ID N/), res: ci(/^SYSTEM RESULT$/), done: ci(/REDUNDED|REFUNDED TO CUSTOMER/) } };
     const chk = (ok, text) => d.checks.push({ ok: !!ok, text });
     chk(d.approved, 'APPROVAL column says "' + (appr || '(blank)') + '"');
     chk(!!account, 'sheet account "' + acctWord + '" = Engine account ' + (account || 'NOT FOUND'));
@@ -10152,7 +10244,7 @@ async function csAutoPreview(env, ids) {
         const fullyDone = /FULLY_REFUNDED/i.test(String(oj.orderPaymentStatus || '')) || /CANCELED|CANCELLED/i.test(String((oj.cancelStatus || {}).cancelState || ''));
         chk(!fullyDone, 'eBay does not already show the order cancelled / fully refunded (payment ' + (oj.orderPaymentStatus || '?') + ', cancel ' + (((oj.cancelStatus || {}).cancelState) || 'none') + ')');
         chk(!(already > 0), 'nothing refunded on eBay yet (refunded so far £' + already.toFixed(2) + ')');
-        if (fullyDone) { d.plan = { what: 'NOTHING — eBay already cancelled and refunded this order (£' + already.toFixed(2) + ' back to the buyer). SYSTEM RESULT would say ALREADY REFUNDED.', call: '', body: null }; d.writes = ['Midnight ' + cfg.midnightTab + ' row ' + r._row + ' SYSTEM RESULT ← "ALREADY REFUNDED on eBay £' + already.toFixed(2) + '"']; d.go = false; out.push(d); continue; }
+        if (fullyDone) { d.plan = { what: 'NOTHING — eBay already cancelled and refunded this order (£' + already.toFixed(2) + ' back to the buyer). SYSTEM RESULT would say ALREADY REFUNDED.', call: '', body: null }; d.writes = ['Midnight ' + r._tab + ' row ' + r._row + ' SYSTEM RESULT ← "ALREADY REFUNDED on eBay £' + already.toFixed(2) + '"']; d.go = false; out.push(d); continue; }
         /* 17 Dec 2026 (owner): the buyer's item-not-received request (or the eBay case it became) open on this order holds
            the refund — eBay refuses a seller refund while it is open. Read live every hour; Send reads it again. */
         if (o.ok && orderId) {
@@ -10178,7 +10270,7 @@ async function csAutoPreview(env, ids) {
     }
     const prev = await env.DB.prepare("SELECT status, note FROM cs_auto WHERE kind = 'REFUND' AND ref = ?1 ORDER BY updated_at DESC LIMIT 1").bind(idVal).first().catch(() => null);
     chk(!prev || prev.status !== 'DONE', 'Engine record: ' + (prev ? prev.status + ' — ' + String(prev.note || '').slice(0, 80) : 'never refunded by the Engine'));
-    d.writes = ['Midnight ' + cfg.midnightTab + ' row ' + r._row + ' SYSTEM RESULT ← "REFUNDED £x · <UK time> · ' + appr + '"', 'row ' + r._row + ' Redunded to Customer Date ← today (only if blank)', 'Engine record cs_auto + audit + a Management note'];
+    d.writes = ['Midnight ' + r._tab + ' row ' + r._row + ' SYSTEM RESULT ← "REFUNDED £x · <UK time> · ' + appr + '"', 'row ' + r._row + ' Redunded to Customer Date ← today (only if blank)', 'Engine record cs_auto + audit + a Management note'];
     d.go = d.checks.every(c => c.ok) && !!(d.plan && d.plan.call);
     out.push(d);
   }
@@ -10197,17 +10289,17 @@ function csRefundSheetIds(sheet) {
   const map = {};
   for (const r of ((sheet && sheet.rows) || [])) {
     const c = r.cells || [], id = String(c[cId] || '').trim();
-    if (id) (map[id] = map[id] || []).push({ row: r._row, approval: String(c[cAp] || '').replace(/\s+/g, ' ').trim().slice(0, 60) });
+    if (id) (map[id] = map[id] || []).push({ row: r._row, tab: r._tab || '', approval: String(c[cAp] || '').replace(/\s+/g, ' ').trim().slice(0, 60) });
   }
   return map;
 }
 /* what the sheet says about one box row: the box row's own sheet row first, else a row of that ID that is Approved, else
    the first one; null when the ID is not on this tab at all (an older month's row) — nothing is concluded from a row
    the Engine cannot see */
-function csRefundSheetSays(map, ref, rowNo) {
+function csRefundSheetSays(map, ref, rowNo, tab) {
   const list = (map && map[String(ref || '').trim()]) || [];
   if (!list.length) return null;
-  const pick = list.find(x => Number(x.row) === Number(rowNo)) || list.find(x => /^APPROVED/i.test(x.approval)) || list[0];
+  const pick = list.find(x => Number(x.row) === Number(rowNo) && (!tab || !x.tab || x.tab === tab)) || list.find(x => /^APPROVED/i.test(x.approval)) || list[0];
   return { row: pick.row, approval: pick.approval, approved: /^APPROVED/i.test(pick.approval) };
 }
 function csRefundNotApprovedNote(says, at, atSend) {
@@ -10367,9 +10459,12 @@ async function csAutoRefundRun(env, opts) {
   const rep = { at: new Date().toISOString(), midnight, mode, only, tab: cfg.midnightTab, looked: 0, refunded: [], waiting: [], urgent: [], disapproved: 0, undecided: 0, errors: [], columns: null };
   const seen = [];   /* every open row read this run, for the refund box (full runs only) */
   if (!cfg.url || !cfg.key) { rep.errors.push('bridge not configured'); return rep; }
+  if (!only) cfg.patient = 3;   /* the hourly run waits its turn: on 2 Jan it gave up on a busy sheet and the box kept an old list */
+  const logRun = () => env.DB.prepare("INSERT INTO cs_auto_runs (kind, at, midnight, mode, report) VALUES ('REFUND', ?1, ?2, ?3, ?4)").bind(rep.at, midnight ? 1 : 0, mode, JSON.stringify(rep).slice(0, 6000)).run().catch(() => {});
   try { rep.columns = await returnsBridge(cfg, { action: 'columns', sheet: 'midnight', tab: cfg.midnightTab, columns: [{ header: CS_AUTO_APPROVAL_COL, options: CS_AUTO_APPROVAL_OPTIONS }, { header: CS_AUTO_RESULT_COL }] }); }
   catch (e) { rep.errors.push('columns: ' + String(e && e.message || e).slice(0, 160)); }
-  let sheet; try { sheet = await returnsBridge(cfg, { action: 'rows', sheet: 'midnight', tab: cfg.midnightTab, raw: true }); } catch (e) { rep.errors.push('rows: ' + String(e && e.message || e).slice(0, 160)); return rep; }
+  let sheet; try { sheet = await midnightRows(cfg); } catch (e) { rep.errors.push('rows: ' + String(e && e.message || e).slice(0, 160)); await logRun(); return rep; }
+  rep.tab = sheet.label; for (const x of sheet.errors) rep.errors.push('rows: ' + x);
   const H = (sheet.headers || []).map(h => String(h || '').replace(/\s+/g, ' ').trim().toUpperCase());
   const col = re => H.findIndex(h => re.test(h));
   const cAcct = col(/ACCOUNT/), cIdent = col(/IDENTIFICATION/), cId = col(/^ID NUMBER|ID NO/), cTyp = col(/REFUND TYP/), cName = col(/PRODUCT NAME/), cReason = col(/REASON/), cAppr = H.indexOf(CS_AUTO_APPROVAL_COL), cRes = H.indexOf(CS_AUTO_RESULT_COL);
@@ -10384,11 +10479,16 @@ async function csAutoRefundRun(env, opts) {
   { const pr = await env.DB.prepare("SELECT * FROM cs_auto WHERE kind = 'REFUND'").all().catch(() => ({ results: [] })); for (const x of (pr.results || [])) prevMap[x.k] = x; }
   { const cr = await env.DB.prepare("SELECT case_id, account, order_id, status, opened_at, json_extract(payload_json, '$.sellerResponseDue.activityDue') AS due_kind, json_extract(payload_json, '$.sellerResponseDue.respondByDate.value') AS due_at FROM cases WHERE kind = 'RETURN' AND opened_at >= ?1").bind(new Date(Date.now() - 120 * 864e5).toISOString()).all().catch(() => ({ results: [] }));
     for (const x of (cr.results || [])) { retById[String(x.case_id).split(':')[1] || ''] = x; const o = String(x.order_id || ''); if (o && (!retByOrder[o] || String(x.opened_at) > String(retByOrder[o].opened_at))) retByOrder[o] = x; } }
-  const writeResult = async (rowNo, idVal, text) => { try { await returnsBridge(cfg, { action: 'rowset', sheet: 'midnight', tab: cfg.midnightTab, row: rowNo, cells: { [cRes + 1]: text }, guard: { col: cId + 1, value: idVal } }); } catch (e) { rep.errors.push('row ' + rowNo + ' result not written: ' + String(e && e.message || e).slice(0, 100)); } };
+  let cur = null;   /* the row in hand: its own tab and its own columns */
+  const writeResult = async (rowNo, idVal, text) => { try { if (!midCol(cur, cRes)) throw new Error('no SYSTEM RESULT column on ' + cur._tab); await midnightRowset(cfg, cur._tab, { row: rowNo, cells: { [midCol(cur, cRes)]: text }, guard: { col: midCol(cur, cId), value: idVal } }); } catch (e) { rep.errors.push(cur._tab + ' row ' + rowNo + ' result not written: ' + String(e && e.message || e).slice(0, 100)); } };
+  const sentIds = new Set();
   for (const r of (sheet.rows || [])) {
+    cur = r;
     const cells = r.cells || [], g = i => i >= 0 ? String(cells[i] || '').trim() : '';
     const idVal = g(cId); if (!idVal) continue;
     if (only && only.indexOf(idVal) < 0) continue;
+    /* the same ID on both tabs is one refund: in a live run its second row is never looked at */
+    if (live && sentIds.has(idVal)) continue;
     const result = g(cRes), appr = g(cAppr), typ = g(cTyp);
     if (CS_MONEY_DONE_RE.test(result)) continue;   /* only money finishes a row (16 Dec 2026 — see CS_MONEY_DONE_RE) */
     if (cDone >= 0 && g(cDone)) continue;
@@ -10401,7 +10501,7 @@ async function csAutoRefundRun(env, opts) {
     /* 14 Dec 2026 (owner: "the Midnight sheet's return cases don't show in the portal"): every open row read here is
        listed for the refund box with where it stands — the box shows the ones still waiting for a decision, with
        their eBay deadlines, so the sheet's work is on the page and not only in the sheet */
-    const rec = { row: r._row, id: idVal, account: account || g(cAcct).slice(0, 30), name: g(cName).slice(0, 70), reason: g(cReason).slice(0, 50), typ: typ.slice(0, 30), approval: appr.slice(0, 40), state: decision, deadline: '', hours: null };
+    const rec = { row: r._row, tab: r._tab, id: idVal, account: account || g(cAcct).slice(0, 30), name: g(cName).slice(0, 70), reason: g(cReason).slice(0, 50), typ: typ.slice(0, 30), approval: appr.slice(0, 40), state: decision, deadline: '', hours: null };
     if (!only) seen.push(rec);
     const partial = typ.match(/PARTIAL\s*£?\s*([\d.]+)/i);
     /* the owner's own pick in the 11:30 PM box wins over the sheet's Refund TYP: 0 = FULL, a number = PARTIAL £x */
@@ -10434,7 +10534,7 @@ async function csAutoRefundRun(env, opts) {
       if (!prev || prev.status !== 'REVIEW') {
         await csAutoPut(env, k, Object.assign({}, base, { status: 'REVIEW', flag: 'REVIEW', note: 'account on row ' + r._row + ' is ' + account + ', eBay has the return on ' + caseRow.account }));
         if (!/^NEEDS A PERSON/i.test(result)) await writeResult(r._row, idVal, 'NEEDS A PERSON: this row says ' + account + ' but eBay has the return on ' + caseRow.account + ' — correct the Account Name');
-        await queueNotify(env, 'management', 'refund_review', '⚠ Midnight Return Tasks row ' + r._row + ' says ' + account + ', but eBay has return ' + idVal + ' on ' + caseRow.account + ' — correct the Account Name before it is approved' + (deadline ? ' (eBay refund deadline ' + csAutoUk(deadline) + ' UK)' : '') + '.', 'csauto:' + k + ':acct');
+        await queueNotify(env, 'management', 'refund_review', '⚠ Midnight Return Tasks ' + r._tab + ' row ' + r._row + ' says ' + account + ', but eBay has return ' + idVal + ' on ' + caseRow.account + ' — correct the Account Name before it is approved' + (deadline ? ' (eBay refund deadline ' + csAutoUk(deadline) + ' UK)' : '') + '.', 'csauto:' + k + ':acct');
       }
       continue;
     }
@@ -10454,12 +10554,13 @@ async function csAutoRefundRun(env, opts) {
          deadline. An undecided row near its deadline is only flagged URGENT (sheet + Management note), loudly. */
       rep.undecided++;
       rec.state = isFinite(hoursLeft) && hoursLeft <= CS_AUTO_URGENT_H ? 'URGENT' : 'PENDING';
-      if (isFinite(hoursLeft) && hoursLeft <= CS_AUTO_URGENT_H) { rep.urgent.push(account + ' ' + idVal + ' ' + Math.round(hoursLeft) + 'h'); if (!/^URGENT/i.test(result)) { await writeResult(r._row, idVal, 'URGENT: eBay refund deadline ' + csAutoUk(deadline) + ' UK — pick Approved or Disapproved; the Engine refunds ONLY rows marked Approved'); await queueNotify(env, 'management', 'refund_urgent', '⏰ REFUND DECISION NEEDED — ' + account + ' · ' + (retKind === 'ORDER' ? 'order ' : 'return ') + idVal + ' · ' + g(cName).slice(0, 50) + ' · eBay deadline ' + csAutoUk(deadline) + ' UK (' + Math.round(hoursLeft) + ' h). Midnight Return Tasks row ' + r._row + ': pick Approved / Disapproved.', 'csauto:' + k + ':urgent'); await csAutoPut(env, k, Object.assign({}, base, { decision: 'NONE', status: 'URGENT', flag: 'URGENT', note: 'no decision · deadline ' + csAutoUk(deadline) })); } continue; }
+      if (isFinite(hoursLeft) && hoursLeft <= CS_AUTO_URGENT_H) { rep.urgent.push(account + ' ' + idVal + ' ' + Math.round(hoursLeft) + 'h'); if (!/^URGENT/i.test(result)) { await writeResult(r._row, idVal, 'URGENT: eBay refund deadline ' + csAutoUk(deadline) + ' UK — pick Approved or Disapproved; the Engine refunds ONLY rows marked Approved'); await queueNotify(env, 'management', 'refund_urgent', '⏰ REFUND DECISION NEEDED — ' + account + ' · ' + (retKind === 'ORDER' ? 'order ' : 'return ') + idVal + ' · ' + g(cName).slice(0, 50) + ' · eBay deadline ' + csAutoUk(deadline) + ' UK (' + Math.round(hoursLeft) + ' h). Midnight Return Tasks ' + r._tab + ' row ' + r._row + ': pick Approved / Disapproved.', 'csauto:' + k + ':urgent'); await csAutoPut(env, k, Object.assign({}, base, { decision: 'NONE', status: 'URGENT', flag: 'URGENT', note: 'no decision · deadline ' + csAutoUk(deadline) })); } continue; }
       else { if (!prev) await csAutoPut(env, k, Object.assign({}, base, { decision: 'NONE', status: 'PENDING', note: 'no decision yet' + (deadline ? ' · eBay deadline ' + csAutoUk(deadline) + ' UK' : ' · no eBay deadline (no return on record)') })); continue; }
     }
     const label = (amount ? 'PARTIAL £' + amount.toFixed(2) : 'FULL') + ' · ' + how;
     if (!live) { await csAutoPut(env, k, Object.assign({}, base, { decision: decision === 'APPROVED' ? 'APPROVED' : 'DEADLINE', status: 'SHADOW', flag: decision === 'APPROVED' ? '' : 'DEADLINE', note: 'SHADOW — would refund ' + label + (returnId ? ' on return ' + returnId : ' on order ' + orderId + ' (Fulfillment)') })); if (!/^SHADOW/i.test(result)) await writeResult(r._row, idVal, 'SHADOW: would refund ' + label + ' (' + csAutoUk(new Date().toISOString()) + ')'); rep.refunded.push('SHADOW ' + account + ' ' + idVal + ' ' + label); continue; }
     /* LIVE: claim, then money */
+    sentIds.add(idVal);
     const claim = await env.DB.prepare("UPDATE cs_auto SET status = 'SENDING', tries = tries + 1 WHERE k = ?1 AND status NOT IN ('SENDING', 'DONE')").bind(k).run().catch(() => ({ meta: { changes: 0 } }));
     if (!prev) { await csAutoPut(env, k, Object.assign({}, base, { status: 'SENDING', decision: decision === 'APPROVED' ? 'APPROVED' : 'DEADLINE', tries: 1 })); } else if (!claim.meta || !claim.meta.changes) continue;
     if (prev && Number(prev.tries) >= 3) { await csAutoPut(env, k, Object.assign({}, base, { status: 'FAILED', note: 'gave up after 3 refusals: ' + String(prev.note || '').slice(0, 200) })); continue; }
@@ -10506,16 +10607,22 @@ async function csAutoRefundRun(env, opts) {
       const stamp = csAutoUk(new Date().toISOString());
       await csAutoPut(env, k, Object.assign({}, base, { status: 'DONE', amount: paid, decision: decision === 'APPROVED' ? 'APPROVED' : 'DEADLINE', flag: decision === 'APPROVED' ? '' : 'DEADLINE', done_at: new Date().toISOString(), note: 'REFUNDED £' + Number(paid).toFixed(2) + ' · ' + how + (!viaOrder ? ' · return ' + returnId : ' · order ' + orderId + (returnId ? ' (eBay had closed return ' + returnId + ' without a refund)' : '')) }));
       await writeResult(r._row, idVal, 'REFUNDED £' + Number(paid).toFixed(2) + ' · ' + stamp + ' UK · ' + how);
-      if (cDone >= 0) { try { await returnsBridge(cfg, { action: 'rowset', sheet: 'midnight', tab: cfg.midnightTab, row: r._row, cells: { [cDone + 1]: { only_blank: true, value: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' }) } }, guard: { col: cId + 1, value: idVal } }); } catch (e) {} }
+      if (midCol(r, cDone)) { try { await midnightRowset(cfg, r._tab, { row: r._row, cells: { [midCol(r, cDone)]: { only_blank: true, value: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' }) } }, guard: { col: midCol(r, cId), value: idVal } }); } catch (e) {} }
       if (returnId) await env.DB.prepare("UPDATE cases SET status = 'REFUND_SENT' WHERE case_id = ?1 AND status NOT LIKE '%CLOSED%'").bind('RETURN:' + returnId).run().catch(() => {});
       await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES ('engine', 'CS_AUTO_REFUND', ?1, '', ?2, datetime('now'))").bind(k, (account + ' £' + Number(paid).toFixed(2) + ' ' + how).slice(0, 300)).run().catch(() => {});
       rep.refunded.push(account + ' ' + idVal + ' £' + Number(paid).toFixed(2));
       await queueNotify(env, 'management', 'refund_sent', '💷 REFUNDED £' + Number(paid).toFixed(2) + ' — ' + account + ' · ' + (!viaOrder ? 'return ' + returnId + (orderId ? ' (order ' + orderId + ')' : '') : 'order ' + orderId) + ' · ' + g(cName).slice(0, 50) + ' · ' + how + ' · Midnight Return Tasks row ' + r._row, 'csauto:' + k);
     } catch (e) { rep.errors.push(account + ' ' + idVal + ': ' + String(e && e.message || e).slice(0, 160)); await csAutoPut(env, k, Object.assign({}, base, { status: 'FAILED', note: String(e && e.message || e).slice(0, 300) })); }
   }
-  if (!only) await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('cs_refund_sheet', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now')")
-    .bind(JSON.stringify({ at: rep.at, tab: rep.tab, looked: rep.looked, rows: seen.slice(0, 200) })).run().catch(() => {});
-  await env.DB.prepare("INSERT INTO cs_auto_runs (kind, at, midnight, mode, report) VALUES ('REFUND', ?1, ?2, ?3, ?4)").bind(rep.at, midnight ? 1 : 0, mode, JSON.stringify(rep).slice(0, 6000)).run().catch(() => {});
+  /* a tab that is there but did not answer this hour: the box keeps the last complete list rather than losing its rows */
+  if (!only && !sheet.errors.length) {
+    /* a decision pressed in the portal while this run was going is newer than what it read */
+    let was = null; try { was = JSON.parse((await tfFlag(env, 'cs_refund_sheet', '')) || 'null'); } catch (e) { was = null; }
+    for (const o of ((was && was.rows) || [])) if (o.decided_at && o.decided_at >= rep.at) { const n = seen.findIndex(x => String(x.id) === String(o.id)); if (n >= 0) seen[n] = o; }
+    await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('cs_refund_sheet', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now')")
+      .bind(JSON.stringify({ at: rep.at, tab: rep.tab, looked: rep.looked, rows: seen.slice(0, 200) })).run().catch(() => {});
+  }
+  await logRun();
   await flushNotifyQueue(env).catch(() => {});
   return rep;
 }
@@ -10658,10 +10765,12 @@ async function csMonthMoney(env) {
   }
   return { ym: B.ym, month: B.label, from: B.from, to: B.to, at: B.at, refunds: R, cancels: B.cancels, all: B.all };
 }
+/* the Midnight month tab a box row's sheet row is on ('' = kept before tabs were kept, 2 Jan 2027) */
+function csRefundBoxTab(b) { try { return String((JSON.parse((b && b.cols) || '{}') || {}).tab || ''); } catch (e) { return ''; } }
 async function csRefundBoxBuild(env, opts) {
   opts = opts || {};
   await ensureCsAutoSchema(env); await ensureRefundBox(env);
-  const cases = await csAutoPreview(env, null);
+  const cases = await csAutoPreview(env, null, opts.patient);
   const cfg = await returnsCfg(env);
   const now = new Date().toISOString(), day = csAutoUkDay(Date.now());
   const rep = { at: now, day, pulled: cases.length, added: 0, refreshed: 0, kept: 0, reopened: [] };
@@ -10710,9 +10819,9 @@ async function csRefundBoxBuild(env, opts) {
      written; the row is back in the box the hour the sheet says Approved again (the refresh above). */
   const sheetIds = cases.sheet_ids || null;
   if (sheetIds) {
-    const unsent = await env.DB.prepare("SELECT ref, row_no, status FROM cs_refund_box WHERE (cleared_at = '' OR cleared_at IS NULL) AND status IN ('AWAITING','BLOCKED','ALREADY','FAILED','CLOSED_ON_EBAY','INR')").all().catch(() => ({ results: [] }));
+    const unsent = await env.DB.prepare("SELECT ref, row_no, status, cols FROM cs_refund_box WHERE (cleared_at = '' OR cleared_at IS NULL) AND status IN ('AWAITING','BLOCKED','ALREADY','FAILED','CLOSED_ON_EBAY','INR')").all().catch(() => ({ results: [] }));
     for (const b of (unsent.results || [])) {
-      const says = csRefundSheetSays(sheetIds, b.ref, b.row_no);
+      const says = csRefundSheetSays(sheetIds, b.ref, b.row_no, csRefundBoxTab(b));
       if (!says || says.approved) continue;
       const u = await env.DB.prepare("UPDATE cs_refund_box SET status = 'DISAPPROVED', note = ?2, checked_at = ?3, row_no = ?4, approval = ?5 WHERE ref = ?1 AND status = ?6").bind(b.ref, csRefundNotApprovedNote(says, now, false), now, says.row, says.approval, b.status).run().catch(() => null);
       if (u && u.meta && u.meta.changes) (rep.disapproved = rep.disapproved || []).push(b.ref + ' row ' + says.row + ' (was ' + b.status + ')');
@@ -10752,7 +10861,7 @@ async function csRefundBoxBuild(env, opts) {
     if (told) await flushNotifyQueue(env).catch(() => {});
   }
   for (const x of reopen) {
-    try { await returnsBridge(cfg, { action: 'rowset', sheet: 'midnight', tab: cfg.midnightTab, row: x.row, cells: { [x.cols.res]: x.text }, guard: x.cols.id ? { col: x.cols.id, value: x.ref } : undefined }); rep.reopened.push(x.ref + ' row ' + x.row); }
+    try { await midnightRowset(cfg, x.cols.tab, { row: x.row, cells: { [x.cols.res]: x.text }, guard: x.cols.id ? { col: x.cols.id, value: x.ref } : undefined }); rep.reopened.push(x.ref + ' row ' + x.row); }
     catch (e) { rep.reopened.push(x.ref + ' row ' + x.row + ' (sheet not written: ' + String(e && e.message || e).slice(0, 60) + ')'); }
   }
   /* rows eBay already refunded leave the box on their own (read-only record, no money) */
@@ -10782,7 +10891,7 @@ async function csRefundBoxBuild(env, opts) {
 async function csRefundBoxCron(env) {
   const h = csAutoUkHour();
   let buildErr = '';
-  try { await csRefundBoxBuild(env, { notify: h === 23 }); }
+  try { await csRefundBoxBuild(env, { notify: h === 23, patient: 3 }); }
   catch (e) {
     buildErr = String(e && e.message || e).slice(0, 200);
     if (h === 23) { await queueNotify(env, 'management', 'refund_box', '⚠ The 11:30 PM refund box could not read the Midnight sheet (' + buildErr.slice(0, 120) + ') — open the eBay Live Customer Service page and press "Pull now".', 'refundbox:fail:' + csAutoUkDay(Date.now())).catch(() => {}); await flushNotifyQueue(env).catch(() => {}); }
@@ -10816,8 +10925,14 @@ async function csRefundRecon(env, opts) {
     missed: [], cleared_open: [], review: [], waiting_return: [] };
   if (rep.build_error) rep.errors.push('the refund box could not be built this hour: ' + rep.build_error.slice(0, 120));
   if (!cfg.url || !cfg.key) rep.errors.push('the returns bridge is not configured');
+  if (!opts.quiet) cfg.patient = 2;   /* the hourly check waits its turn; "Check now" on the page does not */
   let mid = null;
-  if (cfg.url && cfg.key) { try { mid = await returnsBridge(cfg, { action: 'rows', sheet: 'midnight', tab: cfg.midnightTab, raw: true }); } catch (e) { rep.errors.push('Midnight sheet not read: ' + String(e && e.message || e).slice(0, 120)); } }
+  if (cfg.url && cfg.key) { try { mid = await midnightRows(cfg); } catch (e) { rep.errors.push('Midnight sheet not read: ' + String(e && e.message || e).slice(0, 120)); } }
+  if (mid) {
+    rep.tab = mid.label;
+    for (const x of mid.errors) rep.errors.push('Midnight sheet not read: ' + x);
+    if (mid.missing.indexOf(cfg.midnightTab) >= 0) rep.errors.push('the Midnight workbook has no ' + cfg.midnightTab + ' tab yet — copy last month’s tab, name it ' + cfg.midnightTab + ' and empty its rows');
+  }
   /* 1. the Midnight month tab, row by row */
   const onMid = {};
   if (mid) {
@@ -10825,34 +10940,35 @@ async function csRefundRecon(env, opts) {
     const ci = re => H.findIndex(h => re.test(h));
     const cAcct = ci(/ACCOUNT/), cName = ci(/PRODUCT NAME/), cId = ci(/^ID NUMBER|ID NO/), cWin = ci(/REFUND WINDOW/), cDone = ci(/REDUNDED|REFUNDED TO CUSTOMER/), cAppr = H.indexOf(CS_AUTO_APPROVAL_COL), cRes = H.indexOf(CS_AUTO_RESULT_COL);
     const box = {};
-    for (const b of ((await env.DB.prepare('SELECT ref, row_no, account, status, cleared_at, ebay_amount, deadline FROM cs_refund_box').all().catch(() => ({ results: [] }))).results || [])) box[B(b.ref)] = b;
+    for (const b of ((await env.DB.prepare('SELECT ref, row_no, account, status, cleared_at, ebay_amount, deadline, cols FROM cs_refund_box').all().catch(() => ({ results: [] }))).results || [])) box[B(b.ref)] = b;
     for (const r of (mid.rows || [])) {
       const cells = r.cells || [], g = i => i >= 0 ? T(cells[i]) : '';
       const id = cId >= 0 ? B(cells[cId]) : '', acct = g(cAcct), name = g(cName);
-      if (!id) { if (acct || name) { rep.mid.rows++; rep.missed.push({ src: 'MIDNIGHT', row: r._row, id: '', account: acct.slice(0, 30), title: name.slice(0, 60), why: 'no ID Number on the row, so the Engine cannot match it to eBay' }); } continue; }
+      if (!id) { if (acct || name) { rep.mid.rows++; rep.missed.push({ src: 'MIDNIGHT', tab: r._tab, row: r._row, id: '', account: acct.slice(0, 30), title: name.slice(0, 60), why: 'no ID Number on the row, so the Engine cannot match it to eBay' }); } continue; }
       rep.mid.rows++; if (!onMid[id]) onMid[id] = r._row;
       const res = g(cRes), appr = g(cAppr);
       /* the Engine's own refunds fill the refunded date too, so its money words are read first */
       if (CS_MONEY_DONE_RE.test(res)) { rep.mid.engine++; continue; }
       if (g(cDone) || /\bDON[ED]\b|REFUNDED|COMPLETE|TRACKING UPLOAD/i.test(g(cWin))) { rep.mid.team++; continue; }
       if (/^DISAPPROVED/i.test(appr)) { rep.mid.disapproved++; continue; }
-      if (!/^APPROVED/i.test(appr)) { if (/^NEEDS A PERSON/i.test(res)) { rep.mid.review++; rep.review.push({ src: 'MIDNIGHT', row: r._row, id, account: acct.slice(0, 30), why: res.slice(0, 140) }); } else rep.mid.waiting++; continue; }
+      if (!/^APPROVED/i.test(appr)) { if (/^NEEDS A PERSON/i.test(res)) { rep.mid.review++; rep.review.push({ src: 'MIDNIGHT', tab: r._tab, row: r._row, id, account: acct.slice(0, 30), why: res.slice(0, 140) }); } else rep.mid.waiting++; continue; }
       const b = box[id];
       /* 17 Dec 2026: a row the owner REMOVED from the box (no refund, on purpose) is placed — never a miss, never a bell */
       if ((b && String(b.status) === 'REMOVED') || /^REMOVED FROM THE REFUND BOX/i.test(res)) { rep.mid.removed++; continue; }
-      if (!b) { rep.missed.push({ src: 'MIDNIGHT', row: r._row, id, account: acct.slice(0, 30), title: name.slice(0, 60), why: 'approved and not refunded, but not in the refund box' }); continue; }
+      if (!b) { rep.missed.push({ src: 'MIDNIGHT', tab: r._tab, row: r._row, id, account: acct.slice(0, 30), title: name.slice(0, 60), why: 'approved and not refunded, but not in the refund box' }); continue; }
       if (/^(SENT|ALREADY_DONE)$/.test(String(b.status))) {
-        if (Number(b.row_no) && Number(b.row_no) !== Number(r._row)) { rep.mid.review++; rep.review.push({ src: 'MIDNIGHT', row: r._row, id, account: acct.slice(0, 30), why: 'this ID was already refunded from row ' + b.row_no + ' — a second refund on the same order needs a person' }); }
+        const bt = csRefundBoxTab(b);
+        if (Number(b.row_no) && (Number(b.row_no) !== Number(r._row) || (bt && bt !== r._tab))) { rep.mid.review++; rep.review.push({ src: 'MIDNIGHT', tab: r._tab, row: r._row, id, account: acct.slice(0, 30), why: 'this ID was already refunded from ' + (bt ? bt + ' ' : '') + 'row ' + b.row_no + ' — a second refund on the same order needs a person' }); }
         else rep.mid.engine++;
         continue;
       }
       if (b.cleared_at && String(b.status) === 'ALREADY') { rep.mid.engine++; continue; }   /* eBay shows it refunded; the next pull records it */
-      if (b.cleared_at) { rep.mid.cleared_open++; rep.cleared_open.push({ row: r._row, id, account: String(b.account || acct).slice(0, 30), title: name.slice(0, 60), status: String(b.status), cleared_at: String(b.cleared_at), amount: Number(b.ebay_amount) || 0, deadline: String(b.deadline || '') }); continue; }
+      if (b.cleared_at) { rep.mid.cleared_open++; rep.cleared_open.push({ tab: r._tab, row: r._row, id, account: String(b.account || acct).slice(0, 30), title: name.slice(0, 60), status: String(b.status), cleared_at: String(b.cleared_at), amount: Number(b.ebay_amount) || 0, deadline: String(b.deadline || '') }); continue; }
       rep.mid.box++;
     }
   }
   /* 2. the RETURNS & REFUNDS tabs — only when the Midnight sheet was read (else every refund would look unmatched) */
-  if (mid) {
+  if (mid && !mid.errors.length) {
     const norm = s => T(s).toUpperCase();
     const acctOfTab = {}; for (const a of Object.keys(cfg.tabs || {})) acctOfTab[norm(cfg.tabs[a])] = a;
     let tabNames = [];
@@ -10929,8 +11045,8 @@ async function csRefundRecon(env, opts) {
       if (seen) return;
       await queueNotify(env, 'management', 'refund_missed', msg, ref).catch(() => {}); told++;
     };
-    for (const m of rep.missed.slice(0, 10)) await once('recon:' + m.src + ':' + (m.id || m.row) + ':' + day, '⚠ REFUND NOT PICKED UP — ' + (m.src === 'MIDNIGHT' ? 'Midnight Return Tasks ' + cfg.midnightTab + ' row ' + m.row : 'RETURNS & REFUNDS ' + m.tab + ' row ' + m.row) + ' · ' + (m.account || '') + ' · ' + (m.id || '(no ID)') + (m.amount ? ' · £' + Number(m.amount).toFixed(2) : '') + ' — ' + m.why + '. Listed red on the CS page refund box.');
-    for (const c of rep.cleared_open.slice(0, 10)) { const hl = csAutoHoursLeft(c.deadline); if (!isFinite(hl) || hl < 30) await once('recon:cleared:' + c.id + ':' + day, '⏰ APPROVED REFUND TAKEN OFF THE BOX, NOT REFUNDED — Midnight row ' + c.row + ' · ' + c.account + ' · ' + c.id + ' · about £' + c.amount.toFixed(2) + (isFinite(hl) ? ' · eBay refund-by ' + csAutoUk(c.deadline) + ' UK' : '') + '. Bring it back in the CS page refund box and press Send, or refund it in Seller Hub.'); }
+    for (const m of rep.missed.slice(0, 10)) await once('recon:' + m.src + ':' + (m.id || m.row) + ':' + day, '⚠ REFUND NOT PICKED UP — ' + (m.src === 'MIDNIGHT' ? 'Midnight Return Tasks ' + (m.tab || cfg.midnightTab) + ' row ' + m.row : 'RETURNS & REFUNDS ' + m.tab + ' row ' + m.row) + ' · ' + (m.account || '') + ' · ' + (m.id || '(no ID)') + (m.amount ? ' · £' + Number(m.amount).toFixed(2) : '') + ' — ' + m.why + '. Listed red on the CS page refund box.');
+    for (const c of rep.cleared_open.slice(0, 10)) { const hl = csAutoHoursLeft(c.deadline); if (!isFinite(hl) || hl < 30) await once('recon:cleared:' + c.id + ':' + day, '⏰ APPROVED REFUND TAKEN OFF THE BOX, NOT REFUNDED — Midnight ' + (c.tab ? c.tab + ' ' : '') + 'row ' + c.row + ' · ' + c.account + ' · ' + c.id + ' · about £' + c.amount.toFixed(2) + (isFinite(hl) ? ' · eBay refund-by ' + csAutoUk(c.deadline) + ' UK' : '') + '. Bring it back in the CS page refund box and press Send, or refund it in Seller Hub.'); }
     if (rep.errors.length && prevErr) await once('recon:errors:' + day, '⚠ The refund check could not finish: ' + rep.errors.join(' · ').slice(0, 400) + '. Open the CS page refund box and press "Pull now".');
     if (told) await flushNotifyQueue(env).catch(() => {});
   }
@@ -11060,26 +11176,42 @@ function csRefundSheetIdsAny(sheet) {
 async function csRefundBoxGate(env, refs) {
   refs = [...new Set((refs || []).map(String).filter(Boolean))];
   if (!refs.length) return { read: false, n: 0 };
-  let ids = null;
-  try { const cfg = await returnsCfg(env); ids = csRefundSheetIdsAny(await returnsBridge(cfg, { action: 'rows', sheet: 'midnight', tab: cfg.midnightTab, cols: ['ID Number', CS_AUTO_APPROVAL_COL] }, RB_GATE_MS)); } catch (e) { ids = null; }
+  /* 2 Jan 2027: the month tab(s) the pressed rows are on (a row kept before tabs were kept: both), within the same time */
+  const tabOfRef = {}, maps = {}, t0 = Date.now();
+  let both = [];
+  try {
+    const cfg = await returnsCfg(env); both = midnightTabs(cfg);
+    for (let i = 0; i < refs.length; i += 90) {
+      const part = refs.slice(i, i + 90);
+      const cs = await env.DB.prepare('SELECT ref, cols FROM cs_refund_box WHERE ref IN (' + part.map((_, j) => '?' + (j + 1)).join(',') + ')').bind(...part).all().catch(() => ({ results: [] }));
+      for (const r of (cs.results || [])) tabOfRef[r.ref] = csRefundBoxTab(r);
+    }
+    const need = [...new Set(refs.reduce((a, r) => a.concat(tabOfRef[r] ? [tabOfRef[r]] : both), []))];
+    for (const tab of need) {
+      const ms = RB_GATE_MS - (Date.now() - t0); if (ms < 1500) break;
+      try { maps[tab] = csRefundSheetIdsAny(await returnsBridge(cfg, { action: 'rows', sheet: 'midnight', tab, cols: ['ID Number', CS_AUTO_APPROVAL_COL] }, ms)); } catch (e) { maps[tab] = null; }
+    }
+  } catch (e) { /* unread */ }
   const now = new Date().toISOString(), stmts = [];
   for (let i = 0; i < refs.length; i += 90) {
     const part = refs.slice(i, i + 90);
     const rs = await env.DB.prepare('SELECT ref, row_no, status, gate FROM cs_refund_box WHERE ref IN (' + part.map((_, j) => '?' + (j + 1)).join(',') + ')').bind(...part).all().catch(() => ({ results: [] }));
     for (const r of (rs.results || [])) {
-      const says = ids ? csRefundSheetSays(ids, r.ref, r.row_no) : null;
+      const on = tabOfRef[r.ref] ? [tabOfRef[r.ref]] : both;
+      const says = on.reduce((a, t) => a || (maps[t] ? csRefundSheetSays(maps[t], r.ref, r.row_no) : null), null);
+      const read = !!says || (on.length > 0 && on.every(t => !!maps[t]));
       const no = !!(says && !says.approved);
       if (r.status === 'SENDING') {
         if (r.gate) continue;
         if (no) stmts.push(env.DB.prepare("UPDATE cs_refund_box SET status = 'DISAPPROVED', note = ?2, checked_at = ?3, row_no = ?4, approval = ?5, gate = 'no', stage = '', run_at = '' WHERE ref = ?1 AND status = 'SENDING' AND COALESCE(gate, '') = '' AND COALESCE(posting_at, '') = ''").bind(r.ref, csRefundNotApprovedNote(says, now, true), now, says.row, says.approval));
-        else stmts.push(env.DB.prepare("UPDATE cs_refund_box SET gate = ?2 WHERE ref = ?1 AND status = 'SENDING' AND COALESCE(gate, '') = ''").bind(r.ref, ids ? 'ok' : 'unread'));
+        else stmts.push(env.DB.prepare("UPDATE cs_refund_box SET gate = ?2 WHERE ref = ?1 AND status = 'SENDING' AND COALESCE(gate, '') = ''").bind(r.ref, read ? 'ok' : 'unread'));
       } else if (no && /^(AWAITING|FAILED|ALREADY|BLOCKED|INR|CLOSED_ON_EBAY)$/.test(String(r.status))) {
         stmts.push(env.DB.prepare("UPDATE cs_refund_box SET status = 'DISAPPROVED', note = ?2, checked_at = ?3, row_no = ?4, approval = ?5 WHERE ref = ?1 AND status = ?6").bind(r.ref, csRefundNotApprovedNote(says, now, true), now, says.row, says.approval, r.status));
       }
     }
   }
   if (stmts.length) await csRefundBoxBatch(env, stmts).catch(() => {});
-  return { read: !!ids, n: stmts.length };
+  return { read: Object.keys(maps).some(t => !!maps[t]), n: stmts.length };
 }
 /* the next SENDING row no pass is working on (never one whose refund call went out), taken with this pass's mark — a
    conditional update, so two passes never take the same row */
@@ -11169,8 +11301,82 @@ async function csRefundBoxKick(env, waitUntil, budget) {
   return { sending: rows.length, swept, due, job };
 }
 /* the two-minute cron: a row still waiting when nobody has the page open is finished here (one read when nothing waits) */
+/* 2 Jan 2027 (owner: "proceed things accurately" — the decision pressed on DECEMBER row 261 at 13:05 met a busy sheet and
+   was lost): a press is KEPT first (cs_refund_decide) and written after. One pass at a time reads the sheet once for every
+   decision waiting, then writes each on its own row; a busy sheet only puts it off, and the page's own reads and the
+   two-minute cron carry on until it is written. Only a real reason ends it (already refunded, the row is gone), or 45
+   minutes without an answer. Writes the sheet, never eBay: no money moves here. */
+/* DECIDE-PURE-BEGIN */
+const RD_DEAD_MS = 70000, RD_AGAIN_MS = 12000, RD_GIVEUP_MS = 45 * 60000;
+let REFUND_DECIDE_OK = false;
+async function ensureRefundDecide(env) {
+  if (REFUND_DECIDE_OK) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS cs_refund_decide (id TEXT PRIMARY KEY, decision TEXT DEFAULT '', mgmt INTEGER DEFAULT 0, who TEXT DEFAULT '', email TEXT DEFAULT '', row_no INTEGER DEFAULT 0, tab TEXT DEFAULT '', at TEXT DEFAULT '', tries INTEGER DEFAULT 0, run_at TEXT DEFAULT '', next_at TEXT DEFAULT '', note TEXT DEFAULT '')").run();
+  REFUND_DECIDE_OK = true;
+}
+/* one row of the box's copy of the sheet (cs_refund_sheet); false when it is not listed */
+async function csRefundSheetPatch(env, id, fn) {
+  const row = await env.DB.prepare("SELECT value FROM portal_config WHERE key = 'cs_refund_sheet'").first().catch(() => null);
+  let rec = null; try { rec = JSON.parse((row && row.value) || 'null'); } catch (e) { rec = null; }
+  const x = rec && Array.isArray(rec.rows) ? rec.rows.find(r => String(r.id) === String(id)) : null;
+  if (!x) return false;
+  fn(x);
+  await env.DB.prepare("UPDATE portal_config SET value = ?1, updated_at = datetime('now') WHERE key = 'cs_refund_sheet'").bind(JSON.stringify(rec)).run().catch(() => {});
+  return true;
+}
+const csFinal = (m) => Object.assign(new Error(m), { final: true });
+async function csRefundDecideOne(env, cfg, sheet, q) {
+  const id = String(q.id), dec = q.decision, mgmt = !!Number(q.mgmt);
+  /* full phrases only: the bare word "approved" is inside "Disapproved" */
+  const pick = dec === 'DISAPPROVE' ? ['disapproved'] : (mgmt ? ['approved by m98m'] : ['approved by customer service']);
+  const word = dec === 'DISAPPROVE' ? 'Disapproved' : (mgmt ? 'Approved by M98M' : 'Approved by Customer Service');
+  const H = (sheet.headers || []).map(h => String(h || '').replace(/\s+/g, ' ').trim().toUpperCase());
+  const cId = H.findIndex(h => /^ID NUMBER|ID NO/.test(h)), cAppr = H.indexOf(CS_AUTO_APPROVAL_COL), cRes = H.indexOf(CS_AUTO_RESULT_COL);
+  if (cId < 0 || cAppr < 0) throw csFinal('the ' + sheet.label + ' tab has no ID Number / APPROVAL column');
+  const same = (sheet.rows || []).filter(r => String((r.cells || [])[cId] || '').trim() === id);
+  const hit = same.find(r => r._row === Number(q.row_no) && (!q.tab || r._tab === q.tab)) || same.find(r => r._row === Number(q.row_no)) || same[0];
+  if (!hit) { if (sheet.errors.length) throw new Error('the sheet was not read in full'); throw csFinal('ID ' + id + ' is not on the ' + sheet.label + ' tab any more'); }
+  if (!midCol(hit, cAppr)) throw csFinal('the ' + hit._tab + ' tab has no APPROVAL column');
+  const result = cRes >= 0 ? String((hit.cells || [])[cRes] || '').trim() : '';
+  if (/^REFUNDED|^ALREADY REFUNDED|^REFUND SENT/i.test(result)) throw csFinal('already refunded (' + result.slice(0, 60) + ') — nothing changed');
+  const cells = { [midCol(hit, cAppr)]: { pick, value: word } };
+  if (midCol(hit, cRes)) cells[midCol(hit, cRes)] = (dec === 'DISAPPROVE' ? 'DISAPPROVED' : 'APPROVED') + ' in the portal by ' + q.who + ' · ' + csAutoUk(q.at) + ' UK' + (dec === 'DISAPPROVE' ? ' — no refund' : ' — refunded only on the owner’s Send in the 11:30 PM box');
+  const w = await midnightRowset(cfg, hit._tab, { row: hit._row, cells, guard: { col: midCol(hit, cId), value: id } });
+  if ((w.notes || []).length) throw csFinal(w.notes.join('; ').slice(0, 160));
+  await csRefundSheetPatch(env, id, x => { delete x.pending; delete x.err; delete x.err_at; x.approval = word; x.state = dec === 'DISAPPROVE' ? 'DISAPPROVED' : (x.state === 'REVIEW' ? 'REVIEW' : 'APPROVED'); x.row = hit._row; x.tab = hit._tab; x.by = q.who; x.decided_at = new Date().toISOString(); });
+  await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'REFUND_SHEET_DECIDE', ?2, ?3, ?4, datetime('now'))").bind(String(q.email || ''), ('midnight ' + hit._tab + ' row ' + hit._row + ' ' + id).slice(0, 200), String((hit.cells || [])[cAppr] || '').slice(0, 60), word).run().catch(() => {});
+}
+async function csRefundDecideRunner(env, patient) {
+  await ensureRefundDecide(env);
+  const iso = (ms) => new Date(ms).toISOString();
+  for (let pass = 0; pass < 6; pass++) {
+    const now = Date.now(), dead = iso(now - RD_DEAD_MS), stamp = iso(now) + '#' + Math.random().toString(36).slice(2, 8);
+    /* one pass at a time; each takes every decision that is waiting */
+    const took = await env.DB.prepare("UPDATE cs_refund_decide SET run_at = ?1 WHERE COALESCE(run_at, '') < ?2 AND COALESCE(next_at, '') <= ?3 AND NOT EXISTS (SELECT 1 FROM cs_refund_decide b WHERE b.run_at >= ?2)").bind(stamp, dead, iso(now)).run().catch(() => null);
+    if (!took || !took.meta || !took.meta.changes) return;
+    const rows = ((await env.DB.prepare('SELECT * FROM cs_refund_decide WHERE run_at = ?1 ORDER BY at').bind(stamp).all().catch(() => ({ results: [] }))).results) || [];
+    const cfg = await returnsCfg(env); cfg.patient = Number(patient) || 0;
+    /* a press made on the same row while this one was being written is the newer word: `at` keeps the two apart */
+    const end = async (q, err) => { const d = await env.DB.prepare('DELETE FROM cs_refund_decide WHERE id = ?1 AND at = ?2').bind(q.id, q.at).run().catch(() => null); if (err && d && d.meta && d.meta.changes) await csRefundSheetPatch(env, q.id, x => { delete x.pending; x.err = String(err).slice(0, 200); x.err_at = new Date().toISOString(); }); };
+    const later = async (q, why) => {
+      if (Date.now() - Date.parse(q.at) > RD_GIVEUP_MS) return await end(q, 'the sheet did not answer for 45 minutes (' + String(why).slice(0, 80) + ') — press again');
+      await env.DB.prepare("UPDATE cs_refund_decide SET run_at = '', next_at = ?3, tries = tries + 1, note = ?4 WHERE id = ?1 AND at = ?2").bind(q.id, q.at, iso(Date.now() + RD_AGAIN_MS), String(why).slice(0, 160)).run().catch(() => {});
+    };
+    let sheet = null, bad = '', mark = stamp;
+    try { sheet = await midnightRows(cfg); } catch (e) { bad = String(e && e.message || e); }
+    for (const q of rows) {
+      if (bad) { await later(q, bad); continue; }
+      { const m2 = iso(Date.now()) + stamp.slice(stamp.indexOf('#')); await env.DB.prepare('UPDATE cs_refund_decide SET run_at = ?2 WHERE run_at = ?1').bind(mark, m2).run().catch(() => {}); mark = m2; }   /* still at work */
+      try { await csRefundDecideOne(env, cfg, sheet, q); await end(q); }
+      catch (e) { const m = String(e && e.message || e); if (e && e.final) await end(q, m); else { await later(q, m); if (e && e.busy) bad = m; } }
+    }
+    if (bad) return;
+  }
+}
+/* DECIDE-PURE-END */
 async function csRefundBoxTick(env) {
   await ensureRefundBox(env);
+  await csRefundDecideRunner(env, 2).catch(e => console.log('refund decide', String(e && e.message || e).slice(0, 160)));
   const k = await csRefundBoxKick(env, null, RB_TICK_BUDGET_MS);
   if (k && k.job) await k.job;
 }
@@ -11182,7 +11388,7 @@ async function csRefundBoxSheetRow(env, cfg, d) {
   const cells = { [d.cols.res]: d.sheet_text };
   if (d.fill_date && d.cols.done) cells[d.cols.done] = { only_blank: true, value: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' }) };
   await env.DB.prepare('UPDATE cs_refund_box SET sheet_try = ?2 WHERE ref = ?1').bind(d.ref, new Date().toISOString()).run().catch(() => {});
-  try { await returnsBridge(cfg, { action: 'rowset', sheet: 'midnight', tab: cfg.midnightTab, row: d.row_no, cells, guard: d.cols.id ? { col: d.cols.id, value: d.ref } : undefined }); await env.DB.prepare("UPDATE cs_refund_box SET note = CASE WHEN note LIKE '%· sheet written%' THEN note ELSE note || ' · sheet written' END, sheet_err = '' WHERE ref = ?1").bind(d.ref).run(); }
+  try { await midnightRowset(cfg, d.cols.tab, { row: d.row_no, cells, guard: d.cols.id ? { col: d.cols.id, value: d.ref } : undefined }); await env.DB.prepare("UPDATE cs_refund_box SET note = CASE WHEN note LIKE '%· sheet written%' THEN note ELSE note || ' · sheet written' END, sheet_err = '' WHERE ref = ?1").bind(d.ref).run(); }
   catch (e) { await env.DB.prepare('UPDATE cs_refund_box SET sheet_err = ?2 WHERE ref = ?1').bind(d.ref, String(e && e.message || e).slice(0, 120)).run().catch(() => {}); }
 }
 async function csRefundBoxSheet(env, finished) {
@@ -11277,7 +11483,7 @@ async function csRefundBoxOne(env, row, choice, amt, opt) {
     if (!money) await put();
     if (status === 'SENT') {
       await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES ('engine', 'CS_REFUND_BOX', ?1, '', ?2, datetime('now'))").bind(k, (account + ' £' + Number(paid).toFixed(2) + ' ' + note).slice(0, 300)).run().catch(() => {});
-      await queueNotify(env, 'management', 'refund_sent', '💷 REFUNDED £' + Number(paid).toFixed(2) + ' — ' + account + ' · ' + (row.kind === 'RETURN' ? 'return ' : 'order ') + ref + ' · ' + String(row.title || '').slice(0, 50) + ' · Midnight Return Tasks row ' + row.row_no, 'csauto:' + k).catch(() => {});
+      await queueNotify(env, 'management', 'refund_sent', '💷 REFUNDED £' + Number(paid).toFixed(2) + ' — ' + account + ' · ' + (row.kind === 'RETURN' ? 'return ' : 'order ') + ref + ' · ' + String(row.title || '').slice(0, 50) + ' · Midnight Return Tasks ' + (cols.tab ? cols.tab + ' ' : '') + 'row ' + row.row_no, 'csauto:' + k).catch(() => {});
     }
     return res;
   };
@@ -12118,6 +12324,7 @@ async function returnsSheetFeed(env, opts) {
   const cfg = await returnsCfg(env);
   const report = { filed: [], filed_dup: [], midnight: [], midnight_dup: [], errors: [], skipped_no_tab: [] };
   if (!cfg.url || !cfg.key) { report.errors.push('bridge not configured'); return report; }
+  cfg.patient = 2;
   /* the tabs' own dropdown words, read once a run */
   let retInspect = null, midInspect = null;
   const started = Date.now();
@@ -12125,7 +12332,7 @@ async function returnsSheetFeed(env, opts) {
   const saveReport = async () => { report.ms = Date.now() - started; report.finished_at = new Date().toISOString(); await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('returns_last_report', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now')").bind(JSON.stringify(report).slice(0, 7900)).run().catch(() => {}); };
   const [ri, mi] = await Promise.all([
     returnsBridge(cfg, { action: 'inspect', sheet: 'returns', cols: ['ISSUE'] }).catch(e => { report.errors.push('returns inspect: ' + e.message); return null; }),
-    returnsBridge(cfg, { action: 'inspect', sheet: 'midnight', cols: ['Account Name', 'Reason for Refund', 'Product Identification'], tabs: [cfg.midnightTab, 'Main Sheet'] }).catch(e => { report.errors.push('midnight inspect: ' + e.message); return null; }),
+    returnsBridge(cfg, { action: 'inspect', sheet: 'midnight', cols: ['Account Name', 'Reason for Refund', 'Product Identification'], tabs: midnightTabs(cfg) }).catch(e => { report.errors.push('midnight inspect: ' + e.message); return null; }),
   ]);
   retInspect = ri; midInspect = mi;
   const tabOf = (insp, name) => ((insp && insp.tabs) || []).find(t => String(t.name).trim().toUpperCase() === String(name).trim().toUpperCase());
@@ -12160,8 +12367,18 @@ async function returnsSheetFeed(env, opts) {
   }
   /* 2. returns eBay shows delivered back to us → Midnight Return Tasks, month tab, red */
   if (midInspect) {
-    const mt = tabOf(midInspect, cfg.midnightTab) || tabOf(midInspect, 'Main Sheet');
-    if (!mt) report.errors.push('midnight tab ' + cfg.midnightTab + ' not found');
+    /* 2 Jan 2027: until somebody makes this month's tab, a parcel back with us goes on last month's (the refund box reads
+       both) — not on 'Main Sheet', which nothing reads — and Management is told once a day that the tab is missing */
+    const prevTabs = midnightTabs(cfg).slice(1);
+    const mt = tabOf(midInspect, cfg.midnightTab) || prevTabs.map(t => tabOf(midInspect, t)).find(Boolean);
+    if (!tabOf(midInspect, cfg.midnightTab)) {
+      report.errors.push('midnight tab ' + cfg.midnightTab + ' not found');
+      /* the bell table keeps every insert, so the letter log is the "already told today" check (as in csRefundRecon) */
+      const key = 'midnighttab:' + cfg.midnightTab + ':' + csAutoUkDay(Date.now());
+      const told = await env.DB.prepare('SELECT 1 AS x FROM alert_log WHERE to_addr = ?1 AND ref = ?2').bind('management', key).first().catch(() => null);
+      if (!told) await queueNotify(env, 'management', 'midnight_tab', '⚠ The Midnight Return Tasks workbook has no ' + cfg.midnightTab + ' tab yet. Copy last month’s tab, name it ' + cfg.midnightTab + ' and empty its rows. Until then new rows go on ' + (mt ? mt.name : 'no tab') + '.', key).catch(() => {});
+    }
+    if (!mt) report.errors.push('no Midnight month tab to write on');
     else {
       const rs = await env.DB.prepare("SELECT c.case_id, c.account, c.kind, c.order_id, c.item_id, c.buyer, c.reason, c.status, c.opened_at, c.payload_json FROM cases c LEFT JOIN returns_sheet_log l ON l.case_id = c.case_id WHERE c.kind = 'RETURN' AND c.status LIKE '%ITEM_DELIVERED%' AND c.opened_at >= ?1 AND (l.case_id IS NULL OR l.midnight_at = '') ORDER BY c.opened_at ASC LIMIT ?2").bind(cfg.from, Number(opts.limit) || 60).all();
       const rows = [];
@@ -12179,6 +12396,17 @@ async function returnsSheetFeed(env, opts) {
         try { const pl = JSON.parse(c.payload_json || '{}'); const d = pl.sellerResponseDue && pl.sellerResponseDue.respondByDate && pl.sellerResponseDue.respondByDate.value; if (d && /REFUND/i.test(String(pl.sellerResponseDue.activityDue || 'REFUND'))) refundBy = new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' }); } catch (e) {}
         const cells = { 'Account Name': { pick: [acctWant.toLowerCase(), acctWant.toLowerCase().split(' ')[0]], fallback: acctWant }, 'Product Name': f.title, 'Product Identification': { pick: ['return id'], fallback: 'Return ID' }, 'ID Number': bare, 'Reason for Refund': { pick: ['return reciev', 'return receiv'].concat(rw), fallback: 'Customer Return Recieved' }, 'Refund TYP': refundBy };
         rows.push({ ref: c.case_id, cells, keys: [{ header: 'ID Number', value: bare }].concat(f.orderId ? [{ header: 'ID Number', value: f.orderId }] : []), red: true, _c: c, _f: f });
+      }
+      /* a matter still open on last month's tab is not put on this month's a second time */
+      for (const t of prevTabs) {
+        const pt = rows.length && midHead(t) !== midHead(mt.name) ? tabOf(midInspect, t) : null; if (!pt) continue;
+        for (let i = rows.length - 1; i >= 0; i--) {
+          const r = rows[i]; let open = null;
+          for (const k of r.keys) { const hit = (await csMidnightRowsFor(cfg, pt.name, k.value).catch(() => [])).filter(x => !x.fin); if (hit.length) { open = { row: hit[hit.length - 1].row, v: k.value }; break; } }
+          if (!open) continue;
+          await env.DB.prepare("INSERT INTO returns_sheet_log (case_id, account, order_id, midnight_at, midnight_row, midnight_note, last_status, updated_at) VALUES (?1, ?2, ?3, datetime('now'), ?4, ?5, ?6, datetime('now')) ON CONFLICT(case_id) DO UPDATE SET midnight_at = datetime('now'), midnight_row = ?4, midnight_note = ?5, last_status = ?6, updated_at = datetime('now')").bind(r.ref, r._c.account, r._f.orderId, open.row, 'already on the sheet (' + pt.name + ' ' + open.v + ')', String(r._c.status || '')).run().catch(() => {});
+          report.midnight_dup.push(pt.name + ' row ' + open.row + ' · ' + r.ref); rows.splice(i, 1);
+        }
       }
       if (rows.length) {
         let res; try { res = await returnsBridge(cfg, { action: 'append', sheet: 'midnight', tab: mt.name, rows: rows.map(r => ({ ref: r.ref, cells: r.cells, keys: r.keys, red: true })) }); } catch (e) { report.errors.push('midnight: ' + e.message); res = null; }
@@ -55911,7 +56139,7 @@ const ROUTES = {
           for (const r of (rr.results || [])) got.push(r);
         }
         const JL = (s) => { try { return JSON.parse(s || 'null'); } catch (e) { return null; } };
-        return { lite: true, at: nowIso, day, rows: got.map(r => Object.assign({}, r, { checks: JL(r.checks) || [], plan: JL(r.plan) || {}, stale: csRefundBoxStale(r), inr: JL(r.inr) })) };
+        return { lite: true, at: nowIso, day, rows: got.map(r => Object.assign({}, r, { checks: JL(r.checks) || [], plan: JL(r.plan) || {}, stale: csRefundBoxStale(r), inr: JL(r.inr), tab: csRefundBoxTab(r) })) };
       }
       /* 19 Dec 2026: the box's own reads go out together (they were eight database trips one after another), and this
          month's money is worked out beside them */
@@ -55926,9 +56154,18 @@ const ROUTES = {
            waiting for the team's Approved / Disapproved (and the ones a person must look at), with eBay's deadline */
         tfFlag(ctx.env, 'cs_refund_sheet', ''),
         ctx.env.DB.prepare('SELECT ref FROM cs_refund_box').all().catch(() => ({ results: [] })),
-        ctx.env.DB.prepare("SELECT ref, row_no, account, kind, title, buyer, status, choice, amount, ebay_amount, cleared_at, order_id, removed_at, removed_by, removed_prev, inr FROM cs_refund_box WHERE cleared_at != '' AND cleared_at >= ?1 ORDER BY cleared_at DESC LIMIT 60").bind(new Date(Date.now() - 30 * 86400000).toISOString()).all().catch(() => ({ results: [] })),
+        ctx.env.DB.prepare("SELECT ref, row_no, account, kind, title, buyer, status, choice, amount, ebay_amount, cleared_at, order_id, removed_at, removed_by, removed_prev, inr, cols FROM cs_refund_box WHERE cleared_at != '' AND cleared_at >= ?1 ORDER BY cleared_at DESC LIMIT 60").bind(new Date(Date.now() - 30 * 86400000).toISOString()).all().catch(() => ({ results: [] })),
         reconNow ? null : tfFlag(ctx.env, 'cs_refund_recon', '')]);
       const pullRec = J(pullRaw), sheetRec = J(sheetRaw);
+      /* 2 Jan 2027: the decisions pressed here and not on the sheet yet are shown from their own record, and carried on */
+      await ensureRefundDecide(ctx.env).catch(() => {});
+      const dq = ((await ctx.env.DB.prepare('SELECT id, decision, who, at, tries FROM cs_refund_decide').all().catch(() => ({ results: [] }))).results) || [];
+      if (dq.length && ctx.waitUntil) ctx.waitUntil(csRefundDecideRunner(ctx.env, 0).catch(() => {}));
+      for (const x of ((sheetRec && sheetRec.rows) || [])) {
+        const q = dq.find(d => String(d.id) === String(x.id));
+        if (q) { x.pending = { decision: q.decision, by: q.who, at: q.at, tries: Number(q.tries) || 0 }; delete x.err; } else delete x.pending;
+        if (x.err) x.err = bridgeWords(x.err);
+      }
       const inBox = new Set(((inBoxRs && inBoxRs.results) || []).map(x => String(x.ref)));
       /* 14 Dec 2026: a row decided from this box (Approve / Disapprove) stays listed with who decided it until the next
          hourly read of the sheet, so the press shows here as well as on the sheet */
@@ -55946,7 +56183,7 @@ const ROUTES = {
       const withEarn = (r) => { const o = earn[oidOf(r)]; return { earning: o ? o.earning : null, order_total: o ? o.sold : null }; };
       if (recon && Array.isArray(recon.cleared_open)) recon.cleared_open = recon.cleared_open.map(x => { const o = earn[oidByRef[String(x.id || '')] || '']; return Object.assign({}, x, { earning: o ? o.earning : null }); });
       const month = await monthP;
-      return { day, uk_hour: csAutoUkHour(), last_pull: (pullRec && pullRec.at) || (last && last.t), sheet, built, recon, month, remove: remRefs.length ? { removed, not_removed: notRemoved } : null, cleared: (cl.results || []).map(r => Object.assign({}, r, { inr: J(r.inr) }, withEarn(r))), rows: (rs.results || []).map(r => { let ch = [], pl = {}; try { ch = JSON.parse(r.checks || '[]'); } catch (e) {} try { pl = JSON.parse(r.plan || '{}'); } catch (e) {} const stale = csRefundBoxStale(r); return Object.assign({}, r, { checks: ch, plan: pl, stale, inr: J(r.inr) }, withEarn(r)); }) };
+      return { day, uk_hour: csAutoUkHour(), last_pull: (pullRec && pullRec.at) || (last && last.t), sheet, built, recon, month, remove: remRefs.length ? { removed, not_removed: notRemoved } : null, cleared: (cl.results || []).map(r => Object.assign({}, r, { inr: J(r.inr), tab: csRefundBoxTab(r) }, withEarn(r))), rows: (rs.results || []).map(r => { let ch = [], pl = {}; try { ch = JSON.parse(r.checks || '[]'); } catch (e) {} try { pl = JSON.parse(r.plan || '{}'); } catch (e) {} const stale = csRefundBoxStale(r); return Object.assign({}, r, { checks: ch, plan: pl, stale, inr: J(r.inr), tab: csRefundBoxTab(r) }, withEarn(r)); }) };
     },
   },
   /* 15 Dec 2026: eBay answered 404 "resource not found" (errorId 2002) to the owner's Send on an order refund (Yaseen
@@ -56006,50 +56243,16 @@ const ROUTES = {
       const id = String(p.id || '').trim(), rowHint = Number(p.row) || 0, dec = String(p.decision || '').toUpperCase();
       if (!id) throw new Error('SAY: which row? (its ID Number)');
       if (dec !== 'APPROVE' && dec !== 'DISAPPROVE') throw new Error('SAY: Approve or Disapprove');
-      const env = ctx.env, who = String(ctx.user.name || ctx.email || ''), email = String(ctx.email || '');
-      const mgmt = ctx.user.role === 'Management' || !!ctx.user.super;
-      /* full phrases only: the bare word "approved" is inside "Disapproved" */
-      const pick = dec === 'DISAPPROVE' ? ['disapproved'] : (mgmt ? ['approved by m98m'] : ['approved by customer service']);
-      const word = dec === 'DISAPPROVE' ? 'Disapproved' : (mgmt ? 'Approved by M98M' : 'Approved by Customer Service');
-      /* the box's copy of the sheet (cs_refund_sheet) learns the decision at once, and again when the cell is written */
-      const patch = async (fn) => {
-        const row = await env.DB.prepare("SELECT value FROM portal_config WHERE key = 'cs_refund_sheet'").first().catch(() => null);
-        let rec = null; try { rec = JSON.parse((row && row.value) || 'null'); } catch (e) { rec = null; }
-        const x = rec && Array.isArray(rec.rows) ? rec.rows.find(r => String(r.id) === id) : null;
-        if (!x) return false;
-        fn(x);
-        await env.DB.prepare("UPDATE portal_config SET value = ?1, updated_at = datetime('now') WHERE key = 'cs_refund_sheet'").bind(JSON.stringify(rec)).run().catch(() => {});
-        return true;
-      };
-      const listed = await patch(x => { x.pending = { decision: dec, by: who, at: new Date().toISOString() }; delete x.err; });
-      if (!listed) throw new Error('SAY: that row is not in the box’s copy of the sheet — press Pull now, then decide');
-      const run = async () => {
-        try {
-          const cfg = await returnsCfg(env);
-          const sheet = await returnsBridge(cfg, { action: 'rows', sheet: 'midnight', tab: cfg.midnightTab, raw: true });
-          const H = (sheet.headers || []).map(h => String(h || '').replace(/\s+/g, ' ').trim().toUpperCase());
-          const cId = H.findIndex(h => /^ID NUMBER|ID NO/.test(h)), cAppr = H.indexOf(CS_AUTO_APPROVAL_COL), cRes = H.indexOf(CS_AUTO_RESULT_COL);
-          if (cId < 0 || cAppr < 0) throw new Error('the ' + cfg.midnightTab + ' tab has no ID Number / APPROVAL column');
-          const same = (sheet.rows || []).filter(r => String((r.cells || [])[cId] || '').trim() === id);
-          const hit = same.find(r => r._row === rowHint) || same[0];
-          if (!hit) throw new Error('ID ' + id + ' is not on the ' + cfg.midnightTab + ' tab any more');
-          const result = cRes >= 0 ? String((hit.cells || [])[cRes] || '').trim() : '';
-          if (/^REFUNDED|^ALREADY REFUNDED|^REFUND SENT/i.test(result)) throw new Error('already refunded (' + result.slice(0, 60) + ') — nothing changed');
-          const stamp = csAutoUk(new Date().toISOString());
-          const cells = { [cAppr + 1]: { pick, value: word } };
-          if (cRes >= 0) cells[cRes + 1] = (dec === 'DISAPPROVE' ? 'DISAPPROVED' : 'APPROVED') + ' in the portal by ' + who + ' · ' + stamp + ' UK' + (dec === 'DISAPPROVE' ? ' — no refund' : ' — refunded only on the owner’s Send in the 11:30 PM box');
-          const w = await returnsBridge(cfg, { action: 'rowset', sheet: 'midnight', tab: cfg.midnightTab, row: hit._row, cells, guard: { col: cId + 1, value: id } });
-          if (!w || !w.ok) throw new Error((w && w.note) || 'the sheet did not take it');
-          if ((w.notes || []).length) throw new Error(w.notes.join('; ').slice(0, 160));
-          await patch(x => { delete x.pending; delete x.err; x.approval = word; x.state = dec === 'DISAPPROVE' ? 'DISAPPROVED' : (x.state === 'REVIEW' ? 'REVIEW' : 'APPROVED'); x.row = hit._row; x.by = who; x.decided_at = new Date().toISOString(); });
-          await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'REFUND_SHEET_DECIDE', ?2, ?3, ?4, datetime('now'))").bind(email, ('midnight ' + cfg.midnightTab + ' row ' + hit._row + ' ' + id).slice(0, 200), String((hit.cells || [])[cAppr] || '').slice(0, 60), word).run().catch(() => {});
-        } catch (e) {
-          const msg = String(e && e.message || e).slice(0, 200);
-          await patch(x => { delete x.pending; x.err = msg; x.err_at = new Date().toISOString(); });
-        }
-      };
+      const env = ctx.env, who = String(ctx.user.name || ctx.email || '');
+      await ensureRefundDecide(env);
+      let tab = '';
+      if (!await csRefundSheetPatch(env, id, x => { tab = String(x.tab || ''); delete x.pending; delete x.err; delete x.err_at; })) throw new Error('SAY: that row is not in the box’s copy of the sheet — press Pull now, then decide');
+      /* kept first, written after (csRefundDecideRunner): a busy sheet puts a decision off, it never loses it */
+      await env.DB.prepare("INSERT INTO cs_refund_decide (id, decision, mgmt, who, email, row_no, tab, at, tries, run_at, next_at, note) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, '', '', '') ON CONFLICT(id) DO UPDATE SET decision = ?2, mgmt = ?3, who = ?4, email = ?5, row_no = ?6, tab = ?7, at = ?8, tries = 0, run_at = '', next_at = '', note = ''")
+        .bind(id, dec, ctx.user.role === 'Management' || !!ctx.user.super ? 1 : 0, who, String(ctx.email || ''), rowHint, tab, new Date().toISOString()).run();
+      const run = () => csRefundDecideRunner(env, 0).catch(e => console.log('refund decide', String(e && e.message || e).slice(0, 160)));
       if (ctx.waitUntil) ctx.waitUntil(run()); else await run();
-      return { started: true, id, decision: dec, word };
+      return { started: true, id, decision: dec };
     },
   },
   /* 13 Dec 2026 (owner): the "Ask eBay to step in" box. {} = the list (and a few seconds of any check still running);
