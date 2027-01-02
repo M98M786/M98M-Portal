@@ -4970,3 +4970,19 @@ Both graphs are read when first opened, so the page itself opens with two reads 
 **Files.** engine/worker.js, src/shell.html, frontend/view-adtool-product.js, view-profitAds.js, view-adsCentre.js, view-adtool-cpc.js,
 view-adtool-itemcampaigns.js, view-adtool-peak.js, view-adtool-morning.js, view-productSourcing.js, view-returnsBoard.js, view-instructions.js,
 scripts/profitads-test.js, docs/REBUILD.md, build outputs. No table, no cron, no DDL.
+
+## 2027-01-02 05:30 UTC · WINDOWS · Sales analysis rebuilt as a decision page; the earnings graph kept at its top
+
+**Owner's word (2 Jan 2027).** The sample page was approved as a whole, with day boxes Yesterday, 3, 4, 5, 6 and 7 days added in front of the
+rest, "build it and make it live". Then: the graph "Earnings day by day" must stay, at the very top, with the new design under it.
+**Page.** New frontend/view-zz-salesBoard.js (it sorts last, so its `VIEWS.dashboard` wins). view-zz-sheetTruth.js lost its Sales analysis and keeps
+VAT breakdown. The graph is `M98M_BARS` as on the Business overview, mounted again when an account box is pressed.
+**Engine.** `truthDaysUp` is the "books, or a live estimate" rule of pageMetrics moved word for word into one function both use. `salesBoard` part days
+(every account-day since the 1st, six months back; months kept in KV `sab:days:v1`), part items (Management only; `pagSoldDays`, now with `dry_spend`,
+key `pag:sold:v7`, fitted to the books in SALESBOARD-PURE). `salesDecide` writes `sales_decisions` (new table, schema 2027-01-02.5, on the backup list)
+and nothing else: no eBay call. The proof reads `adtool_listing_day`, 30 days before against up to 30 after.
+**My choices, not the owner's:** lists start at £10 / £5 / £2 by length of period; fit 0.8 to 1.25; a verdict only after seven days.
+**Checked.** scripts/salesboard-test.js (sums equal the books, periods, proof, roles); the page in a browser without a screen with December's real
+figures, every period, account, list and button, dark and light, 1260 and 390 wide.
+**Files.** engine/worker.js, src/shell.html, frontend/view-zz-salesBoard.js (new), view-zz-sheetTruth.js, view-instructions.js,
+scripts/salesboard-test.js (new), build outputs. No cron.
