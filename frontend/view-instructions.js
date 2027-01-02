@@ -1461,49 +1461,52 @@
           'The same law runs on the Business overview, Sales analysis and every account page \u2014 this page is where you watch it work.' ] }
       ] },
 
-    { key: 'itemRisk', label: 'Product Returns', checked: '1 Jan 2027',
+    { key: 'itemRisk', label: 'Product Returns', checked: '2 Jan 2027',
       detail: [
-        { h: 'Refund rate by product', rows: [
+        { h: 'When a product is called', rows: [
+          ['Decide now', 'At our normal return rate, so many returns would happen by chance <b>less than once in 100</b>. Never on fewer than 3 returns.'],
+          ['Keep an eye on', 'Less than 5 in 100.'],
+          ['Counted', 'Orders of the last <b>120 days</b>, cancelled ones left out. The same product in several accounts is one product, matched by title. Worked out again every 10 minutes.'],
+          ['Too early', 'Most returns open within 21 days, so the newest weeks still rise.'] ] },
+        { h: 'Your supplier rules (2 January 2027)', rows: [
+          ['First choice', 'Rating <b>4.5 to 5</b>, <b>500 or more sold</b>, and Choice with free delivery from \u00a38 (or free delivery). The three cheapest that pass come first.'],
+          ['Product of \u00a38 or more', 'The delivery rule is set aside.'],
+          ['Reviews', 'The 1, 2 and 3 star reviews are read first, then the newest. <b>Delivery</b> and <b>quality</b> complaints rule a supplier out when they are 3 or more and over 3% of all ratings, or 2 or more and over 5% of the last 90 days.'],
+          ['Only if nothing passes', 'The seller is studied: <b>92% positive</b>, <b>10,000 sold</b> in the store (more sold comes first), steady sales of about <b>8,000 a month</b>, and good reviews on its other products. The reason and the ticked boxes stand on the card.'],
+          ['What AliExpress does not show', 'A store\u2019s monthly sales. The portal counts them from two readings at least a week apart; until then the box shows a question mark.'],
+          ['Same product', 'A supplier with the same photo counts as the same. A look-alike needs a person to tick that the photos were compared.'] ] },
+        { h: 'What each choice does', rows: [
+          ['Any choice', 'Saved with your name, the date and your note. The Team Lead is told, except for \u201cWatch for 30 days\u201d.'],
+          ['Fix, stop, change', 'The choice is an instruction to the team. It does not end, pause or edit anything on eBay by itself.'],
+          ['Buy from this one', 'Writes the supplier as <b>link 1</b> on every live listing of the product, and new orders are bought from it.'],
+          ['Keep as spare', 'Writes it in link 2 or 3.'],
+          ['Afterwards', 'The return rate before and since the decision stands on the product. It comes back to \u201cDecide now\u201d by itself when returns are high again, or after 30 days of watching.'] ] },
+        { h: 'Early warning', items: [
+          'At 09:00 UK every day: a supplier that is new to a product and already has <b>2 returns in its first 30 orders</b> is reported once to Management and the Team Lead.'] },
+        { h: 'Refund rate', rows: [
           ['The rate', 'Refunded orders \u00f7 orders, by the day the order was placed: 30 days, 90 days or 6 months. Part refunds count; cancelled orders are on neither side.'],
-          ['Who is ranked', 'Products with <b>20 or more orders</b>, folded across accounts by title. 10% or more is red.'],
-          ['A click on a bar', 'Opens the reasons, the accounts and the supplier links. A refund with no return or not-received case has no reason on record.'],
-          ['Newest orders', 'Refunds often come weeks after the sale, so the newest orders still read low.'] ] },
-        { h: 'What to do with a pinned product', items: [
-          'More than 5 returns \u2192 read the reasons together. One fault repeating is a supplier problem; mixed reasons are usually a listing problem.',
-          'More than 5 not-received \u2192 look at the courier and the route on <b>eBay Live Tracking</b> before refunding; a slow lane is not a lost parcel.',
-          'More than 10 late \u2192 more than 10 orders of it went 2 business days without a tracking number. Marks are permanent, counted since 21 August, so it may already be fixed.',
-          'The decision is about the <b>product</b>: end it, change its supplier on Supplier sourcing, or correct its listing.'] },
-        { h: 'The alert lines', rows: [
-          ['More than 5 returns', 'On one product \u2014 pinned red for a management decision.'],
-          ['More than 5 not-received', 'Same.'],
-          ['More than 10 late-tracking orders', 'Same. All three lines count <b>all time</b>, not the window you picked.'],
-          ['Windows', 'Today \u00b7 yesterday \u00b7 7 days \u00b7 30 days \u00b7 all time.'],
-          ['Folding', 'Products are folded across accounts <b>by title</b> \u2014 the same product on six shops carries six item numbers.'] ] },
-        { h: 'The three boards', items: [
-          '<b>Returns</b> \u2014 item to item, with the buyer\u2019s own reason inline.',
-          '<b>Item not received</b> \u2014 the same for parcels buyers say never came.',
-          '<b>Late tracking</b> \u2014 how many days orders take to get their first tracking number, and a permanent list of those that crossed 2 business days without one.',
-          'The decision is about the <b>product</b>, not the single order \u2014 that is the whole point of the page.'] },
-        { h: 'Before you decide', items: [
-          '<b>Acknowledge</b> needs a comment and clears the product for everybody; anyone who can open the page can do it, and \u201cshow acknowledged\u201d brings it back.'] }
+          ['Who is ranked', 'Products with <b>20 or more orders</b>. 10% or more is gold.'] ] },
+        { h: 'Not received and late', rows: [
+          ['More than 5 not-received', 'Listed for a decision at the top of its own box. Look at the route on <b>eBay Live Tracking</b> before refunding; a slow lane is not a lost parcel.'],
+          ['More than 10 late', 'Same. An order is marked when it goes 2 business days without a tracking number. Marks are permanent, counted since 21 August.'] ] }
       ],
-      what: 'Three boards on one screen: what is being returned, what buyers say never arrived, and what gets its tracking late \u2014 product by product.',
-      who: 'Management, Ops Head, CS, Team Lead, Product Hunters and Order Processors', source: 'The returns, cases and tracking feeds',
+      what: 'The few products with more returns than bad luck can explain, why buyers send them back, who can fix it, and new suppliers that pass your rules.',
+      who: 'Management, Ops Head, CS, Team Lead, Product Hunters and Order Processors. Management, Ops Head and Team Leads decide.', source: 'eBay returns and cases, our orders, the AliExpress connection, and reviews read in the office Chrome',
       flow: [
-        { k: 'auto', t: 'Products are folded across accounts by their title', d: 'The same product listed on six shops has six item numbers; judging them apart would hide the real problem.' },
-        { k: 'person', t: 'You pick a window', d: 'Today, yesterday, 7 days, 30 days, or all time. The reasons are shown on the row, not behind a click.' },
-        { k: 'check', t: 'Has a product crossed a line?', d: 'Then it is pinned red at the top for a decision.',
-          outs: [ { a: 'More than 5 returns, or more than 5 not-received, or more than 10 late', b: 'pinned red for a management decision' }, { a: 'Under', b: 'listed normally' } ] },
-        { k: 'person', t: 'You decide what happens to the product', d: 'Not to the single order \u2014 the point of the page is the product.' }
+        { k: 'auto', t: 'Every product\u2019s returns are compared with our normal rate', d: 'A small number of orders needs a higher rate before it is called.' },
+        { k: 'check', t: 'Is it more than bad luck?', d: 'Then it stands under \u201cDecide now\u201d.',
+          outs: [ { a: 'Yes', b: 'on the list, with a suggested choice and the reason' }, { a: 'Nearly', b: '\u201cKeep an eye on\u201d' }, { a: 'No', b: '\u201cNormal\u201d' } ] },
+        { k: 'person', t: 'You press one of four boxes', d: 'Fix the listing, change the supplier, stop selling, or watch for 30 days.' },
+        { k: 'person', t: 'For a new supplier, press \u201cSearch AliExpress\u201d', d: 'The portal searches by our photo and the supplier\u2019s photo. Reviews are read next, and only a supplier that passes gets a button.' },
+        { k: 'auto', t: 'Before and after are compared', d: 'It needs about 30 orders older than three weeks.' }
       ],
       bullets: [
-        { h: 'The three boards', items: [
-          '<b>Returns</b> \u2014 item to item, with the buyer\u2019s reason.',
-          '<b>Item not received</b> \u2014 the same, for parcels buyers say never came.',
-          '<b>Late tracking</b> \u2014 how many days orders take to get their first tracking number, and a permanent list of those that crossed 2 business days without one.' ] },
-        { h: 'The alert lines', items: [
-          'More than <b>5 returns</b>, more than <b>5 not-received</b>, or more than <b>10 late-tracking</b> orders on one product pins it red.',
-          'Folding by title is deliberate: a duplicated listing carries a different id per shop.' ] }
+        { h: 'The boxes at the top', items: [
+          '<b>Decide</b>: the list, the graphs and the suppliers.',
+          '<b>Refund rate</b>: refunded orders by product.',
+          '<b>Every return</b>: all returns by product, with the reasons and the acknowledgements.',
+          '<b>Not received</b>, <b>Late tracking</b> and <b>2-day marks</b>: parcels, by product.',
+          '<b>Acknowledge</b> needs a comment and clears the product in that box for everybody.'] }
       ] },
 
     { key: 'productSourcing', label: 'Product sourcing & profit', checked: '28 Dec 2026',

@@ -4900,3 +4900,22 @@ the Chrome to use into each Terapeak job, `af_lane.py tp next signedout|other|br
 Only a Chrome where eBay greets Hafiza is read. eBay's security check and its daily limit never move the reader. Backups `*.bak-0101b`.
 **Changed here.** Words only: `haLaneText`, the Product Hunt page's Management line, All instructions; one quoted check in `adtool-test.js`.
 The read limits of the entry of 1 Jan 21:00 are unchanged.
+
+## 2027-01-02 · WINDOWS · Product Returns rebuilt as a decision page (owner: "Yes, build it")
+
+**Asked.** Modern, with graphs, easier to read and to act on, the red gone, and a way to fix a product with several new supplier links. Then his
+supplier rules, which replace the looser ones of the sample: 4.5+ stars, 500+ sold, Choice with free delivery from £8 (set aside for products over £8),
+the three cheapest; reviews studied for delivery and quality, the recent ones most; only if nothing passes, the seller itself (92% positive, 10,000+
+sold, 8,000 to 10,000 a month, its other products' reviews), with the reason and the ticked boxes shown.
+
+**Engine.** `RETBOARD-PURE` block (rbFold, rbChecks, rbSpares, rbDecide, rbMeter ...; `node scripts/returnsboard-test.js`). Routes `returnsBoard` (KV
+ten minutes, decisions read live on top), `returnsDecide`, `returnsNote`, `returnsFind` (haSupFind, filed by splFileAlts), `returnsUse` (supplierAltPick
+for every live listing of the product; "main" also writes item_links, which the order book reads first), `returnsListing` (GetItem, a day in KV),
+`supplierStudyQueue` (splkey, at most 40 readings a day) and `POST /hi/sup` with a one-off token. `/hi/js/sup.mjs` reads a product's reviews (1, 2 and 3
+stars first, then the newest) or a store's feedback and products. `returnsEarlyWarn` rides the :33 slot, working in the 09:00 UK hour. Tables:
+ret_decisions, ret_notes, ret_warned, ae_reviews, ae_stores; ae_products gained store_id and ship_kind. All but ret_warned are in the nightly backup.
+
+**Page.** `view-returnsBoard.js` (window.RETB) inside `view-itemRisk.js`, which opens on Decide; the account dropdown became boxes; no red left.
+
+**Limits.** The AliExpress connection holds no review text, no store percentage and no store sales: those come only from the office Chrome. A store's
+sold figure is the sum of the sold counts on the products read, rounded down by AliExpress, so it is a floor. Monthly sales need two readings a week apart.

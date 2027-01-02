@@ -1,15 +1,17 @@
 /* view-itemRisk.js — review 3: "a proper return dashboard, item to item … same with item not
  * received … same with late orders". Three boards on one screen, every product folded across
  * accounts by title (a duplicated listing carries a different id per shop), windows
- * today · yesterday · 7d · 30d · all time, reasons inline, and the management decision alerts
- * (>5 returns, >5 INR, >10 late-tracking orders) pinned red at the top. */
+ * today · yesterday · 7d · 30d · all time, reasons inline.
+ * 2 Jan 2027 (owner: "modern, with graphs, easier to act on, and remove the red background"): the page opens on the
+ * decision board (view-returnsBoard.js, window.RETB); refund rate, every return, not received and late tracking stay
+ * behind their own boxes, without red and without the account dropdown. */
 (function () {
 
   /* 26 Nov (owner): the page is Product Returns now; `win` is the window picker (today … all time),
      `hideAck` hides the products already acknowledged */
   /* 26 Nov (owner): "acknowledgement to clear once seen and decided by management" — an acknowledged
      product leaves the decision box and the table; the tick brings them back */
-  var IR = { tab: 'returns', data: null, acct: '', win: 'all', accCol: '', hideAck: true };
+  var IR = { tab: 'decide', data: null, acct: '', win: 'all', accCol: '', hideAck: true };
 
   VIEW_CSS.push(
     '.ir-tbl{width:100%;border-collapse:collapse;font-size:12.5px;min-width:820px}' +
@@ -17,14 +19,14 @@
     '.ir-tbl th:first-child{text-align:left}' +
     '.ir-tbl td{padding:8px 12px;border-bottom:1px solid var(--gold-line);text-align:right;font-variant-numeric:tabular-nums}' +
     '.ir-tbl td:first-child{text-align:left}' +
-    '.ir-alert{border:1px solid var(--bad);border-radius:12px;background:var(--bad-soft);padding:12px 14px;margin-bottom:14px;font-size:12.5px}' +
-    '.ir-hot{background:var(--bad-soft)}' +
+    '.ir-alert{border:1px solid var(--gold-line-hi);border-radius:12px;background:var(--panel-2);padding:12px 14px;margin-bottom:14px;font-size:12.5px}' +
+    '.ir-hot td:first-child{box-shadow:inset 3px 0 0 var(--gold-b)}' +
     '.ir-dup{font-size:9.5px;font-weight:800;letter-spacing:.05em;color:var(--warn);border:1px solid rgba(255,159,67,.5);border-radius:99px;padding:1px 7px;margin-left:6px}' +
     '.ir-speed-tiles{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin-bottom:14px}' +
     '.ir-st{border:1px solid var(--gold-line);border-radius:12px;padding:10px 12px;background:var(--panel-2)}' +
     '.ir-st .k{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);font-weight:800}' +
     '.ir-st b{display:block;font-size:20px;font-weight:800;margin-top:3px;font-variant-numeric:tabular-nums}' +
-    '.ir-st .p{font-size:11px;color:var(--text-3);font-weight:700}.ir-st.bad b{color:var(--bad)}.ir-st.ok b{color:var(--ok)}' +
+    '.ir-st .p{font-size:11px;color:var(--text-3);font-weight:700}.ir-st.bad b{color:var(--gold-a)}.ir-st.ok b{color:var(--ok)}' +
     /* 26 Nov: the window picker's column, the links under each listing, the acknowledgement box */
     '.ir-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 8px;font-size:12px;color:var(--text-2);font-weight:700}' +
     /* 26 Nov: the window and the account are each one column whose heading is the dropdown */
@@ -44,10 +46,10 @@
     '.ir-ackrow td{background:var(--panel-2)}' +
     '.ir-ta{width:100%;box-sizing:border-box;min-height:46px;border:1px solid var(--gold-line);border-radius:8px;background:var(--panel);color:var(--text);padding:6px 8px;font:inherit;font-size:12px}' +
     /* 1 Jan 2027: refund rate by product */
-    '.rr-top{display:flex;flex-wrap:wrap;gap:8px 26px;align-items:flex-end;margin-bottom:12px}.rr-top span{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);font-weight:800}.rr-top b{font-size:22px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}.rr-top b.bad{color:var(--bad)}' +
+    '.rr-top{display:flex;flex-wrap:wrap;gap:8px 26px;align-items:flex-end;margin-bottom:12px}.rr-top span{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);font-weight:800}.rr-top b{font-size:22px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}' +
     '.rr-row{display:grid;grid-template-columns:minmax(150px,34%) 1fr 62px 150px;gap:12px;align-items:center;width:100%;padding:6px 4px;border:0;border-bottom:1px solid var(--gold-line);background:transparent;color:var(--text);font:inherit;font-size:12.5px;text-align:left;cursor:pointer}' +
     '.rr-row:hover,.rr-row.on{background:var(--panel-2)}.rr-row .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}' +
-    '.rr-track{height:16px;border-radius:4px;background:rgba(127,127,127,.12)}.rr-track i{display:block;height:100%;min-width:3px;border-radius:4px;background:var(--gold-a)}.rr-track i.bad{background:var(--bad)}' +
+    '.rr-track{height:16px;border-radius:4px;background:rgba(127,127,127,.12)}.rr-track i{display:block;height:100%;min-width:3px;border-radius:4px;background:#6f7f9c}.rr-track i.bad{background:#E9A93C}' +
     '.rr-row .p{font-weight:800;font-size:13.5px;text-align:right;font-variant-numeric:tabular-nums}.rr-row .n{color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap}' +
     '.rr-det{padding:10px 12px;background:var(--panel-2);border-bottom:1px solid var(--gold-line);font-size:12.5px;color:var(--text-2)}.rr-det b{color:var(--text)}.rr-det>div{margin-bottom:5px}' +
     '.rr-rules{margin-top:10px;font-size:12px;color:var(--text-2)}.rr-rules summary{cursor:pointer;font-weight:800;color:var(--text-3)}.rr-rules ul{margin:6px 0 0;padding-left:18px;line-height:1.6}' +
@@ -98,12 +100,12 @@
           return '<a href="https://www.ebay.co.uk/itm/' + esc(String(id)) + '" target="_blank" rel="noopener noreferrer" style="color:inherit">' + esc(String(id)) + '</a>';
         }).join(' · ') + ((r.item_ids || []).length > 4 ? ' +' + (r.item_ids.length - 4) : '') + '</div></td>' +
         '<td style="font-weight:800">' + r.all + '</td><td style="color:var(--ok)">' + (r.within2 || '—') + '</td><td>' + (r.d3 || '—') + '</td><td>' + (r.d4 || '—') + '</td><td>' + (r.d5 || '—') + '</td>' +
-        '<td' + (r.over5 ? ' style="color:var(--bad);font-weight:800"' : '') + '>' + (r.over5 || '—') + '</td><td' + (r.untracked ? ' style="color:var(--bad);font-weight:800"' : '') + '>' + (r.untracked || '—') + '</td>' +
+        '<td' + (r.over5 ? ' style="font-weight:800"' : '') + '>' + (r.over5 || '—') + '</td><td' + (r.untracked ? ' style="font-weight:800"' : '') + '>' + (r.untracked || '—') + '</td>' +
         '<td>' + (r.avg_days === null || r.avg_days === undefined ? '—' : r.avg_days + 'd') + '</td><td>' + (r.waiting_avg_days === null || r.waiting_avg_days === undefined ? '—' : r.waiting_avg_days + 'd') + '</td>' +
-        '<td' + (hot ? ' style="color:var(--bad);font-weight:800"' : '') + '>' + (r.late_share || 0) + '%</td></tr>';
+        '<td' + (hot ? ' style="font-weight:800"' : '') + '>' + (r.late_share || 0) + '%</td></tr>';
     });
     return h + '</tbody></table></div>' +
-      (d.track_truncated ? '<div class="ir-alert" style="margin-top:8px"><b style="color:var(--bad)">This table hit its row cap</b> — the 30-day window holds more orders than the board reads, so the counts below are a floor, not the whole fleet. Tell the portal team to raise it.</div>' : '') +
+      (d.track_truncated ? '<div class="ir-alert" style="margin-top:8px"><b>This table hit its row cap</b> — the 30-day window holds more orders than the board reads, so the counts below are a floor, not the whole fleet. Tell the portal team to raise it.</div>' : '') +
       '<p style="font-size:11px;color:var(--text-3);font-weight:600;margin-top:8px">Days = from the order to its FIRST tracking number in the tracking ledger. ' +
       '“Still waiting” = no tracking yet; its average is how long those orders have waited so far. Late share = orders not tracked within 2 days. The 2-day marks tab is the permanent ledger of orders that crossed 2 business days untracked.</p>';
   }
@@ -161,7 +163,15 @@
     box.querySelectorAll('[data-rr-k]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-rr-k'); RR.open = RR.open === k ? '' : k; rrPaint(); }; });
     var al = $('rrAll'); if (al) { al.onclick = function () { RR.all = !RR.all; rrPaint(); }; }
   }
-  function rrShow() { var c = $('irRateCard'); if (c) { c.style.display = IR.tab === 'returns' ? '' : 'none'; } }
+  /* one box at a time, and each asks for its figures only when it is opened */
+  function irShow(fresh) {
+    var t = IR.tab, on = function (id, y) { var c = $(id); if (c) { c.style.display = y ? '' : 'none'; } };
+    on('irBoard', t === 'decide'); on('irRateCard', t === 'rate'); on('irListCard', t !== 'decide' && t !== 'rate');
+    if (t === 'decide') { window.RETB.load($('irBoard'), fresh); return; }
+    window.RETB.leave();
+    if (t === 'rate') { if (RR.d && !fresh) { rrPaint(); } else { rrLoad(); } return; }
+    if (IR.data && !fresh) { irPaint(); } else { irLoad(); }
+  }
 
   function irLoad() {
     var box = $('irBody');
@@ -182,15 +192,13 @@
     var a = d.alerts || {};
     var h = '';
     var acksAll = d.acks || {};
-    var alerts = [].concat(
-      (a.returns5 || []).map(function (x) { return { x: x, w: 'returns', tab: 'returns' }; }),
-      (a.inr5 || []).map(function (x) { return { x: x, w: 'not-received cases', tab: 'inr' }; }),
-      (a.late10 || []).map(function (x) { return { x: x, w: 'late-tracking orders', tab: 'late' }; })
-    );
+    /* each box shows its own; returns are decided on the board (Decide) */
+    var alerts = IR.tab === 'inr' ? (a.inr5 || []).map(function (x) { return { x: x, w: 'not-received cases', tab: 'inr' }; }) :
+      IR.tab === 'late' ? (a.late10 || []).map(function (x) { return { x: x, w: 'late-tracking orders', tab: 'late' }; }) : [];
     var alertsAcked = alerts.filter(function (al) { return !!acksAll[al.tab + '|' + al.x.key]; }).length;
     var alertsOpen = alerts.filter(function (al) { return !acksAll[al.tab + '|' + al.x.key]; });
     if (alertsOpen.length || alertsAcked) {
-      h += '<div class="ir-alert"><b style="color:var(--bad)">🔴 ' + alertsOpen.length + ' item(s) need a MANAGEMENT DECISION</b>' +
+      h += '<div class="ir-alert"><b>' + alertsOpen.length + (alertsOpen.length === 1 ? ' product needs' : ' products need') + ' a decision</b>' +
         (alertsAcked ? ' <span style="color:var(--text-3);font-weight:700">· ' + alertsAcked + ' decided and acknowledged' + (IR.hideAck ? ', cleared from here' : '') + '</span>' : '');
       (IR.hideAck ? alertsOpen : alerts).slice(0, 12).forEach(function (al) {
         var ak = acksAll[al.tab + '|' + al.x.key], kq = esc(String(al.x.key)).replace(/"/g, '&quot;');
@@ -205,7 +213,12 @@
       h += '<div style="margin-top:6px;font-size:11px;color:var(--text-3);font-weight:600">The same alerts land as letters in the Alerts centre, one per tier (5, 10, 15…), so nothing rings twice. Acknowledging here records who decided, when and what; the item clears from this box and the table.</div></div>';
     }
 
-    if (IR.tab === 'speed') { box.innerHTML = h + irSpeedTable(d); return; }
+    if (!IR.acct) { var nm = {}; [d.returns, d.inr, d.late].forEach(function (l) { (l || []).forEach(function (r) { Object.keys(r.accounts || {}).forEach(function (x) { nm[x] = 1; }); }); }); IR.names = Object.keys(nm).sort(); }
+    if (IR.tab === 'speed') {
+      box.innerHTML = h + '<div class="ir-chips"><span class="k">Account</span>' + [''].concat(IR.names || []).map(function (x) { return '<button type="button" data-ir-sp="' + esc(x).replace(/"/g, '&quot;') + '"' + (IR.acct === x ? ' class="on"' : '') + '>' + (x ? esc(x) : 'All accounts') + '</button>'; }).join('') + '</div>' + irSpeedTable(d);
+      box.querySelectorAll('[data-ir-sp]').forEach(function (b) { b.onclick = function () { IR.acct = b.getAttribute('data-ir-sp'); IR.data = null; irLoad(); }; });
+      return;
+    }
     var list = IR.tab === 'returns' ? (d.returns || []) : IR.tab === 'inr' ? (d.inr || []) : (d.late || []);
     var threshold = IR.tab === 'late' ? 10 : 5;
     var showReasons = IR.tab !== 'late';
@@ -252,7 +265,7 @@
       h += '<tr' + (hot ? ' class="ir-hot"' : '') + (ak ? ' style="opacity:.75"' : '') + '><td>' + (rank + 1) + '</td>' +
         '<td style="text-align:left;min-width:300px"><b>' + esc(String(r.title || r.key).slice(0, 70)) + '</b>' +
         (r.duplicated ? '<span class="ir-dup">DUPLICATED</span>' : '') +
-        (hot ? ' <b style="color:var(--bad)">\u00b7 DECISION</b>' : '') +
+        (hot ? ' <b style="color:var(--gold-a)">\u00b7 over ' + threshold + '</b>' : '') +
         irLinks(r.item_ids) + '</td>' +
         '<td class="ir-on">' + cnt(r) + '</td>' +
         '<td' + (A ? ' class="ir-on"' : '') + '>' + (A ? (acnt(r) || '\u2014') : cnt(r)) + '</td>' +
@@ -324,37 +337,31 @@
     order: 8.5,
     roles: ['Management', 'Ops Head', 'CS', 'Team Lead', 'Product Hunter', 'Order Processor'],
     icon: '<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
-    prefetch: function () { return api('itemRisk', {}); },
+    prefetch: function () { return api('returnsBoard', {}); },
     render: function () {
       return '<div class="hgroup enter d1"><h1>Product <span class="goldtext">Returns</span></h1>' +
-        '<span class="sub">returns · item not received · late tracking by 2 / 3 / 4 / 5 days — item by item, across all accounts, with the decision alerts</span>' +
         '<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">' +
-        [['returns', 'Returns'], ['inr', 'Not received'], ['speed', 'Late tracking'], ['late', '2-day marks']].map(function (t) {
+        [['decide', 'Decide'], ['rate', 'Refund rate'], ['returns', 'Every return'], ['inr', 'Not received'], ['speed', 'Late tracking'], ['late', '2-day marks']].map(function (t) {
           return '<button class="minibtn' + (IR.tab === t[0] ? ' on' : '') + '" data-ir-t="' + t[0] + '">' + t[1] + '</button>';
         }).join('') +
-        '<select id="irAcct" class="minibtn" style="padding:6px 8px"><option value="">All accounts</option></select>' +
         '<button class="minibtn" id="irRefresh">Refresh</button></span></div>' +
-        '<div class="card enter d2" id="irRateCard" style="margin-bottom:14px"><div class="hd">Refund rate by product</div><div class="bd" id="irRate"><div class="spinner"></div></div></div>' +
-        '<div class="card enter d2"><div class="bd" id="irBody"><div class="spinner"></div></div></div>';
+        '<div class="enter d2" id="irBoard"><div class="spinner"></div></div>' +
+        '<div class="card enter d2" id="irRateCard" style="display:none"><div class="hd">Refund rate by product</div><div class="bd" id="irRate"><div class="spinner"></div></div></div>' +
+        '<div class="card enter d2" id="irListCard" style="display:none"><div class="bd" id="irBody"><div class="spinner"></div></div></div>';
     },
     init: function () {
       document.querySelectorAll('[data-ir-t]').forEach(function (b) {
         b.onclick = function () {
           document.querySelectorAll('[data-ir-t]').forEach(function (x) { x.classList.remove('on'); });
           this.classList.add('on');
+          if (IR.acct) { IR.acct = ''; IR.data = null; }
           IR.tab = this.getAttribute('data-ir-t');
-          rrShow();
-          irPaint();
+          irShow();
         };
       });
-      var sa = $('irAcct');
-      if (sa) {
-        fillAccountSelect(sa, IR.acct, function () { IR.acct = sa.value; IR.data = null; irLoad(); });
-      }
       var rf = $('irRefresh');
-      if (rf) { rf.onclick = function () { rrLoad(); irLoad(); }; }
-      rrShow(); rrLoad();
-      irLoad();
+      if (rf) { rf.onclick = function () { irShow(true); }; }
+      irShow();
     }
   };
 })();

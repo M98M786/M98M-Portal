@@ -1,0 +1,61 @@
+/* returnsboard-test.js — Product Returns, the decision page (owner, 2 Jan 2027). `node scripts/returnsboard-test.js` from the repo root. */
+'use strict';
+const fs = require('fs'), path = require('path');
+const src = fs.readFileSync(path.join(__dirname, '..', 'engine', 'worker.js'), 'utf8');
+const i = src.indexOf('/* RETBOARD-PURE-BEGIN */'), j = src.indexOf('/* RETBOARD-PURE-END */'); if (i < 0 || j < 0) { console.log('FAIL: markers'); process.exit(1); }
+const A = new Function(src.slice(i, j) + '\nreturn { rbWhy, rbTail, rbLimit, rbThemes, rbListing, rbChecks, rbPattern, rbMonth, rbVerdict, rbFold, rbSpare, rbSpares, rbDecide, rbMeter };')();
+const fails = [], ok = (c, m) => { if (!c) fails.push(m); };
+/* chance: against the exact sum */
+const exact = (k, n, p) => { let t = 0; for (let x = k; x <= n; x++) { let c = 1; for (let a = 0; a < x; a++) c = c * (n - a) / (a + 1); t += c * Math.pow(p, x) * Math.pow(1 - p, n - x); } return t; };
+for (const [k, n] of [[4, 30], [3, 16], [9, 129], [3, 400]]) ok(Math.abs(A.rbTail(k, n, .0182) - exact(k, n, .0182)) < 1e-8, 'chance ' + k + ' of ' + n);
+ok(A.rbTail(0, 10, .1) === 1 && A.rbTail(11, 10, .1) === 0, 'the edges of chance');
+ok(A.rbLimit(30, .0182, .01) > A.rbLimit(300, .0182, .01) && A.rbLimit(300, .0182, .01) > 1.82, 'the limit falls towards the normal rate as orders grow');
+/* who can fix it */
+ok(A.rbWhy('DEFECTIVE_ITEM \u2014 "dead"').c === 's' && A.rbWhy('NOT_AS_DESCRIBED').c === 'l' && A.rbWhy('').c === 'b', 'causes');
+ok(A.rbWhy('ORDERED_DIFFERENT_ITEM \u2014 "Accidentally bought the brown one"').c === 'b' && A.rbWhy('ORDERED_DIFFERENT_ITEM \u2014 "they sent the brown one"').c === 's', 'a buyer\u2019s own mistake is not the supplier\u2019s');
+/* the owner's supplier rules */
+const F = o => Object.assign({ pid: '1', on_sale: 1, price: 5, rating: 4.7, sold_text: '500+', ship_uk: 1, ship_kind: 'choice', ship: 2, store_id: '9' }, o), V = o => Object.assign({ n_read: 100, n_total: 1000, recent: 40, deliv: 0, qual: 0, recent_deliv: 0, recent_qual: 0 }, o);
+const T = o => Object.assign({ pos: 95, sold: 20000, n_rev: 2000, recent: 100, deliv: 2, qual: 2, recent_deliv: 0, recent_qual: 0, hist: '' }, o), res = (f, v, t) => A.rbChecks(f, v, t);
+ok(res(F(), V()).ok === 1 && res(F(), V()).by === 'rule', 'Choice, 4.7, 500+ and clean reviews pass');
+ok(res(F({ rating: 4.5 }), V()).ok === 1 && res(F({ rating: 4.4 }), V()).res === 'n', '4.5 passes, 4.4 does not');
+ok(res(F({ sold_text: '499' }), V()).res === 'n' && res(F({ sold_text: '1.2K' }), V()).ok === 1, 'at least 500 sold');
+ok(res(F({ ship_kind: 'paid' }), V()).res === 'n' && res(F({ ship_kind: 'paid', price: 8.5 }), V()).ok === 1, 'charged delivery: only when the product costs \u00a38 or more');
+ok(res(F({ ship_kind: '', ship: 2 }), V()).res === 'u' && res(F({ ship_kind: '', ship: 0 }), V()).ok === 1, 'an old reading without its kind is not judged');
+ok(res(F({ ship_uk: 0, price: 20 }), V(), T()).res === 'n', 'no delivery to the UK is out, whatever the seller');
+ok(res(F()).res === 'u' && res(F()).ok === 0, 'never offered before its reviews are read');
+ok(res(F(), V({ deliv: 31 })).res === 'n' && res(F(), V({ deliv: 30 })).ok === 1, 'delivery complaints over 3% are a pattern');
+ok(res(F(), V({ qual: 3, recent_qual: 3 })).res === 'n' && res(F(), V({ qual: 1, recent_qual: 1 })).ok === 1, 'recent quality complaints weigh more, one is not a pattern');
+ok(res(F({ on_sale: 0 }), V()).gone === 1 && res(null).res === '', 'gone and unread');
+/* the seller's way in */
+const W = F({ sold_text: '120' }), g = res(W, V(), T());
+ok(g.ok === 1 && g.by === 'seller' && /Outside your first rules \(120 sold\)/.test(g.why) && g.seller.length === 4 && /Still open: steady sales/.test(g.why), 'qualifies by its seller, with the reason: ' + g.why);
+ok(res(W, V(), T({ pos: 91.9 })).res === 'n' && res(W, V(), T({ sold: 9999 })).res === 'n' && res(W, V(), T({ recent_deliv: 6 })).res === 'n', 'seller under 92%, under 10,000 sold, or with recent complaints: no');
+ok(res(W, V(), T({ hist: '26-12-01:20000;26-12-31:29000;' })).seller[2][1] === 'y' && res(W, V(), T({ hist: '26-12-01:20000;26-12-31:21000;' })).res === 'n' && A.rbMonth('26-12-01:5;26-12-03:9;') === null, 'monthly sales from two readings a week apart');
+ok(res(W, V({ qual: 60 }), T()).res === 'n' && res(W, V(), T({ n_rev: 0 })).seller[3][1] === 'u', 'a product buyers complain about is out even with a good seller');
+ok(res(W, null, T()).res === 'u', 'by the seller too: never before the product\u2019s reviews are read');
+/* spare suppliers: the cheapest first */
+const a = (pid, price, src) => A.rbSpare({ pid, src: src || 'same photo as another link', title: 't', note: '' }, F({ pid, price }), V());
+const l = A.rbSpares([a('3', 6), a('1', 4), a('2', 5), A.rbSpare({ pid: '4', src: 'x', note: 'pack of 2, ours is 1' }, F({ pid: '4', price: 1 }), V()), A.rbSpare({ pid: '5', src: 'same photo' }, F({ pid: '5', price: 2 }), null)]);
+ok(l.map(x => x.p).join() === '1,2,3,5,4', 'the cheapest passing first, unread next, another pack size last: ' + l.map(x => x.p));
+ok(a('6', 3, 'looks 82% alike').same === 0 && a('6', 3, 'looks 82% alike').like === 82, 'a look-alike keeps its likeness');
+ok(A.rbSpare({ pid: '7', src: '', free_ship: 0, choice: 0, ship_uk: 1, rating: 4.8, sold: 900, price: '\u00a33.00' }, null, V()).c.res === 'n', 'a charged delivery is never read as free');
+/* the board */
+const items = { 11: { title: 'Case', account: 'A', status: 'ACTIVE', qty: 5, image: 'i', price: 9 }, 12: { title: 'Case', account: 'B', status: 'ACTIVE', qty: 5 }, 13: { title: 'Cup', account: 'A', status: 'ENDED', qty: 0 } };
+const O = (item_id, account, pid, n, first, last) => ({ item_id, account, pid, n, ripe: n, first: first || '2026-10-01', last: last || '2026-12-30' }), R = (item_id, pid, reason) => ({ item_id, account: 'A', pid, reason, opened: '2026-12-20', created: '2026-12-01T10:00:00Z', refunded: 5 });
+const I = { today: '2027-01-02', orders: [O('11', 'A', '100', 30), O('12', 'B', '200', 200), O('13', 'A', '300', 30, '2026-10-01', '2026-11-01'), O('99', 'A', '400', 3000)], returns: [], items, facts: { 100: F({ pid: '100' }) }, reviews: {}, stores: {}, alts: {}, lost: [{ item_id: '11', pid: '100' }], late: [{ item_id: '12', pid: '200', n: 4 }] };
+for (let n = 0; n < 6; n++) I.returns.push(R('11', '100', 'DEFECTIVE_ITEM \u2014 "does not work, call 07700 900123"')); I.returns.push(R('12', '200', 'NO_LONGER_NEED_ITEM')); for (let n = 0; n < 4; n++) I.returns.push(R('13', '300', 'ARRIVED_DAMAGED')); for (let n = 0; n < 20; n++) I.returns.push(R('99', '400', 'NO_LONGER_NEED_ITEM'));
+const B = A.rbFold(I), c = B.P.find(p => p.key === 'Case');
+ok(B.N === 3260 && B.R === 31 && c.n === 230 && c.r === 7 && c.acc.join() === 'A,B', 'two accounts fold into one product');
+ok(c.st === 'clear' && c.rec[0] === 'sup' && /\u2026100/.test(c.rec[1]) && /6 of its 30/.test(c.rec[2]), 'the one bad supplier is named: ' + c.rec.join(' | '));
+ok(c.s.find(s => s.p === '100').lost === 1 && c.s.find(s => s.p === '200').late === 4, 'lost and late parcels sit with their supplier');
+ok(B.P.find(p => p.key === 'Cup').st === 'done' && B.P.find(p => p.key === '99').st === 'ok', 'off sale is done; a big seller at the normal rate is not called');
+ok(!c.q.some(q => /07700/.test(q[2])), 'no telephone number is shown');
+const Z = A.rbFold(Object.assign({}, I, { facts: { 100: F({ pid: '100', rating: 4.4 }) }, orders: [O('11', 'A', '100', 76), O('99', 'A', '400', 3000)], returns: I.returns.slice(7 + 4).concat([R('11', '100', 'NOT_AS_DESCRIBED \u2014 "very poor quality"'), R('11', '100', 'NOT_AS_DESCRIBED \u2014 "it broke in a day"'), R('11', '100', 'NOT_AS_DESCRIBED'), R('11', '100', 'NOT_AS_DESCRIBED'), R('11', '100', 'DEFECTIVE_ITEM'), R('11', '100', 'NO_LONGER_NEED_ITEM')]) })).P.find(p => p.key === 'Case');
+ok(Z.st === 'clear' && Z.rec[0] === 'sup' && /4\.4 stars/.test(Z.rec[2]), 'poor-quality words and a supplier under the rules: ' + Z.rec.join(' | '));
+/* a decision and what came after */
+const d = { id: 1, choice: 'sup', at: '2026-12-20T10:00:00Z', n0: 230, r0: 7 };
+ok(A.rbDecide(c, d, { n: 40, ripe: 0, r: 0 }, B.p0, '2027-01-02').st === 'done' && A.rbDecide(c, d, { n: 40, ripe: 40, r: 6 }, B.p0, '2027-01-02').st === 'clear', 'a decided product leaves the list and comes back when returns do');
+ok(A.rbDecide(c, { id: 2, choice: 'watch', at: '2026-11-20T10:00:00Z' }, { n: 9, ripe: 0, r: 0 }, B.p0, '2027-01-02').st === 'clear', '30 days of watching end by themselves');
+ok(A.rbListing([{ k: 'material', t: 'x', n: 2 }], { title: 'Metal stand', specs: [['Material', 'ABS plastic']], desc: '<p>Nice</p>' })[0].title === 'Metal', 'our own listing is read for the same thing');
+if (fails.length) { console.log('FAIL (' + fails.length + ')'); fails.forEach(x => console.log('  - ' + x)); process.exit(1); }
+console.log('PASS returnsboard: chance, causes, the supplier rules, the seller\u2019s way in, folding, decisions');
