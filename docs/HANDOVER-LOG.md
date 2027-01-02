@@ -4919,3 +4919,13 @@ ret_decisions, ret_notes, ret_warned, ae_reviews, ae_stores; ae_products gained 
 
 **Limits.** The AliExpress connection holds no review text, no store percentage and no store sales: those come only from the office Chrome. A store's
 sold figure is the sum of the sold counts on the products read, rounded down by AliExpress, so it is a floor. Monthly sales need two readings a week apart.
+
+## 2 Jan 2027 — Product Returns: six titles became three
+Owner: "the other titles, if they are integrated in Decide, remove them; otherwise bring them at par with this page, if not better". Live figures decided it:
+- **Every return, Refund rate -> Returns** (the old Decide). `rbFold` now keeps products with one or two returns, or two refunds (`st: 'few'`), and returns `money` and `newest`; each product has `m` = refunds by what stood behind them (r return, l not received, o neither). The list has a search by name.
+- **Not received** stays: 66 cases in 30 days, mostly on products that are normal for returns. **Late tracking + 2-day marks** are one title with one rule (first tracking number by the end of the second working day, `HI_BANK_HOLIDAYS` left out).
+- Both are the same board: `returnsBoard {view: 'lost' | 'late'}` -> `rmLostCompute` / `rmLateCompute` -> `rmFold` (pure, tested). KV `rb:board:2`, `rb:lost:1`, `rb:late:1`, ten minutes. Words and graphs: `frontend/view-returnsMore.js` (RETV); the board itself: `view-returnsBoard.js` (one `board(view)` each).
+- Decisions stand in the same `ret_decisions`, the key led by `lost|` or `late|`. `returnsSpares {key, view}` gives the supplier links on file; `returnsFind` and `returnsUse` take `view` too.
+- Who made an order late: `order_placed.placed_day` against the sale day. Two or more working days = ours, else the supplier.
+- Gone: routes `itemRisk`, `itemRiskAck` (its table never held a row), `refundRateBoard`. `rrFold` stays for Profit after ads. `.ir-tbl`, `.ir-alert`, `.ir-hot` stay in view-itemRisk.js because a dozen pages use them.
+- `returnsSearch {sort: 'best'}` = AliExpress's closest match instead of the most sold.

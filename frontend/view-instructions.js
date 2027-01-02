@@ -1483,14 +1483,16 @@
           ['Afterwards', 'The return rate before and since the decision stands on the product. It comes back to \u201cDecide now\u201d by itself when returns are high again, or after 30 days of watching.'] ] },
         { h: 'Early warning', items: [
           'At 09:00 UK every day: a supplier first used for a product in the last 45 days that already has <b>2 returns in its first 30 orders</b> is reported once to Management and the Team Lead.'] },
-        { h: 'Refund rate', rows: [
-          ['The rate', 'Refunded orders \u00f7 orders, by the day the order was placed: 30 days, 90 days or 6 months. Part refunds count; cancelled orders are on neither side.'],
-          ['Who is ranked', 'Products with <b>20 or more orders</b>. 10% or more is gold.'] ] },
-        { h: 'Not received and late', rows: [
-          ['More than 5 not-received', 'Listed for a decision at the top of its own box. Look at the route on <b>eBay Live Tracking</b> before refunding; a slow lane is not a lost parcel.'],
-          ['More than 10 late', 'Same. An order is marked when it goes 2 business days without a tracking number. Marks are permanent, counted since 21 August.'] ] }
+        { h: 'Three titles', rows: [
+          ['Returns', 'What came back. The old \u201cEvery return\u201d and \u201cRefund rate\u201d are parts of it: products with one or two returns stand under \u201cToo few to judge\u201d, any product is found by name, and each refund is shown by what stood behind it: a return, a not-received case, or neither.'],
+          ['Not received', 'eBay\u2019s \u201citem not received\u201d cases on orders of the last 120 days, and where the parcel was on the day the buyer wrote. A parcel already marked delivered does not blame the product.'],
+          ['Late tracking', 'The old \u201cLate tracking\u201d and \u201c2-day marks\u201d in one. On time = the first tracking number by the <b>end of the second working day</b> after the sale (Monday to Friday, UK time, bank holidays left out). Last 30 days.'] ] },
+        { h: 'Who made it late', rows: [
+          ['We bought it late', 'Bought on the second working day after the sale or later, or not bought yet.'],
+          ['Supplier sent it late', 'Bought sooner than that, and the number still came late.'],
+          ['When a product is called', 'From <b>4 late orders</b>, when its rate is a quarter or more above our normal and bad luck does not explain it. Not received: from <b>3 cases</b>.'] ] }
       ],
-      what: 'The few products with more returns than bad luck can explain, why buyers send them back, who can fix it, and new suppliers that pass your rules.',
+      what: 'The few products that come back, go missing or get their tracking late more often than bad luck can explain, who can fix it, and new suppliers that pass your rules.',
       who: 'Management, Ops Head, CS, Team Lead, Product Hunters and Order Processors. Management, Ops Head and Team Leads decide.', source: 'eBay returns and cases, our orders, the AliExpress connection, and reviews read in the office Chrome',
       flow: [
         { k: 'auto', t: 'Every product\u2019s returns are compared with our normal rate', d: 'A small number of orders needs a higher rate before it is called.' },

@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '..', 'engine', 'worker.js'), 'utf8');
 const i = src.indexOf('/* RETBOARD-PURE-BEGIN */'), j = src.indexOf('/* RETBOARD-PURE-END */'); if (i < 0 || j < 0) { console.log('FAIL: markers'); process.exit(1); }
-const A = new Function(src.slice(i, j) + '\nreturn { rbWhy, rbTail, rbLimit, rbThemes, rbListing, rbChecks, rbPattern, rbMonth, rbVerdict, rbFold, rbSpare, rbSpares, rbDecide, rbMeter };')();
+const A = new Function(src.slice(i, j) + '\nreturn { rbWhy, rbTail, rbLimit, rbThemes, rbListing, rbChecks, rbPattern, rbMonth, rbVerdict, rbFold, rbSpare, rbSpares, rbDecide, rbMeter, rmWd, rmLostWhy, rmLate, rmFold, RM };')();
 const fails = [], ok = (c, m) => { if (!c) fails.push(m); };
 /* chance: against the exact sum */
 const exact = (k, n, p) => { let t = 0; for (let x = k; x <= n; x++) { let c = 1; for (let a = 0; a < x; a++) c = c * (n - a) / (a + 1); t += c * Math.pow(p, x) * Math.pow(1 - p, n - x); } return t; };
@@ -69,6 +69,33 @@ const d = { id: 1, choice: 'sup', at: '2026-12-20T10:00:00Z', n0: 230, r0: 7 };
 ok(A.rbDecide(c, d, { n: 40, ripe: 0, r: 0 }, B.p0, '2027-01-02').st === 'done' && A.rbDecide(c, d, { n: 40, ripe: 40, r: 6 }, B.p0, '2027-01-02').st === 'clear', 'a decided product leaves the list and comes back when returns do');
 ok(A.rbDecide(c, { id: 2, choice: 'watch', at: '2026-11-20T10:00:00Z' }, { n: 9, ripe: 0, r: 0 }, B.p0, '2027-01-02').st === 'clear', '30 days of watching end by themselves');
 ok(A.rbListing([{ k: 'material', t: 'x', n: 2 }], { title: 'Metal stand', specs: [['Material', 'ABS plastic']], desc: '<p>Nice</p>' })[0].title === 'Metal', 'our own listing is read for the same thing');
+/* refunds, and the products with one or two returns (the old "Every return" and "Refund rate") */
+const Q = A.rbFold(Object.assign({}, I, { orders: I.orders.concat([O('55', 'A', '900', 9), O('56', 'A', '901', 20)]), returns: I.returns.concat([R('55', '900', 'DEFECTIVE_ITEM')]), refunds: [{ item_id: '11', amount: 5, k: 'r' }, { item_id: '11', amount: 7.5, k: 'l' }, { item_id: '56', amount: 2, k: 'o' }, { item_id: '56', amount: 3, k: 'o' }] }));
+ok(Q.P.find(p => p.key === '55').st === 'few' && Q.P.find(p => p.key === '55').rec[1] === 'Too few to judge.', 'one return is listed, not judged');
+ok(Q.P.find(p => p.key === '56').r === 0 && Q.P.find(p => p.key === '56').st === 'few' && Q.P.find(p => p.key === '56').m.o[1] === 5, 'two refunds without a return are listed too');
+ok(Q.money.r[1] === 5 && Q.money.l[0] === 1 && Q.money.o[1] === 5 && Q.P.find(p => p.key === 'Case').m.l[1] === 7.5, 'refunds are split by what stood behind them: ' + JSON.stringify(Q.money));
+ok(Q.newest.length === 12 && Q.newest.every(x => !/07700/.test(x.q)), 'the newest returns carry no telephone number');
+/* working days */
+const H = { '2026-12-25': 1, '2026-12-28': 1, '2027-01-01': 1 };
+ok(A.rmWd('2026-12-23', '2026-12-29', H) === 2 && A.rmWd('2026-12-18', '2026-12-21', H) === 1 && A.rmWd('2026-12-19', '2026-12-19', H) === 0, 'weekends and bank holidays do not count');
+/* late tracking: who took the time */
+const lt = o => A.rmLate(Object.assign({ d: '2026-12-14', tracked: '', bought: 1, placed: '2026-12-14' }, o), '2026-12-31', H);
+ok(lt({ tracked: '2026-12-16' }).late === 0 && lt({ tracked: '2026-12-17' }).late === 1, 'the second working day is on time, the third is late');
+ok(lt({ tracked: '2026-12-17' }).c[0] === 's' && lt({ tracked: '2026-12-17', placed: '2026-12-16' }).c[0] === 'l', 'bought in time = the supplier; bought on the second day = us');
+ok(lt({ d: '2026-12-30', placed: '' }).wait === 1 && lt({ d: '2026-12-30', placed: '' }).late === 0, 'still inside the two days is not late');
+ok(lt({ placed: '', bought: 0 }).c[1] === 'Not bought yet' && lt({ placed: '', bought: 1 }).c[0] === 'u' && lt({}).c[1] === 'Supplier has not sent it', 'waiting orders say who holds them');
+/* not received: where the parcel was on the day of the case */
+const lw = o => A.rmLostWhy(Object.assign({ oid: '1', opened: '2026-12-20T09:00:00Z', tracking: 'X', traced: true, scan: '2026-12-05', uk: '', delivered: '' }, o))[0];
+ok(lw({ delivered: '2026-12-19' }) === 'b' && lw({ uk: '2026-12-18', delivered: '2026-12-22' }) === 'l' && lw({ uk: '2026-12-22' }) === 's' && lw({ oid: '' }) === 'u' && lw({ tracking: '', traced: false, scan: '' }) === 's' && lw({ traced: false, scan: '' }) === 'u', 'what happened afterwards does not change where it was');
+/* the fold of the two boards */
+const bad = (id, pid, n, c, t) => Array(n).fill(0).map(() => ({ item_id: id, account: 'A', pid, created: '2026-12-10', c, t, f: 1, open: 0 }));
+const lo = A.rmFold('lost', { today: '2027-01-02', items, orders: [O('11', 'A', '100', 30), O('12', 'B', '200', 100), O('99', 'A', '400', 3000)], bad: bad('11', '100', 6, 's', 'Still on its way to the UK').concat(bad('99', '400', 20, 'l', 'In the UK, not delivered')) }), lc = lo.P.find(p => p.key === 'Case');
+ok(lc.st === 'clear' && lc.rec[0] === 'sup' && /\u2026100/.test(lc.rec[1]) && lo.P.find(p => p.key === '99').st === 'ok' && lc.f === 6, 'not received: the supplier is named: ' + [lc.st, lc.f, lo.P.find(p => p.key === '99').st].concat(lc.rec).join(' | '));
+ok(A.rmFold('lost', { today: '2027-01-02', items, orders: [O('11', 'A', '100', 30), O('99', 'A', '400', 3000)], bad: bad('11', '100', 6, 'b', 'Already marked delivered') }).P[0].rec[0] === 'watch', 'parcels that were delivered do not blame the supplier');
+const la = A.rmFold('late', { today: '2027-01-02', items, orders: [O('11', 'A', '100', 400), O('12', 'B', '200', 40), O('99', 'A', '400', 3000)], bad: bad('11', '100', 105, 's', 'Supplier sent it late').concat(bad('99', '400', 640, 's', 'Supplier sent it late')) });
+ok(la.P.find(p => p.key === 'Case').st !== 'clear', 'late: a little above a common rate is not called, however many orders');
+const lb = A.rmFold('late', { today: '2027-01-02', items, orders: [O('11', 'A', '100', 40), O('99', 'A', '400', 3000)], bad: bad('11', '100', 25, 'l', 'Bought late').concat(bad('99', '400', 300, 's', 'x')) }).P.find(p => p.key === 'Case');
+ok(lb.st === 'clear' && lb.rec[0] === 'fix' && /sooner/.test(lb.rec[1]), 'late: bought late is ours to fix: ' + lb.rec.join(' | '));
 if (fails.length) { console.log('FAIL (' + fails.length + ')'); fails.forEach(x => console.log('  - ' + x)); process.exit(1); }
 console.log('PASS returnsboard: chance, causes, the supplier rules, the seller\u2019s way in, folding, decisions');
 

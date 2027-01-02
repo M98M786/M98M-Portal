@@ -587,7 +587,7 @@ export default {
          same answer for every viewer, so one computation serves the office for its TTL. The
          caller's ROLE is part of the key: a cached management answer can never leak to a role
          the gate would refuse (per-USER feeds — inbox, keyword board, my-tasks — stay uncached). */
-      const ROUTE_CACHE_MS = { itemPnl: 90000, dailyReport: 45000, itemRisk: 120000, refundRateBoard: 600000,
+      const ROUTE_CACHE_MS = { itemPnl: 90000, dailyReport: 45000,
         marketingBoard: 120000, feedbackBoard: 90000, adsBoard: 20000, trafficBoard: 300000,
         deliveryCheckpoints: 300000, accountDay: 60000, campaignWatch: 0, mgmtOverview: 0,
         pageMetrics: 30000, adsTruth: 45000, truthBoard: 30000, deptPendingEngine: 30000, sheetItems: 60000,
@@ -794,7 +794,7 @@ const ORDER_DAYS_SQL = "created_at >= date(?1, '-1 day') AND created_at < date(?
 /* the read-only routes the request handler re-runs once when D1 reports "overloaded" (4 Nov) */
 const D1_RETRY_READS = new Set(['pageMetrics', 'itemPnl', 'dailyReport', 'mgmtOverview', 'accountHealth', 'bizExtras',
   'truthBoard', 'adsTruth', 'vatBoard', 'profitBoard', 'ordersPulse', 'mgmtPulse', 'csDesk', 'activeListings',
-  'ordersBoard', 'adsBoard', 'trafficBoard', 'accountDay', 'itemRisk', 'refundRateBoard', 'returnsBoard', 'sheetItems', 'teamPerformanceEngine', 'campaignWatch', 'trackingBoard',
+  'ordersBoard', 'adsBoard', 'trafficBoard', 'accountDay', 'returnsBoard', 'sheetItems', 'teamPerformanceEngine', 'campaignWatch', 'trackingBoard',
   /* 24 Dec (owner: a screen of Product history boxes read "request failed" in one D1 overload window): the advertising reads a page fires row after row */
   'adtoolListing', 'adtoolCpcListings', 'adtoolLiveSplit', 'adtoolRevisionBoard', 'adtoolItemCampaigns', 'adtoolPeak', 'adtoolProduct', 'adtoolPpcDayReport', 'adtoolListingRevisions']);
 /* 21 Dec 2026 (owner: "the whole portal is pathetically slow today"): a page opening fires the same read several
@@ -818,7 +818,7 @@ async function memo(key, ttlMs, fn) {
 /* 21 Dec 2026: the in-isolate memo misses on every fresh isolate, so the heaviest shared reads (4-9 s of D1 each)
    also keep their answer in KV for the same TTL: whichever isolate answers, a repeat inside the TTL is one KV read.
    Never older than the TTL — no stale answer is handed out. Keyed by action + role + payload like the memo. */
-const PORTAL_KV_ROUTES = { pageMetrics: 1, itemRisk: 1, refundRateBoard: 1 };
+const PORTAL_KV_ROUTES = { pageMetrics: 1 };
 async function portalKvMemo(env, key, ttlMs, fn, waitUntil) {
   try {
     const hit = await env.HOT.get(key, 'json');
@@ -35960,21 +35960,6 @@ function pagOut(row, B) {
   const j = pagJudge(Object.assign({}, row, { span: 'the ' + B.days + ' days to ' + pagDayWords(B.to) }), { general_pct: ADTOOL_PPC.general_bid_pct, split: ADTOOL_PPC.price_split_gbp });
   return Object.assign({ item_id: row.item_id, account: row.account, title: row.title, image: row.image, band: row.band, band_rate: row.band_rate, where: row.where, from: B.from, to: B.to }, j);
 }
-/* eBay's OWN reason wording, the way his Returns Summary workbook prints it —
-   "Doesn't match description or photos (9); Item defective (7)" */
-function returnReasonWords(reason) {
-  const r = String(reason || '');
-  if (/NOT_AS_DESCRIBED|not as described|match description/i.test(r)) return "Doesn't match description or photos";
-  if (/ARRIVED_DAMAGED|damaged/i.test(r)) return 'Arrived damaged';
-  if (/DEFECTIVE|faulty/i.test(r)) return 'Item defective';
-  if (/DOESNT_FIT|doesn.?t fit|WRONG_SIZE/i.test(r)) return "Doesn't fit";
-  if (/ORDERED_BY_MISTAKE|by mistake/i.test(r)) return 'Ordered by mistake';
-  if (/WRONG_ITEM|wrong item|ORDERED_WRONG/i.test(r)) return 'Ordered the wrong item';
-  if (/NO_LONGER|no longer|changed.*mind/i.test(r)) return 'No longer needed';
-  if (/not received|NOT_RECEIVED|item not received/i.test(r)) return 'Item not received';
-  const clean = r.replace(/_/g, ' ').toLowerCase().trim();
-  return clean ? clean.charAt(0).toUpperCase() + clean.slice(1, 40) : 'Other';
-}
 /* every supplier link of the listings asked, in chunks of 90 sent together. 1 Jan 2027: the hunt behind each listing is looked
    up for the chunk's own listings only; it used to add up the whole provenance table once per chunk. */
 async function itemSupplierLinks(env, list) {
@@ -36189,9 +36174,10 @@ function rbAdvise(p, p0) {
   const now = p.s.filter(s => s.live), old = p.s.filter(s => !s.live), sum = l => l.reduce((a, s) => [a[0] + s.r, a[1] + s.n], [0, 0]), N = sum(now), O = sum(old);
   const ripe = now.reduce((a, s) => a + s.ripe, 0);
   if (old.length && ripe >= 50 && O[0] >= 3 && N[0] / N[1] <= p0 && O[0] / O[1] > p0) return ['ok', 'Already solved by changing the supplier.', 'The old supplier' + (old.length > 1 ? 's' : '') + ': ' + O[0] + ' returned of ' + O[1] + '. In use now: ' + N[0] + ' of ' + N[1] + '.'];
+  if (p.st === 'few') return ['ok', 'Too few to judge.', 'It is judged from ' + RB_MIN + ' returns.'];
   if (p.st === 'ok') return ['ok', 'Nothing to do.', 'Its returns are inside the normal range.'];
   const big = p.s.filter(s => s.n >= 30), rates = big.map(s => s.r / s.n), even = big.length > 1 && big.every(s => s.r >= 2) && Math.max(...rates) <= Math.min(...rates) * 1.7;
-  const worst = p.s.filter(s => s.n >= 10 && s.r >= 3).map(s => { const n = p.n - s.n, r = p.r - s.r; return { s, x: n >= 20 ? (s.r / s.n) / Math.max(r / n, p0 / 2) : 0 }; }).filter(x => x.x >= 2.5).sort((a, b) => b.x - a.x)[0];
+  const worst = rbWorst(p, p0);
   if (worst && !worst.s.live) return ['watch', 'Watch. The bad supplier is no longer used.', 'Supplier ' + name(worst.s) + ' had ' + worst.s.r + ' of ' + worst.s.n + ' sent back. Nobody has bought from it in the last two weeks.'];
   if (worst) return ['sup', 'Stop using supplier ' + name(worst.s) + '.', worst.s.r + ' of its ' + worst.s.n + ' orders came back. The other suppliers of this product: ' + (p.r - worst.s.r) + ' of ' + (p.n - worst.s.n) + '.'];
   const th = (p.themes || [])[0], tell = th ? ' ' + th.n + ' buyers write about ' + th.t + '.' : '';
@@ -36230,20 +36216,23 @@ function rbFold(I) {
   for (const r of I.returns) { const x = g(r.item_id), w = rbWhy(r.reason), k = w.c + '|' + w.t; R++; x.r++; x.f += num(r.refunded); x.w[k] = (x.w[k] || 0) + 1; cause[k] = (cause[k] || 0) + 1; sup(x, r.pid).r++; x.rt.push(String(r.created || '')); if (w.q.length > 11) x.q.push([w.c, w.t, w.q, day(r.opened)]); }
   for (const l of (I.lost || [])) { const x = G[key(l.item_id)]; if (x && x.s[l.pid || '?']) x.s[l.pid || '?'].lost++; }
   for (const l of (I.late || [])) { const x = G[key(l.item_id)]; if (x && x.s[l.pid || '?']) x.s[l.pid || '?'].late += num(l.n); }
+  /* every refund, by what stood behind it: a return, a not-received case, or neither: { r: [orders, pounds], l: .., o: .. } */
+  const money = { r: [0, 0], l: [0, 0], o: [0, 0] }; for (const m of (I.refunds || [])) { const x = g(m.item_id), k = money[m.k] ? m.k : 'o'; x.m = x.m || { r: [0, 0], l: [0, 0], o: [0, 0] }; for (const t of [x.m, money]) { t[k][0]++; t[k][1] = Math.round((t[k][1] + num(m.amount)) * 100) / 100; } }
   const p0 = N ? Math.min(0.5, Math.max(R / N, 1e-4)) : 0.02, rows = o => Object.entries(o).map(([k, n]) => k.split('|').concat(n)).sort((a, b) => b[2] - a[2]);
   const shape = x => {
     const ids = Object.keys(x.ids).sort((a, b) => x.ids[b] - x.ids[a]), it = ids.map(i => (I.items || {})[i]).filter(Boolean), on = it.filter(i => i.status === 'ACTIVE' && num(i.qty) > 0), face = it.find(i => i.image) || {};
     const s = Object.values(x.s).filter(v => v.p !== '?').map(v => { const f = (I.facts || {})[v.p] || {}, c = rbChecks(f, (I.reviews || {})[v.p], (I.stores || {})[f.store_id]); return Object.assign({}, v, { live: v.last >= d14 ? 1 : 0, c, v: rbVerdict(v, c, p0), price: num(f.price), ship: num(f.ship) }); }).sort((a, b) => b.n - a.n);
     const said = x.q.sort((a, b) => a[3] < b[3] ? 1 : -1), used = {}; s.forEach(v => { used[v.p] = 1; });
     const p = { key: x.key, t: x.t, ids, acc: Object.keys(x.acc).sort(), img: face.image || '', price: num((on[0] || it[0] || {}).price), n: x.n, r: x.r, f: Math.round(x.f * 100) / 100, p: rbTail(x.r, x.n, p0), why: rows(x.w),
-      q: said.slice(0, 8).map(q => [q[0], q[1], q[2].replace(/\S+@\S+/g, '').replace(/\d[\d ]{8,}/g, '').slice(0, 160)]), poor: said.filter(q => q[0] !== 's' && /(poor|bad|low|cheap|terrible|awful)\w*.{0,14}(quality|made)|\bbroke|flimsy|(not|n.t) (work|charge)|fault|damaged|rubbish|fell apart/i.test(q[2])).length, themes: rbThemes(said.filter(q => q[0] !== 's' || q[1] === 'Wrong item received').map(q => q[2])), s: s.slice(0, 8), off: it.length && !on.length ? 1 : 0 };
+      q: said.slice(0, 8).map(q => [q[0], q[1], rbClean(q[2])]), m: x.m || null, poor: said.filter(q => q[0] !== 's' && /(poor|bad|low|cheap|terrible|awful)\w*.{0,14}(quality|made)|\bbroke|flimsy|(not|n.t) (work|charge)|fault|damaged|rubbish|fell apart/i.test(q[2])).length, themes: rbThemes(said.filter(q => q[0] !== 's' || q[1] === 'Wrong item received').map(q => q[2])), s: s.slice(0, 8), off: it.length && !on.length ? 1 : 0 };
     const sp = {}; for (const id of ids) for (const a of ((I.alts || {})[id] || [])) if (!used[a.pid] && !sp[a.pid] && a.pid !== '0') sp[a.pid] = rbSpare(a, (I.facts || {})[a.pid], (I.reviews || {})[a.pid], (I.stores || {})[((I.facts || {})[a.pid] || {}).store_id]);
     p.spare = rbSpares(Object.values(sp));
-    p.st = p.r < RB_MIN ? 'ok' : p.p < RB_CLEAR ? 'clear' : p.p < RB_WATCH ? 'watch' : 'ok'; if (p.off && p.st !== 'ok') p.st = 'done';
-    const a = rbAdvise(p, p0); if (a[0] === 'ok' && p.st !== 'ok') p.st = 'done'; p.rec = a;
+    p.st = p.r < RB_MIN ? 'few' : p.p < RB_CLEAR ? 'clear' : p.p < RB_WATCH ? 'watch' : 'ok'; if (p.off && p.st !== 'ok' && p.st !== 'few') p.st = 'done';
+    const a = rbAdvise(p, p0); if (a[0] === 'ok' && p.st !== 'ok' && p.st !== 'few') p.st = 'done'; p.rec = a;
     return p;
   };
-  const P = Object.values(G).filter(x => x.r >= RB_MIN).map(shape).sort((a, b) => a.p - b.p), early = [], proof = [];
+  const P = Object.values(G).filter(x => x.r || (x.m && x.m.r[0] + x.m.l[0] + x.m.o[0] >= 2)).map(shape).sort((a, b) => a.p - b.p || b.r - a.r), early = [], proof = [];
+  const newest = I.returns.slice().sort((a, b) => String(a.opened) < String(b.opened) ? 1 : -1).slice(0, 12).map(r => { const w = rbWhy(r.reason); return { key: key(r.item_id), acc: r.account, at: day(r.opened), c: w.c, t: w.t, q: rbClean(w.q) }; });
   /* a supplier that is new to a product: two returns inside its first thirty orders is the moment to look, not after two hundred more */
   const fresh = back(I.today, RB_NEW);
   for (const x of Object.values(G)) { const it = Object.keys(x.ids).map(i => (I.items || {})[i]).find(i => i && i.status === 'ACTIVE' && num(i.qty) > 0); if (!it) continue;
@@ -36252,7 +36241,7 @@ function rbFold(I) {
   /* a change of supplier that already happened, in our own orders: the old one against the one in use */
   for (const p of P) { const o = p.s.filter(s => !s.live && s.n >= 50 && s.r >= 3)[0], w = p.s.filter(s => s.live && s.ripe >= 50 && o && s.first > o.first)[0]; if (o && w) proof.push({ key: p.key, t: p.t, a: [o.p, o.r, o.n], b: [w.p, w.r, w.n, w.ripe] }); }
   const top = Math.max(200, ...P.map(p => p.n)), grid = [5, 7, 10, 12, 15, 20, 25, 30, 40, 50, 65, 85, 110, 150, 200, 270, 360, 500, 700, 950, 1300, 1800, 2500, 3500, 5000].filter(n => n <= top * 1.3);
-  return { N, R, p0, cause: rows(cause), P, early: early.slice(0, 12), proof: proof.sort((a, b) => (b.a[1] / b.a[2] - b.b[1] / b.b[2]) - (a.a[1] / a.a[2] - a.b[1] / a.b[2])).slice(0, 6), lim: grid.map(n => [n, rbLimit(n, p0, RB_WATCH), rbLimit(n, p0, RB_CLEAR)]), created: Object.fromEntries(Object.values(G).filter(x => x.r).map(x => [x.key, x.rt])) };
+  return { N, R, p0, money, newest, cause: rows(cause), P, early: early.slice(0, 12), proof: proof.sort((a, b) => (b.a[1] / b.a[2] - b.b[1] / b.b[2]) - (a.a[1] / a.a[2] - a.b[1] / a.b[2])).slice(0, 6), lim: grid.map(n => [n, rbLimit(n, p0, RB_WATCH), rbLimit(n, p0, RB_CLEAR)]), created: Object.fromEntries(Object.values(G).filter(x => x.r).map(x => [x.key, x.rt])) };
 }
 /* one supplier the search found: its facts from the shelf where they are newer, and whether its photo is proven the same */
 function rbSpare(a, f, v, t) {
@@ -36284,6 +36273,62 @@ function rbMeter(rows) {
     out.push({ account: r.account, kind: r.metric_type, at: r.synced_at, none: l.length && l.every(x => /NOT_APPLICABLE/i.test(x.rating) || !x.rating) ? 1 : 0, very: l.filter(x => sc(x) === 3).length, high: l.filter(x => sc(x) === 2).length, rows: l.slice(0, 4) }); }
   return out;
 }
+/* ---- the same board for two more questions (owner, 2 Jan 2027: the other titles "at par with this page"): parcels that did not arrive, and
+   tracking numbers that came late. One fold, one chance test, one list; only the causes and the words differ. `ratio` = how far above the normal
+   rate a product must also stand: late tracking is common enough that chance alone would call half the shop. ---- */
+const RM = { lost: { days: 120, ripe: 35, min: 3, ratio: 1, pre: 'lost|', bad: 'orders had a not-received case' }, late: { days: 30, ripe: 5, min: 4, ratio: 1.25, pre: 'late|', bad: 'orders got their tracking number late' } };
+/* working days after day a, up to and including day b: Monday to Friday, bank holidays left out */
+function rmWd(a, b, hol) { let n = 0, t = Date.parse(a + 'T12:00:00Z'); const e = Date.parse(b + 'T12:00:00Z'); for (let i = 0; t < e && i < 400; i++) { t += 864e5; const d = new Date(t), w = d.getUTCDay(); if (w && w !== 6 && !(hol || {})[d.toISOString().slice(0, 10)]) n++; } return n; }
+/* where the parcel was on the day the buyer said it had not come: [who, what] with s = supplier, l = courier here, b = marked delivered, u = not known */
+function rmLostWhy(x) {
+  const d = v => String(v || '').slice(0, 10), o = d(x.opened); if (!x.oid) return ['u', 'Order not found'];
+  const del = d(x.delivered), uk = d(x.uk), on = d(x.scan);
+  if (del && del <= o) return ['b', 'Already marked delivered']; if (uk && uk <= o) return ['l', 'In the UK, not delivered']; if (on && on <= o) return ['s', 'Still on its way to the UK'];
+  if (!String(x.tracking || '').trim()) return ['s', 'No tracking number']; return x.traced ? ['s', 'Not scanned yet'] : ['u', 'Parcel was not followed'];
+}
+/* one order against the rule "a tracking number by the end of the second working day". null = still inside the two days */
+function rmLate(o, today, hol) {
+  const tr = o.tracked, d = rmWd(o.d, tr || today, hol), late = d > 2; if (!tr && !late) return { d, wait: 1, late: 0 };
+  if (!late) return { d, late: 0 };
+  if (!o.placed) return { d, late: 1, wait: tr ? 0 : 1, c: o.bought ? ['u', 'Buying day not known'] : ['l', tr ? 'Bought late' : 'Not bought yet'] };
+  const own = rmWd(o.d, o.placed, hol); return { d, own, late: 1, wait: tr ? 0 : 1, c: own >= 2 ? ['l', 'Bought late'] : ['s', tr ? 'Supplier sent it late' : 'Supplier has not sent it'] };
+}
+const rbBack = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10), rbClean = t => String(t || '').replace(/\S+@\S+/g, '').replace(/\d[\d ]{8,}/g, '').slice(0, 160);
+/* the one supplier that stands out: three or more cases, and at least 2.5 times the rate of the product's other suppliers */
+function rbWorst(p, p0) { return p.s.filter(s => s.n >= 10 && s.r >= 3).map(s => { const n = p.n - s.n, r = p.r - s.r; return { s, x: n >= 20 ? (s.r / s.n) / Math.max(r / n, p0 / 2) : 0 }; }).filter(x => x.x >= 2.5).sort((a, b) => b.x - a.x)[0]; }
+/* I = { today, orders: [item_id, account, pid, n, ripe, first, last], bad: [item_id, account, pid, created, c, t, f, open], items } */
+function rmFold(view, I) {
+  const C = RM[view], num = v => Number(v) || 0, day = s => String(s || '').slice(0, 10), G = {}, d14 = rbBack(I.today, 14), cause = {}, IT = I.items || {}; let N = 0, R = 0;
+  const g = id => { const k = String((IT[id] || {}).title || '').trim() || String(id); return G[k] = G[k] || { key: k, ids: {}, acc: {}, n: 0, r: 0, f: 0, open: 0, w: {}, s: {}, rt: [] }; }, sup = (x, pid) => { const k = pid || '?'; return x.s[k] = x.s[k] || { p: k, n: 0, r: 0, ripe: 0, first: '', last: '' }; };
+  for (const o of I.orders) { const x = g(o.item_id), s = sup(x, o.pid), n = num(o.n); N += n; x.n += n; x.ids[o.item_id] = (x.ids[o.item_id] || 0) + n; x.acc[o.account] = (x.acc[o.account] || 0) + n; s.n += n; s.ripe += num(o.ripe); if (!s.first || day(o.first) < s.first) s.first = day(o.first); if (day(o.last) > s.last) s.last = day(o.last); }
+  for (const b of I.bad) { const x = g(b.item_id), k = b.c + '|' + b.t; R++; x.r++; x.f += num(b.f); x.open += b.open ? 1 : 0; x.w[k] = (x.w[k] || 0) + 1; cause[k] = (cause[k] || 0) + 1; sup(x, b.pid).r++; x.rt.push(String(b.created || '')); }
+  const p0 = N ? Math.min(0.9, Math.max(R / N, 1e-4)) : 0.02, rows = o => Object.entries(o).map(([k, n]) => k.split('|').concat(n)).sort((a, b) => b[2] - a[2]);
+  const P = Object.values(G).filter(x => x.r && x.n >= x.r).map(x => {
+    const ids = Object.keys(x.ids).sort((a, b) => x.ids[b] - x.ids[a]), it = ids.map(i => IT[i]).filter(Boolean), on = it.filter(i => i.status === 'ACTIVE' && num(i.qty) > 0), face = it.find(i => i.image) || {};
+    const p = { key: x.key, t: x.key, ids, acc: Object.keys(x.acc).sort(), img: face.image || '', price: num((on[0] || it[0] || {}).price), n: x.n, r: x.r, f: Math.round(x.f * 100) / 100, open: x.open, p: rbTail(x.r, x.n, p0), why: rows(x.w), off: it.length && !on.length ? 1 : 0,
+      s: Object.values(x.s).filter(v => v.p !== '?').map(v => Object.assign(v, { live: v.last >= d14 ? 1 : 0, c: { rows: [] }, hot: v.r >= 3 && v.n >= 10 && v.r / v.n >= p0 * 1.25 && rbTail(v.r, v.n, p0) < RB_WATCH ? 1 : 0 })).sort((a, b) => b.n - a.n).slice(0, 8) };
+    const far = p.r / p.n >= p0 * C.ratio; p.st = p.r < C.min ? 'few' : far && p.p < RB_CLEAR ? 'clear' : far && p.p < RB_WATCH ? 'watch' : 'ok'; if (p.off && p.st !== 'few') p.st = 'done';
+    p.rec = rmAdvise(view, p, p0); return p;
+  }).sort((a, b) => a.p - b.p || b.r - a.r).slice(0, 240);
+  const top = Math.max(200, ...P.map(p => p.n)), grid = [5, 7, 10, 12, 15, 20, 25, 30, 40, 50, 65, 85, 110, 150, 200, 270, 360, 500, 700, 950, 1300, 1800, 2500, 3500, 5000].filter(n => n <= top * 1.3);
+  return { view, N, R, p0, cause: rows(cause), P, lim: grid.map(n => [n, Math.max(rbLimit(n, p0, RB_WATCH), p0 * 100 * C.ratio), Math.max(rbLimit(n, p0, RB_CLEAR), p0 * 100 * C.ratio)]), created: Object.fromEntries(Object.values(G).filter(x => x.r).map(x => [x.key, x.rt])) };
+}
+/* what to do about it: [action, headline, why] */
+function rmAdvise(view, p, p0) {
+  const by = { s: 0, l: 0, b: 0, u: 0 }, nm = s => '\u2026' + String(s.p).slice(-4); for (const w of p.why) by[w[0]] += w[2];
+  if (p.off) return ['done', 'Already done: it is off sale on eBay.', 'It brings no new orders.'];
+  if (p.st === 'few') return ['ok', 'Too few to judge.', p.r + ' of ' + p.n + ' orders. It is judged from ' + RM[view].min + '.'];
+  if (p.st === 'ok') return ['ok', 'Nothing to do.', 'It is inside the normal range.'];
+  const w = rbWorst(p, p0), good = p.s.filter(s => s.n >= 20 && s.r / s.n <= p0 * 0.7).sort((a, b) => a.r / a.n - b.r / b.n)[0], tail = good ? ' Supplier ' + nm(good) + ' does better: ' + good.r + ' of ' + good.n + '.' : '';
+  if (view === 'late' && by.l > by.s) return ['fix', 'Buy these orders sooner.', by.l + ' of ' + p.r + ' late orders were bought two or more working days after the sale, or are not bought yet.'];
+  if (w && !w.s.live) return ['watch', 'Watch. That supplier is no longer used.', 'Supplier ' + nm(w.s) + ': ' + w.s.r + ' of ' + w.s.n + '. Nobody has bought from it in the last two weeks.'];
+  if (w && view === 'lost' && by.b < p.r / 2) return ['sup', 'Stop using supplier ' + nm(w.s) + '.', w.s.r + ' of its ' + w.s.n + ' orders did not arrive in time. The other suppliers: ' + (p.r - w.s.r) + ' of ' + (p.n - w.s.n) + '.'];
+  if (view === 'late') return by.s ? ['sup', w ? 'Stop using supplier ' + nm(w.s) + ': it sends late.' : good ? 'Buy from supplier ' + nm(good) + ': it sends on time.' : 'Change the supplier: it sends late.', by.s + ' of ' + p.r + ' late orders were bought in time and sent late.' + tail] : ['watch', 'Watch for 30 days.', 'The buying day of these orders is not on record.'];
+  if (by.b >= p.r / 2) return ['watch', 'Answer with the tracking. The product is not the cause.', by.b + ' of ' + p.r + ' were already marked delivered when the buyer wrote.'];
+  if (by.s >= by.l && by.s > by.u) return ['sup', 'Change the supplier, or its delivery service.', by.s + ' of ' + p.r + ' had not reached the UK when the buyer wrote.' + tail];
+  if (by.l > by.u) return ['fix', 'Show a longer delivery time.', by.l + ' of ' + p.r + ' were in the UK and close when the buyer wrote.' + tail];
+  return ['watch', 'Watch for 30 days.', 'Most of these parcels were not followed, so the cause is not known.'];
+}
 /* RETBOARD-PURE-END */
 const RB_ROLES = ['Management', 'Ops Head', 'CS', 'Team Lead', 'Product Hunter', 'Order Processor'], RB_DECIDE = ['Management', 'Ops Head', 'Team Lead'];
 let RB_SCHEMA_OK = false;
@@ -36311,28 +36356,31 @@ async function rbCompute(env) {
   await ensureReturnsSchema(env);
   const today = ukDate(''), from = adtAddDays(today, -(RB_DAYS - 1)), iso = ukDayStartIsoFor(from), ripe = ukDayStartIsoFor(adtAddDays(today, -RB_RIPE)), OK = " AND COALESCE(o.status, '') NOT IN ('CANCELLED', 'NOT_FOUND') AND o.item_id != ''";
   const all = async (q, ...b) => ((await env.DB.prepare(q).bind(...b).all()).results || []);
-  const [ord, ret, lost, late, days, items, met] = await Promise.all([
+  const [ord, ret, lost, late, days, items, met, paid] = await Promise.all([
     all("SELECT o.item_id, o.account, COALESCE(o.ali_link, '') AS link, COUNT(*) AS n, SUM(CASE WHEN o.created_at < ?2 THEN 1 ELSE 0 END) AS ripe, MIN(o.created_at) AS first, MAX(o.created_at) AS last FROM orders o WHERE o.created_at >= ?1" + OK + ' GROUP BY o.item_id, o.account, link', iso, ripe),
     all("SELECT o.order_id, o.item_id, o.account, COALESCE(o.ali_link, '') AS link, o.created_at AS created, COALESCE(o.refunded, 0) AS refunded, c.reason, c.opened_at AS opened FROM orders o JOIN cases c ON c.order_id = o.order_id AND c.kind = 'RETURN' WHERE o.created_at >= ?1" + OK + ' GROUP BY o.order_id', iso),
     /* a not-received case carries no order number: the buyer and the listing find it (the last order before the case) */
-    all("SELECT c.item_id, (SELECT o.ali_link FROM orders o WHERE o.buyer = c.buyer COLLATE NOCASE AND o.item_id = c.item_id AND o.created_at <= c.opened_at AND o.created_at >= ?1 ORDER BY o.created_at DESC LIMIT 1) AS link FROM cases c WHERE c.kind = 'INR' AND c.opened_at >= ?1 AND c.buyer != ''", iso).catch(() => []),
+    all("SELECT c.item_id, LOWER(c.buyer) AS buyer, (SELECT o.ali_link FROM orders o WHERE o.buyer = c.buyer COLLATE NOCASE AND o.item_id = c.item_id AND o.created_at <= c.opened_at AND o.created_at >= ?1 ORDER BY o.created_at DESC LIMIT 1) AS link FROM cases c WHERE c.kind = 'INR' AND c.opened_at >= ?1 AND c.buyer != ''", iso).catch(() => []),
     all("SELECT lm.item_id, COALESCE(o.ali_link, '') AS link, COUNT(*) AS n FROM late_marks lm JOIN orders o ON o.order_id = lm.order_id WHERE o.created_at >= ?1 GROUP BY lm.item_id, link", iso).catch(() => []),
     all('SELECT substr(o.created_at, 1, 10) AS d, COUNT(*) AS n FROM orders o WHERE o.created_at >= ?1' + OK + ' GROUP BY d', iso),
     all("SELECT i.item_id, i.title, i.account, COALESCE(i.image, '') AS image, i.status, COALESCE(i.qty, 0) AS qty, COALESCE(i.price, 0) AS price FROM items_api i WHERE i.item_id IN (SELECT DISTINCT o.item_id FROM orders o WHERE o.created_at >= ?1)", iso),
     all("SELECT account, metric_type, json, synced_at FROM cs_metrics WHERE metric_type = 'ITEM_NOT_AS_DESCRIBED'").catch(() => []),
+    all('SELECT o.order_id, o.item_id, LOWER(o.buyer) AS buyer, o.refunded AS amount FROM orders o WHERE o.created_at >= ?1 AND o.refunded > 0' + OK, iso).catch(() => []),
   ]);
-  const I = { today, from, orders: ord.map(o => Object.assign(o, { pid: splPid(o.link) })), returns: ret.map(r => Object.assign(r, { pid: splPid(r.link) })), lost: lost.filter(l => l.link).map(l => ({ item_id: l.item_id, pid: splPid(l.link) })), late: late.map(l => ({ item_id: l.item_id, pid: splPid(l.link), n: l.n })), items: {} };
+  /* what stood behind each refund: the order's return, else the buyer's not-received case on that listing, else neither. The buyer's name stays here */
+  const back = new Set(ret.map(r => r.order_id)), gone = new Set(lost.map(l => l.buyer + '|' + l.item_id));
+  const I = { today, from, orders: ord.map(o => Object.assign(o, { pid: splPid(o.link) })), returns: ret.map(r => Object.assign(r, { pid: splPid(r.link) })), lost: lost.filter(l => l.link).map(l => ({ item_id: l.item_id, pid: splPid(l.link) })), late: late.map(l => ({ item_id: l.item_id, pid: splPid(l.link), n: l.n })), refunds: paid.map(r => ({ item_id: r.item_id, amount: r.amount, k: back.has(r.order_id) ? 'r' : gone.has(r.buyer + '|' + r.item_id) ? 'l' : 'o' })), items: {} };
   for (const i of items) I.items[i.item_id] = i;
   /* only the products with three returns or more are shown, so only their suppliers' facts are read */
   const key = id => String((I.items[id] || {}).title || '').trim() || String(id), cnt = {}, pids = {}, ids = {};
   for (const r of I.returns) { const k = key(r.item_id); cnt[k] = (cnt[k] || 0) + 1; }
-  for (const o of I.orders) if (cnt[key(o.item_id)] >= RB_MIN) { ids[o.item_id] = 1; if (o.pid) pids[o.pid] = (pids[o.pid] || 0) + o.n; }
+  for (const o of I.orders) { const c = cnt[key(o.item_id)]; if (c >= RB_MIN) ids[o.item_id] = 1; if (c && o.pid) pids[o.pid] = (pids[o.pid] || 0) + o.n; }
   I.alts = {}; for (const a of await rbIn(env, "SELECT * FROM supplier_alts WHERE pid != '0' AND page_exists != 0 AND item_id IN (#)", Object.keys(ids)).catch(() => [])) { (I.alts[a.item_id] = I.alts[a.item_id] || []).push(a); pids[a.pid] = pids[a.pid] || 0; }
   await rbFacts(env, I, Object.keys(pids));
   const b = rbFold(I);
-  const ordr = { clear: 0, watch: 1, done: 2, ok: 3 }; b.blank = [...new Set(b.P.slice().sort((x, y) => ordr[x.st] - ordr[y.st]).flatMap(p => p.s.filter(s => s.live).map(s => s.p).concat(p.st === 'clear' || p.st === 'watch' ? p.spare.filter(x => !x.no && !x.c.rows.some(r => r[1] === 'n')).map(x => x.p) : [])))].filter(x => { const f = I.facts[x]; return !f || (Number(f.on_sale) && Number(f.ship_uk) !== 0 && !f.ship_kind); }).slice(0, 60);
+  const ordr = { clear: 0, watch: 1, done: 2, ok: 3 }; b.blank = [...new Set(b.P.filter(x => x.st !== 'few').sort((x, y) => ordr[x.st] - ordr[y.st]).flatMap(p => p.s.filter(s => s.live).map(s => s.p).concat(p.st === 'clear' || p.st === 'watch' ? p.spare.filter(x => !x.no && !x.c.rows.some(r => r[1] === 'n')).map(x => x.p) : [])))].filter(x => { const f = I.facts[x]; return !f || (Number(f.on_sale) && Number(f.ship_uk) !== 0 && !f.ship_kind); }).slice(0, 60);
   for (const p of b.P) p.searched = p.ids.map(id => (I.alts[id] || []).map(a => String(a.found_at || '')).sort().pop() || '').sort().pop() || '';
-  const byWeek = {}, wk = d => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - (t.getUTCDay() + 6) % 7); return t.toISOString().slice(0, 10); }, w0 = wk(from) < from ? adtAddDays(wk(from), 7) : from;
+  const byWeek = {}, wk = rmWeek, w0 = wk(from) < from ? adtAddDays(wk(from), 7) : from;
   for (const d of days) { const w = wk(d.d); if (w >= w0) (byWeek[w] = byWeek[w] || [w, 0, 0])[1] += Number(d.n); }
   for (const r of I.returns) { const w = byWeek[wk(String(r.created).slice(0, 10))]; if (w) w[2]++; }
   return Object.assign(b, { from, today, at: new Date().toISOString(), weeks: Object.values(byWeek).sort((a, c) => a[0] < c[0] ? -1 : 1), meter: rbMeter(met), lost: { all: lost.length, matched: I.lost.length } });
@@ -36343,12 +36391,77 @@ async function rbFacts(env, I, pids) {
   const st = {}; for (const x of f) { I.facts[x.pid] = x; if (x.store_id) st[x.store_id] = 1; } for (const x of v) I.reviews[x.pid] = x;
   for (const t of await rbIn(env, 'SELECT * FROM ae_stores WHERE id IN (#)', Object.keys(st))) I.stores[t.id] = t;
 }
-const RB_KV = 'rb:board:1';
-async function rbBase(env, later, fresh) { if (fresh) { try { await env.HOT.delete(RB_KV); } catch (e) { /* computed again either way */ } } return memo('rbb:' + (fresh ? Date.now() : ''), 60000, () => portalKvMemo(env, RB_KV, 600000, () => rbCompute(env), later)); }
-async function rbOverlay(env, B, only) {
-  const open = ((await env.DB.prepare("SELECT * FROM ret_decisions WHERE ended_at = ''" + (only ? ' AND key = ?1' : '') + ' ORDER BY id').bind(...(only ? [only] : [])).all()).results || []), by = {}; for (const d of open) by[d.key] = d;
-  const notes = {}; for (const n of ((await env.DB.prepare('SELECT * FROM ret_notes').all()).results || [])) notes[n.key] = n;
-  const P = only ? B.P.filter(p => p.key === only) : B.P, did = P.filter(p => by[p.key]), ripe = ukDayStartIsoFor(adtAddDays(B.today, -RB_RIPE));
+const rmWeek = d => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - (t.getUTCDay() + 6) % 7); return t.toISOString().slice(0, 10); };
+/* not received, and late tracking: the rows behind rmFold, read straight from the orders, the cases, the parcel's own journey and the tracking ledger */
+const RM_OK = " AND COALESCE(o.status, '') NOT IN ('CANCELLED', 'NOT_FOUND') AND o.item_id != ''", RM_ITEMS = "SELECT i.item_id, i.title, i.account, COALESCE(i.image, '') AS image, i.status, COALESCE(i.qty, 0) AS qty, COALESCE(i.price, 0) AS price FROM items_api i WHERE i.item_id IN (SELECT DISTINCT o.item_id FROM orders o WHERE o.created_at >= ?1)";
+const rmPid = l => (String(l || '').match(/\/item\/(?:[^/]*\/)?(\d{7,})/) || [])[1] || splPid(l);
+async function rmLostCompute(env) {
+  await ensureReturnsSchema(env); await ensureTrackTraceSchema(env);
+  const C = RM.lost, today = ukDate(''), from = adtAddDays(today, -(C.days - 1)), iso = ukDayStartIsoFor(from), ripe = ukDayStartIsoFor(adtAddDays(today, -C.ripe)), all = async (q, ...b) => ((await env.DB.prepare(q).bind(...b).all()).results || []);
+  const [ord, cs, days, items] = await Promise.all([
+    all("SELECT o.item_id, o.account, COALESCE(o.ali_link, '') AS link, COUNT(*) AS n, SUM(CASE WHEN o.created_at < ?2 THEN 1 ELSE 0 END) AS ripe, MIN(o.created_at) AS first, MAX(o.created_at) AS last FROM orders o WHERE o.created_at >= ?1" + RM_OK + ' GROUP BY o.item_id, o.account, link', iso, ripe),
+    all("SELECT c.case_id, c.item_id, c.account, c.status, c.opened_at AS opened, CASE WHEN COALESCE(c.order_id, '') != '' AND EXISTS (SELECT 1 FROM orders x WHERE x.order_id = c.order_id) THEN c.order_id ELSE (SELECT o.order_id FROM orders o WHERE o.buyer = c.buyer COLLATE NOCASE AND c.buyer != '' AND o.item_id = c.item_id AND o.created_at <= c.opened_at ORDER BY o.created_at DESC LIMIT 1) END AS oid FROM cases c WHERE c.kind = 'INR' AND c.opened_at >= ?1 ORDER BY c.opened_at DESC LIMIT 3000", iso),
+    all('SELECT substr(o.created_at, 1, 10) AS d, COUNT(*) AS n FROM orders o WHERE o.created_at >= ?1' + RM_OK + ' GROUP BY d', iso),
+    all(RM_ITEMS, iso),
+  ]);
+  const oids = [...new Set(cs.map(c => c.oid).filter(Boolean))], O = {}, T = {};
+  const [od, tr] = await Promise.all([rbIn(env, "SELECT order_id, created_at, status, COALESCE(ali_link, '') AS link, COALESCE(refunded, 0) AS refunded, COALESCE(tracking, '') AS tracking FROM orders WHERE order_id IN (#)", oids),
+    rbIn(env, "SELECT order_id, first_scan_at, arrived_uk_at, delivered_at, stage, dest_cp FROM track_trace WHERE order_id IN (#) AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR')", oids).catch(() => [])]);
+  for (const o of od) O[o.order_id] = o; for (const t of tr) if (!T[t.order_id] || (t.delivered_at && !T[t.order_id].delivered_at)) T[t.order_id] = t;
+  const I = { today, orders: ord.map(o => Object.assign(o, { pid: rmPid(o.link) })), bad: [], items: {} }, seen = {}, now = [], wait = [0, 0, 0, 0, 0], byWeek = {}, w0 = rmWeek(from) < from ? adtAddDays(rmWeek(from), 7) : from; let came = 0;
+  for (const i of items) I.items[i.item_id] = i;
+  for (const d of days) { const w = rmWeek(d.d); if (w >= w0) (byWeek[w] = byWeek[w] || [w, 0, 0])[1] += Number(d.n); }
+  for (const c of cs) {
+    const o = O[c.oid] || null, t = T[c.oid] || null, open = /^(WAITING_|OPEN|PENDING)/i.test(String(c.status || ''));
+    if (o && (String(o.created_at) < iso || /CANCELLED|NOT_FOUND/.test(String(o.status || '')))) continue; /* an order from before the window, or a cancelled one */
+    if (c.oid) { if (seen[c.oid]) continue; seen[c.oid] = 1; }
+    const x = { oid: o ? c.oid : '', opened: c.opened, tracking: o ? o.tracking : '', traced: !!t, scan: t && t.first_scan_at, uk: t && t.arrived_uk_at, delivered: t && t.delivered_at }, w = rmLostWhy(x), del = String((t && t.delivered_at) || '').slice(0, 10), after = del > String(c.opened).slice(0, 10) ? 1 : 0; came += after;
+    I.bad.push({ item_id: c.item_id, account: c.account, pid: o ? rmPid(o.link) : '', created: o ? o.created_at : '', c: w[0], t: w[1], f: o ? o.refunded : 0, open });
+    if (o) { const n = Math.round((Date.parse(c.opened) - Date.parse(o.created_at)) / 864e5); if (n >= 0) wait[n <= 7 ? 0 : n <= 14 ? 1 : n <= 21 ? 2 : n <= 30 ? 3 : 4]++; const k = byWeek[rmWeek(String(o.created_at).slice(0, 10))]; if (k) k[2]++; }
+    if (open) now.push({ id: c.item_id, acc: c.account, o: o ? c.oid : '', at: String(c.opened).slice(0, 10), sold: o ? String(o.created_at).slice(0, 10) : '', w, came: after ? del : '', uk: (t && t.dest_cp) || '' });
+  }
+  now.sort((a, b) => a.at < b.at ? -1 : 1); for (const n of now) { const i = I.items[n.id] || {}; n.key = i.title || n.id; n.img = i.image || ''; }
+  return Object.assign(rmFold('lost', I), { from, today, at: new Date().toISOString(), ripe: C.ripe, weeks: Object.values(byWeek).sort((a, c) => a[0] < c[0] ? -1 : 1), wait, came, open: now.length, now: now.slice(0, 60) });
+}
+async function rmLateCompute(env) {
+  await ensureReturnsSchema(env); await ensureBatchSchema(env); await ensureOrderPlaced(env);
+  const C = RM.late, today = ukDate(''), from = adtAddDays(today, -(C.days - 1)), w0 = rmWeek(adtAddDays(today, -62)), hol = HI_BANK_HOLIDAYS, hours = {}, all = async (q, ...b) => ((await env.DB.prepare(q).bind(...b).all()).results || []);
+  /* the UK day of a moment: worked out once an hour of the clock, because there are twenty thousand of them */
+  const uk = s => { const k = String(s || '').slice(0, 13).replace(' ', 'T'); return k.length < 13 ? '' : hours[k] || (hours[k] = ukDate(k + ':00:00Z')); };
+  const link = "CASE WHEN instr(o.ali_link, '/item/') > 0 THEN substr(o.ali_link, instr(o.ali_link, '/item/'), 60) ELSE substr(COALESCE(o.ali_link, ''), 1, 90) END AS link";
+  const [rows, items, marks] = await Promise.all([
+    all('SELECT o.order_id, o.item_id, o.account, o.created_at, o.status, ' + link + ", CASE WHEN LENGTH(COALESCE(o.ali_order, '')) >= 8 THEN 1 ELSE 0 END AS bought, CASE WHEN COALESCE(o.tracking, '') != '' THEN 1 ELSE 0 END AS has, COALESCE(t.pushed_at, '') AS pushed, COALESCE(p.placed_day, '') AS placed FROM orders o LEFT JOIN trackings t ON t.order_id = o.order_id AND t.tracking != '' LEFT JOIN order_placed p ON p.order_id = o.order_id WHERE o.created_at >= ?1" + RM_OK + ' ORDER BY o.created_at DESC LIMIT 40000', ukDayStartIsoFor(w0)),
+    all(RM_ITEMS, ukDayStartIsoFor(w0)),
+    all("SELECT i.title, COUNT(*) AS n FROM late_marks lm JOIN items_api i ON i.item_id = lm.item_id WHERE i.title != '' GROUP BY i.title").catch(() => []),
+  ]);
+  const I = { today, orders: [], bad: [], items: {} }, agg = {}, weeks = {}, acc = {}, wdays = [0, 1, 2, 3, 4, 5, 6].map(() => [0, 0]), dist = [0, 0, 0, 0, 0, 0, 0], now = [], per = {}, out = { untimed: 0, bare: 0, inside: 0, over: 0, unbought: 0 }; let sum = 0, got = 0;
+  for (const i of items) I.items[i.item_id] = i;
+  for (const o of rows) {
+    const d = uk(o.created_at); if (!d) continue; const last = d >= from, tr = uk(o.pushed), pid = rmPid(o.link);
+    if (!tr && o.has) { if (last) out.untimed++; continue; } if (!tr && o.status === 'FULFILLED') { if (last) out.bare++; continue; }
+    const x = rmLate({ d, tracked: tr, bought: o.bought, placed: String(o.placed).slice(0, 10) }, today, hol), A = acc[o.account] = acc[o.account] || { a: o.account, n: 0, r: 0, over: 0, inside: 0, s: 0, l: 0 };
+    if (x.wait) { if (x.late) { out.over++; A.over++; if (!o.bought) out.unbought++; now.push({ id: o.item_id, acc: o.account, o: o.order_id, sold: d, d: x.d, bought: o.bought ? 1 : 0, placed: String(o.placed).slice(0, 10), p: pid, w: x.c }); } else { out.inside++; A.inside++; continue; } }
+    const W = weeks[rmWeek(d)] = weeks[rmWeek(d)] || [rmWeek(d), 0, 0]; W[1]++; if (x.late) W[2]++; if (!last) continue;
+    const k = o.item_id + '|' + o.account + '|' + pid, g = agg[k] = agg[k] || { item_id: o.item_id, account: o.account, pid, n: 0, ripe: 0, first: d, last: d }; g.n++; g.ripe++; if (d < g.first) g.first = d; if (d > g.last) g.last = d;
+    const key = String((I.items[o.item_id] || {}).title || '').trim() || String(o.item_id), b = per[key] = per[key] || [0, 0, 0, 0, 0, 0, 0, 0];
+    if (x.wait) b[7]++; else { const n = Math.min(6, x.d); dist[n]++; b[n]++; sum += x.d; got++; }
+    const q = wdays[new Date(d + 'T12:00:00Z').getUTCDay()]; q[0]++; A.n++;
+    if (x.late) { q[1]++; A.r++; if (x.c[0] === 'l') A.l++; else if (x.c[0] === 's') A.s++; I.bad.push({ item_id: o.item_id, account: o.account, pid, created: o.created_at, c: x.c[0], t: x.c[1], f: 0, open: x.wait ? 1 : 0 }); }
+  }
+  I.orders = Object.values(agg); now.sort((a, b) => b.d - a.d || (a.sold < b.sold ? -1 : 1)); for (const n of now) { const i = I.items[n.id] || {}; n.key = i.title || n.id; n.img = i.image || ''; }
+  const F = rmFold('late', I), mk = {}; for (const m of marks) mk[String(m.title).trim()] = Number(m.n); for (const p of F.P) { p.b = per[p.key]; p.mk = mk[p.key] || 0; }
+  return Object.assign(F, out, { from, today, at: new Date().toISOString(), ripe: C.ripe, weeks: Object.values(weeks).sort((a, c) => a[0] < c[0] ? -1 : 1), accounts: Object.values(acc).sort((a, b) => b.r / (b.n || 1) - a.r / (a.n || 1)), wdays, dist, avg: got ? Math.round(sum / got * 10) / 10 : 0, cut: rows.length >= 40000 ? 1 : 0, now: now.slice(0, 80) });
+}
+const RB_KV = 'rb:board:2', rbKv = view => view ? 'rb:' + view + ':1' : RB_KV, rbView = v => RM[String(v || '')] ? String(v) : '';
+async function rbBase(env, later, fresh, view) {
+  const K = rbKv(view), run = view === 'lost' ? rmLostCompute : view === 'late' ? rmLateCompute : rbCompute; if (fresh) { try { await env.HOT.delete(K); } catch (e) { /* computed again either way */ } }
+  return memo('rbb:' + (view || '') + ':' + (fresh ? Date.now() : ''), 60000, () => portalKvMemo(env, K, 600000, () => run(env), later));
+}
+async function rbOverlay(env, B, one) {
+  const pre = B.view ? RM[B.view].pre : '', only = one ? pre + one : '';
+  const open = ((await env.DB.prepare("SELECT * FROM ret_decisions WHERE ended_at = ''" + (only ? ' AND key = ?1' : '') + ' ORDER BY id').bind(...(only ? [only] : [])).all()).results || []), cut = k => pre ? (k.startsWith(pre) ? k.slice(pre.length) : '') : /^(lost|late)\|/.test(k) ? '' : k, by = {}; for (const d of open) if (cut(d.key)) by[cut(d.key)] = d;
+  const notes = {}; for (const n of ((await env.DB.prepare('SELECT * FROM ret_notes').all()).results || [])) if (cut(n.key)) notes[cut(n.key)] = n;
+  const P = one ? B.P.filter(p => p.key === one) : B.P, did = P.filter(p => by[p.key]), ripe = ukDayStartIsoFor(adtAddDays(B.today, -(B.ripe || RB_RIPE)));
   const cnt = did.length ? await env.DB.batch(did.map(p => env.DB.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN created_at < ?2 THEN 1 ELSE 0 END) AS ripe FROM orders WHERE created_at >= ?1 AND COALESCE(status, '') NOT IN ('CANCELLED', 'NOT_FOUND') AND item_id IN (" + p.ids.slice(0, 80).map((_, i) => '?' + (i + 3)).join(',') + ')').bind(by[p.key].at, ripe, ...p.ids.slice(0, 80)))) : [];
   const after = {}; did.forEach((p, i) => { const c = ((cnt[i] || {}).results || [])[0] || {}; after[p.key] = { n: Number(c.n) || 0, ripe: Number(c.ripe) || 0, r: (B.created[p.key] || []).filter(x => x >= by[p.key].at).length }; });
   const old = new Date(Date.now() - 60 * 864e5).toISOString();
@@ -36365,13 +36478,13 @@ async function rbSuppliers(env, p) {
   const sp = {}; for (const a of alts) if (!own[a.pid] && !sp[a.pid]) sp[a.pid] = rbSpare(a, I.facts[a.pid], I.reviews[a.pid], I.stores[(I.facts[a.pid] || {}).store_id]);
   return rbSpares(Object.values(sp));
 }
-async function rbProduct(env, ctx, key) { const B = await rbBase(env, ctx.waitUntil), p = B.P.find(x => x.key === String(key || '')); if (!p) throw new Error('SAY: this product is not on the page any more; press Refresh'); return { B, p }; }
+async function rbProduct(env, ctx, key, view) { const B = await rbBase(env, ctx.waitUntil, false, view), p = B.P.find(x => x.key === String(key || '')); if (!p) throw new Error('SAY: this product is not on the page any more; press Refresh'); return { B, p }; }
 /* new suppliers for one product: the portal's own picture search (the photo of our listing and of the supplier in use). What it finds is filed
    with the other alternatives; a look-alike stays marked with its likeness, because only a person can say it is the same product. */
 const rbRow = (it, x, src) => ({ pid: x.pid, src, title: x.title, exists: x.exists !== false, ship_uk: x.ship_uk, qty: x.stock, price: aeRange(x), rating: x.rating, reviews: x.reviews, sold: x.sold, sold_plus: /\+/.test(String(x.sold_text || '')), store: x.store, choice: aeShipKind(x) === 'choice', free_ship: x.ship === 0, delivery: x.ship_uk ? haSupShip(x) : '', passes: false, note: supPackNo(it.title, x.title) || (/pack size|out of stock|no longer/i.test(x.why || '') ? x.why : '') });
 /* the connection's word search, most sold first, 50 a page with rating and sales. It brings other designs too, so nothing it finds is
    filed by itself: a person compares the photos and files the right ones with rbAdd. */
-async function rbWordHits(env, words, page) { const a = await aeAny(env); aeFg(a); return (await aeFillSearch(env, a, words, page, 'orders,desc')).hits; }
+async function rbWordHits(env, words, page, best) { const a = await aeAny(env); aeFg(a); return (await aeFillSearch(env, a, words, page, best ? '' : 'orders,desc')).hits; }
 async function rbAdd(env, p, pids) {
   const it = await rbItem(env, p); if (!it) throw new Error('SAY: this listing has no photo on record'); const a = await aeAny(env), own = new Set(p.s.map(s => s.p)), rows = []; aeFg(a);
   for (const pid of pids) { if (own.has(pid)) continue; const g = await aeRead(env, pid, { a, fresh: true }); if (g.exists) rows.push(rbRow(it, g, 'photo compared, looks alike')); }
@@ -36450,7 +36563,7 @@ async function rbStudyQueue(env, limit) {
   for (const r of ((await env.DB.prepare("SELECT pid, at FROM ae_reviews").all()).results || [])) { if (r.at > old) done[r.pid] = 1; if (String(r.at).slice(0, 10) === day) used++; }
   for (const r of ((await env.DB.prepare('SELECT id, at, sold_at FROM ae_stores').all()).results || [])) { if (r.at > old) dst['s' + r.id] = 1; if (r.sold_at > new Date(Date.now() - 8 * 864e5).toISOString()) dst['i' + r.id] = 1; if (String(r.at).slice(0, 10) === day) used++; if (String(r.sold_at).slice(0, 10) === day) used++; }
   const out = [], seen = {}, room = Math.max(0, Math.min(limit, RB_READS - used)), add = (kind, id, why) => { if (out.length < room && id && !seen[kind + id]) { seen[kind + id] = 1; out.push({ kind, id: String(id), why, url: kind === 'reviews' ? 'https://www.aliexpress.com/item/' + id + '.html' : 'https://www.aliexpress.com/store/' + id + '/pages/' + (kind === 'store' ? 'feedback.html' : 'all-items.html?sortType=orders_desc') }); } };
-  const ord = { clear: 0, watch: 1, done: 2, ok: 3 }, L = P.slice().sort((a, b) => ord[a.st] - ord[b.st]), need = L.filter(p => p.st === 'clear' || p.st === 'watch');
+  const ord = { clear: 0, watch: 1, done: 2, ok: 3, few: 4 }, L = P.slice().sort((a, b) => ord[a.st] - ord[b.st]), need = L.filter(p => p.st === 'clear' || p.st === 'watch');
   const spare = await Promise.all(need.map(p => rbSuppliers(env, p)));
   need.forEach((p, i) => { let good = spare[i].filter(x => x.ok && x.c.by === 'rule').length; for (const x of spare[i]) if (good < 3 && !x.no && (x.c.say === 'Reviews not read yet' || x.c.by === 'marks' && x.ok) && !done[x.p]) { add('reviews', x.p, 'new supplier for ' + p.t.slice(0, 50)); good++; } });
   need.forEach(p => p.s.filter(s => s.live && !s.c.gone && !done[s.p]).forEach(s => add('reviews', s.p, 'supplier in use')));
@@ -53165,23 +53278,23 @@ const ROUTES = {
     auth: 'any', fn: async (p, ctx) => {
       if (RB_ROLES.indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
       await ensureReturnsSchema(ctx.env);
-      const B = await rbBase(ctx.env, ctx.waitUntil, !!p.refresh);
+      const v = rbView(p.view), can = { decide: !!ctx.user.super || RB_DECIDE.indexOf(ctx.user.role) >= 0 }, B = await rbBase(ctx.env, ctx.waitUntil, !!p.refresh, v);
+      if (v) return Object.assign({}, B, { created: undefined, P: await rbOverlay(ctx.env, B), can });
       /* suppliers in use that were never read, or read before the delivery type was kept: eight at a time behind the page */
       if (B.blank.length && ctx.waitUntil) ctx.waitUntil(rbReadSome(ctx.env, B.blank, 8).catch(() => {}));
-      const P = await rbOverlay(ctx.env, B), ended = ((await ctx.env.DB.prepare("SELECT key, choice, by_name, at, n0, r0 FROM ret_decisions WHERE ended_at = '' ORDER BY id DESC LIMIT 40").all()).results || []);
-      return Object.assign({}, B, { created: undefined, blank: undefined, P, decisions: ended, bar: RB_BAR, can: { decide: !!ctx.user.super || RB_DECIDE.indexOf(ctx.user.role) >= 0 } });
+      return Object.assign({}, B, { created: undefined, blank: undefined, P: await rbOverlay(ctx.env, B), bar: RB_BAR, can });
     },
   },
   returnsDecide: {
     auth: 'any', fn: async (p, ctx) => {
       if (!ctx.user.super && RB_DECIDE.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
-      const choice = String(p.choice || ''), word = { fix: 'Fix the listing', sup: 'Change the supplier', stop: 'Stop selling', watch: 'Watch for 30 days' }[choice]; if (choice && !word) throw new Error('SAY: pick one of the four boxes');
+      const choice = String(p.choice || ''), v = rbView(p.view), word = { fix: v === 'lost' ? 'Show a longer delivery time' : v === 'late' ? 'Buy it sooner' : 'Fix the listing', sup: 'Change the supplier', stop: 'Stop selling', watch: 'Watch for 30 days' }[choice]; if (choice && !word) throw new Error('SAY: pick one of the four boxes');
       await ensureReturnsSchema(ctx.env);
-      const { B, p: x } = await rbProduct(ctx.env, ctx, p.key), env = ctx.env, at = new Date().toISOString(), who = String(ctx.user.name || ctx.email || '').split('@')[0].slice(0, 60), note = String(p.note || '').trim().slice(0, 400);
-      const st = [env.DB.prepare("UPDATE ret_decisions SET ended_at = ?2 WHERE key = ?1 AND ended_at = ''").bind(x.key, at)];
-      if (choice) st.push(env.DB.prepare('INSERT INTO ret_decisions (key, items, choice, note, by_email, by_name, at, n0, r0) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)').bind(x.key, x.ids.join(',').slice(0, 1000), choice, note, String(ctx.email || ''), who, at, x.n, x.r));
+      const { B, p: x } = await rbProduct(ctx.env, ctx, p.key, v), env = ctx.env, mine = (v ? RM[v].pre : '') + x.key, at = new Date().toISOString(), who = String(ctx.user.name || ctx.email || '').split('@')[0].slice(0, 60), note = String(p.note || '').trim().slice(0, 400);
+      const st = [env.DB.prepare("UPDATE ret_decisions SET ended_at = ?2 WHERE key = ?1 AND ended_at = ''").bind(mine, at)];
+      if (choice) st.push(env.DB.prepare('INSERT INTO ret_decisions (key, items, choice, note, by_email, by_name, at, n0, r0) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)').bind(mine, x.ids.join(',').slice(0, 1000), choice, note, String(ctx.email || ''), who, at, x.n, x.r));
       await env.DB.batch(st);
-      if (choice && choice !== 'watch' && ctx.user.role !== 'Team Lead') await notifyRole(env, 'Team Lead', 'Product Returns: ' + word, '"' + x.t.slice(0, 90) + '" (' + x.ids[0] + ', ' + x.acc.join(', ') + '): ' + x.r + ' of ' + x.n + ' orders came back. Decision: ' + word + (note ? '. Note: ' + note : '') + '. Open Product Returns for the reasons and the suppliers.', 'engine:retdec:' + x.ids[0] + ':' + at.slice(0, 16));
+      if (choice && choice !== 'watch' && ctx.user.role !== 'Team Lead') await notifyRole(env, 'Team Lead', 'Product Returns: ' + word, '"' + x.t.slice(0, 90) + '" (' + x.ids[0] + ', ' + x.acc.join(', ') + '): ' + x.r + ' of ' + x.n + ' ' + (v ? RM[v].bad : 'orders came back') + '. Decision: ' + word + (note ? '. Note: ' + note : '') + '. Open Product Returns' + (v === 'lost' ? ', Not received,' : v === 'late' ? ', Late tracking,' : '') + ' for the reasons and the suppliers.', 'engine:retdec:' + v + x.ids[0] + ':' + at.slice(0, 16));
       return { p: (await rbOverlay(env, B, x.key))[0], told: !!choice && choice !== 'watch' && ctx.user.role !== 'Team Lead' };
     },
   },
@@ -53199,12 +53312,16 @@ const ROUTES = {
   returnsFind: {
     auth: 'any', fn: async (p, ctx) => {
       if (!ctx.user.super && RB_DECIDE.concat('Product Hunter').indexOf(ctx.user.role) < 0) throw new AuthError('auth');
-      const { p: x } = await rbProduct(ctx.env, ctx, p.key), r = await rbFind(ctx.env, x); try { await ctx.env.HOT.delete(RB_KV); } catch (e) { /* lapses */ }
+      const { p: x } = await rbProduct(ctx.env, ctx, p.key, rbView(p.view)), r = await rbFind(ctx.env, x); try { await ctx.env.HOT.delete(RB_KV); } catch (e) { /* lapses */ }
       return Object.assign(r, { spare: await rbSuppliers(ctx.env, x), searched: new Date().toISOString() });
     },
   },
+  /* the new suppliers already on file for a product of the not-received or the late-tracking board */
+  returnsSpares: {
+    auth: 'any', fn: async (p, ctx) => { if (RB_ROLES.indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth'); await ensureReturnsSchema(ctx.env); const { p: x } = await rbProduct(ctx.env, ctx, p.key, rbView(p.view)); return { spare: await rbSuppliers(ctx.env, x) }; },
+  },
   returnsSearch: {
-    auth: 'any', fn: async (p, ctx) => { if (!ctx.user.super && ctx.user.role !== 'Management') throw new AuthError('auth'); const q = String(p.q || '').trim(); if (q.length < 3) throw new Error('SAY: which words?'); return { hits: await rbWordHits(ctx.env, q, p.page) }; },
+    auth: 'any', fn: async (p, ctx) => { if (!ctx.user.super && ctx.user.role !== 'Management') throw new AuthError('auth'); const q = String(p.q || '').trim(); if (q.length < 3) throw new Error('SAY: which words?'); return { hits: await rbWordHits(ctx.env, q, p.page, p.sort === 'best') }; },
   },
   returnsAdd: {
     auth: 'any', fn: async (p, ctx) => {
@@ -53217,7 +53334,7 @@ const ROUTES = {
   returnsUse: {
     auth: 'any', fn: async (p, ctx) => {
       if (!ctx.user.super && RB_DECIDE.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
-      const pid = String(p.pid || '').replace(/\D/g, ''), as = p.as === 'main' ? 'main' : 'spare', { p: x } = await rbProduct(ctx.env, ctx, p.key);
+      const pid = String(p.pid || '').replace(/\D/g, ''), as = p.as === 'main' ? 'main' : 'spare', { p: x } = await rbProduct(ctx.env, ctx, p.key, rbView(p.view));
       const sp = (await rbSuppliers(ctx.env, x)).find(s => s.p === pid); if (!sp) throw new Error('SAY: this supplier is not among the ones found for this product');
       if (!sp.ok) throw new Error('SAY: this supplier has not passed the rules: ' + (sp.no || sp.c.rows.concat(sp.c.seller || []).filter(r => r[1] !== 'y').map(r => r[0] + ': ' + r[2]).join(', ')));
       /* a look-alike is not proof: a person has to say it is the same product */
@@ -53234,173 +53351,6 @@ const ROUTES = {
     },
   },
   supplierStudyQueue: { auth: 'splkey', fn: async (p, ctx) => rbStudyQueue(ctx.env, Math.max(0, Math.min(20, Number(p.limit) || 3))) },
-  refundRateBoard: {
-    auth: 'any', fn: async (p, ctx) => {
-      /* the same people as the rest of Product Returns */
-      if (['Management', 'Ops Head', 'CS', 'Team Lead', 'Product Hunter', 'Order Processor'].indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
-      const days = [30, 90, 180].indexOf(Number(p.days)) >= 0 ? Number(p.days) : 90, acct = String(p.account || '').trim();
-      const to = ukDate(''), from = adtAddDays(to, -(days - 1));
-      const whyQ = ctx.env.DB.prepare("SELECT o.order_id, o.item_id, o.account, c.kind, c.reason FROM orders o JOIN cases c ON c.order_id = o.order_id AND c.kind IN ('RETURN', 'INR') " +
-        "WHERE o.created_at >= ?1 AND o.refunded > 0 AND COALESCE(o.status, '') NOT IN ('CANCELLED', 'NOT_FOUND')" + (acct ? ' AND o.account = ?2' : ''))
-        .bind(...(acct ? [ukDayStartIsoFor(from), acct] : [ukDayStartIsoFor(from)])).all().catch(() => null);
-      const [rows, whyRs] = await Promise.all([rrRows(ctx.env, from, acct), whyQ]);
-      /* one reason an order: its return, else its not-received case */
-      const one = {}, reasons = {};
-      for (const r of ((whyRs || {}).results || [])) { const o = one[r.order_id]; if (!o || (o.kind !== 'RETURN' && r.kind === 'RETURN')) one[r.order_id] = r; }
-      for (const r of Object.values(one)) { const k = String(r.item_id || '') + '|' + String(r.account || ''); (reasons[k] = reasons[k] || []).push(r.kind === 'INR' ? 'Item not received' : returnReasonWords(r.reason)); }
-      const f = rrFold(rows, reasons), list = f.list.slice(0, 80);
-      const links = await itemSupplierLinks(ctx.env, [].concat(...list.map(g => g.item_ids.slice(0, 4))));
-      return { from, to, days, account: acct, at: new Date().toISOString(), rows: list, more: f.list.length - list.length, totals: f.totals, judged: f.judged, high: f.high,
-        small: f.small, min_orders: RR_MIN, high_rate: RR_HIGH, reasons_read: !!whyRs, links };
-    },
-  },
-  itemRisk: {
-    auth: 'any', fn: async (p, ctx) => {
-      /* Owner (5 Sept): the risk board (returns · item-not-received · late-tracking) opens to
-         Product Hunters and Order Processors too — hunters watch which products they sourced are
-         coming back, processors own the late-tracking. Refund £ here is a RETURN LOSS, not
-         earnings, so it carries no profit-gating. */
-      if (['Management', 'Ops Head', 'CS', 'Team Lead', 'Product Hunter', 'Order Processor'].indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
-      const today = ukDate('');
-      const shiftD = (n) => { const d = new Date(today + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
-      const d1 = shiftD(1), d7 = shiftD(6), d30 = shiftD(29);
-      const why = returnReasonWords;
-      const fold = (rows, dateOf, withReasons) => {
-        const by = {};
-        let total = 0;
-        for (const r of rows) {
-          const key = String(r.title || '').trim() || String(r.item_id || '?');
-          const g = (by[key] = by[key] || { key, title: String(r.title || '').trim(), items: {}, accounts: {},
-            all: 0, w30: 0, w7: 0, y1: 0, t0: 0, reasons: {}, refund: 0, acc: { t0: {}, y1: {}, w7: {}, w30: {} } });
-          g.all++; total++;
-          const d = dateOf(r);
-          /* 26 Nov (owner): a window picker on the page — the per-account columns follow it too */
-          const bump = (m, a) => { m[a] = (m[a] || 0) + 1; };
-          if (d >= d30) { g.w30++; if (r.account) bump(g.acc.w30, r.account); }
-          if (d >= d7) { g.w7++; if (r.account) bump(g.acc.w7, r.account); }
-          if (d === d1) { g.y1++; if (r.account) bump(g.acc.y1, r.account); }
-          if (d === today) { g.t0++; if (r.account) bump(g.acc.t0, r.account); }
-          if (r.item_id) g.items[r.item_id] = 1;
-          if (r.account) g.accounts[r.account] = (g.accounts[r.account] || 0) + 1;
-          if (withReasons) { const w = why(r.reason); g.reasons[w] = (g.reasons[w] || 0) + 1; }
-          if (r.refunded > 0) g.refund += Number(r.refunded);
-        }
-        return Object.values(by).map(g => ({ key: g.key, title: g.title,
-          item_ids: Object.keys(g.items), accounts: g.accounts,
-          accounts_by: { today: g.acc.t0, yesterday: g.acc.y1, d7: g.acc.w7, d30: g.acc.w30, all: g.accounts },
-          all: g.all, d30: g.w30, d7: g.w7, yesterday: g.y1, today: g.t0,
-          refund: round2(g.refund),
-          pct: total ? Math.round(g.all / total * 1000) / 10 : 0,
-          reasons: Object.entries(g.reasons).sort((a, b) => b[1] - a[1])
-            .map(([k, n]) => k + ' (' + n + ')').join('; '),
-          duplicated: Object.keys(g.items).length > 1,
-        })).sort((a, b) => b.all - a.all).slice(0, 120);
-      };
-      /* refund £ rides in via the order the case sits on — Finances writes the amount there */
-      const acctF = String(p.account || '');
-      const spdRead = () => ctx.env.DB.prepare(
-          "SELECT o.item_id, o.account, i.title, o.created_at, o.status, " +
-          "(SELECT MIN(t.pushed_at) FROM trackings t WHERE t.order_id = o.order_id AND t.tracking != '') AS tracked_at " +
-          "FROM orders o LEFT JOIN items_api i ON i.item_id = o.item_id " +
-          /* 14 Oct: the cap was 9,000 and the fleet now takes ~250-300 orders a day, so a
-             30-day window was weeks away from quietly losing its tail — and a tracking board
-             that silently drops orders is worse than one that says it did. Raised well clear,
-             and whether it bit is reported rather than hidden. */
-          "WHERE o.created_at >= datetime('now', '-30 day') AND o.status NOT IN ('CANCELLED', 'NOT_FOUND')" + (acctF ? ' AND o.account = ?1' : '') + ' LIMIT 25000'
-        ).bind(...(acctF ? [acctF] : [])).all().catch(() => null);
-      const kindRows = async (kind) => (await ctx.env.DB.prepare(
-        'SELECT c.item_id, c.account, c.reason, c.opened_at, i.title, o.refunded FROM cases c ' +
-        'LEFT JOIN items_api i ON i.item_id = c.item_id ' +
-        'LEFT JOIN orders o ON o.order_id = c.order_id ' +
-        'WHERE c.kind = ?1' + (acctF ? ' AND c.account = ?2' : '') + ' ORDER BY c.opened_at DESC LIMIT 4000'
-      ).bind(...(acctF ? [kind, acctF] : [kind])).all()).results || [];
-      /* 1 Jan 2027: the reads went out one after another and the page gave up waiting; now they go together */
-      const spdQ = spdRead();
-      const lateQ = ctx.env.DB.prepare(
-        'SELECT lm.item_id, lm.account, lm.marked_at, i.title, 0 AS refunded FROM late_marks lm ' +
-        'LEFT JOIN items_api i ON i.item_id = lm.item_id' + (acctF ? ' WHERE lm.account = ?1' : '') + ' ORDER BY lm.marked_at DESC LIMIT 4000'
-      ).bind(...(acctF ? [acctF] : [])).all();
-      const [retRows, inrRows, lateRs] = await Promise.all([kindRows('RETURN'), kindRows('INR'), lateQ]);
-      const lateRows = lateRs.results || [];
-      const returns = fold(retRows, r => String(r.opened_at || '').slice(0, 10), true);
-      const inr = fold(inrRows, r => String(r.opened_at || '').slice(0, 10), true);
-      const late = fold(lateRows, r => String(r.marked_at || '').slice(0, 10), false);
-      /* 1 Oct (owner): "update late tracking with different time frames — 2, 3, 4, 5 days — in
-         which time tracking is being uploaded for that item, and how much time orders are really
-         waiting." Every order of the last 30 days, bucketed by the days from the order to its
-         FIRST tracking number (the tracking ledger's pushed_at); untracked = still waiting. */
-      let track_speed = [];
-      let trackTruncated = false;
-      try {
-        const spdRows = ((await spdQ) || {}).results || [];
-        trackTruncated = spdRows.length >= 25000;
-        const spd = {};
-        let spdTotal = 0;
-        for (const r of spdRows) {
-          const key = String(r.title || '').trim() || String(r.item_id || '?');
-          const g = (spd[key] = spd[key] || { key, title: String(r.title || '').trim(), items: {}, accounts: {}, n: 0, b2: 0, b3: 0, b4: 0, b5: 0, b6: 0, untracked: 0, waiting_days: 0, sumDays: 0, tracked_n: 0 });
-          g.n++; spdTotal++;
-          if (r.item_id) g.items[r.item_id] = 1;
-          if (r.account) g.accounts[r.account] = (g.accounts[r.account] || 0) + 1;
-          const c0 = Date.parse(String(r.created_at || '').replace(' ', 'T'));
-          const t0 = r.tracked_at ? Date.parse(String(r.tracked_at).replace(' ', 'T')) : NaN;
-          if (!isFinite(t0)) {
-            g.untracked++;
-            if (isFinite(c0)) g.waiting_days += Math.max(0, (Date.now() - c0) / 86400000);
-            continue;
-          }
-          const d = isFinite(c0) ? Math.max(0, (t0 - c0) / 86400000) : 0;
-          g.tracked_n++; g.sumDays += d;
-          if (d <= 2) g.b2++; else if (d <= 3) g.b3++; else if (d <= 4) g.b4++; else if (d <= 5) g.b5++; else g.b6++;
-        }
-        track_speed = Object.values(spd).map((g) => ({ key: g.key, title: g.title, item_ids: Object.keys(g.items), accounts: g.accounts,
-          all: g.n, within2: g.b2, d3: g.b3, d4: g.b4, d5: g.b5, over5: g.b6, untracked: g.untracked,
-          avg_days: g.tracked_n ? Math.round(g.sumDays / g.tracked_n * 10) / 10 : null,
-          waiting_avg_days: g.untracked ? Math.round(g.waiting_days / g.untracked * 10) / 10 : null,
-          late_n: g.n - g.b2, late_share: g.n ? Math.round((g.n - g.b2) / g.n * 100) : 0,
-          pct: spdTotal ? Math.round(g.n / spdTotal * 1000) / 10 : 0 }))
-          .sort((a, b) => (b.late_n - a.late_n) || (b.all - a.all)).slice(0, 150);
-      } catch (e) { track_speed = []; }
-      /* 26 Nov (owner): under each listing, the eBay link, the Product history and every supplier
-         link — the supplier links are the item facts' three AliExpress links; read in chunks of 90,
-         never one query per row */
-      const idSet = {};
-      for (const list of [returns, inr, late, track_speed]) for (const g of list) for (const id of (g.item_ids || [])) idSet[String(id)] = 1;
-      const links = await itemSupplierLinks(ctx.env, Object.keys(idSet).slice(0, 540));
-      /* 26 Nov (owner): an acknowledgement box on every listing — who looked, when, and what they
-         said; kept by the engine per board and product key */
-      let acks = {};
-      try {
-        await ctx.env.DB.prepare('CREATE TABLE IF NOT EXISTS item_risk_ack (tab TEXT NOT NULL, key TEXT NOT NULL, email TEXT, note TEXT, at TEXT, PRIMARY KEY (tab, key))').run();
-        const ar = (await ctx.env.DB.prepare('SELECT tab, key, email, note, at FROM item_risk_ack').all()).results || [];
-        for (const a of ar) acks[String(a.tab) + '|' + String(a.key)] = { email: String(a.email || ''), note: String(a.note || ''), at: String(a.at || '') };
-      } catch (e) { acks = {}; }
-      return { today, returns, inr, late, track_speed, track_windows: [2, 3, 4, 5], track_truncated: trackTruncated, links, acks,
-        alerts: {
-          returns5: returns.filter(x => x.all > 5),
-          inr5: inr.filter(x => x.all > 5),
-          late10: late.filter(x => x.all > 10),
-        },
-        note: 'products folded across accounts by TITLE (a duplicated listing carries a different id per shop) · late-tracking marks accumulate from 21 Aug — an order that crosses 2 business days untracked is marked forever, even after it finally ships' };
-    },
-  },
-
-  /* 26 Nov (owner): acknowledging a product on the Product Returns board — one key or many at once,
-     one comment, the latest word per key winning */
-  itemRiskAck: {
-    auth: 'any', fn: async (p, ctx) => {
-      if (['Management', 'Ops Head', 'CS', 'Team Lead', 'Product Hunter', 'Order Processor'].indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
-      const tab = String(p.tab || '').slice(0, 20), note = String(p.note || '').trim().slice(0, 500);
-      const keys = (Array.isArray(p.keys) ? p.keys : [p.key]).map((k) => String(k || '').trim()).filter(Boolean).slice(0, 300);
-      if (!tab || !keys.length) throw new Error('SAY: the board and the product are needed');
-      if (!note) throw new Error('SAY: a comment is required to acknowledge');
-      await ctx.env.DB.prepare('CREATE TABLE IF NOT EXISTS item_risk_ack (tab TEXT NOT NULL, key TEXT NOT NULL, email TEXT, note TEXT, at TEXT, PRIMARY KEY (tab, key))').run().catch(() => {});
-      const at = new Date().toISOString(), email = String(ctx.user.email || '');
-      const stmt = ctx.env.DB.prepare('INSERT OR REPLACE INTO item_risk_ack (tab, key, email, note, at) VALUES (?1, ?2, ?3, ?4, ?5)');
-      await ctx.env.DB.batch(keys.map((k) => stmt.bind(tab, k, email, note, at)));
-      return { ok: true, n: keys.length, at, email };
-    },
-  },
 
   /* 1 Oct (owner): Husnain's entry against a specific delivery check — status + note, per
      checkpoint day, optionally per account/order. The checkpoint card lists them back. */
