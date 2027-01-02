@@ -37325,6 +37325,11 @@ function boNone(m, x) {
   if (run.length) return ['paused', x.stage === 'out' ? 'out of click ads: it spent its last £5 without an order' : x.stage === 'r13' ? 'stopped three days running' : 'its click ad is paused']; if ((m || []).length) return ['camp', 'its campaign is paused'];
   return x.apv === 'pending' ? ['wait', 'waits on the New item approval page'] : ['none', 'in no campaign'];
 }
+/* listings in two or more running campaigns. live = its ad runs there now; hrs = the portal's own switch has it off until those hours. -> [account, item, title, campaigns, hours when it is off now] */
+function boTwo(rows) {
+  const by = {}; for (const r of rows || []) if (r.live || r.hrs) (by[r.account + '|' + r.listing_id] = by[r.account + '|' + r.listing_id] || []).push(r);
+  return Object.values(by).filter(L => L.length > 1).map(L => [String(L[0].account), String(L[0].listing_id), String(L[0].title || ''), L.slice(0, 4).map(r => String(r.name || '')).join(' and '), L.filter(r => r.live).length < 2 ? String((L.find(r => r.hrs) || {}).hrs || '') : '']);
+}
 /* eBay's seller standards of one account -> [level, defects, late, cases without resolution, evaluated on]; a rate eBay did not send is null */
 function boStd(json) {
   let p = []; try { p = JSON.parse(json || '[]'); } catch (e) { p = []; } const q = (Array.isArray(p) ? p[0] : p) || {};
@@ -37456,9 +37461,23 @@ async function boCases(env, all, today) {
 }
 /* why each live listing without a running ad has none (boNone), from the campaigns, the stock, the New item approval page and the do-not-advertise list. Up to five
    that were last read in the night pause are read again from eBay behind the page (the portal's own one-listing reader), so they are settled within minutes */
-async function boNoAd(ctx, rows, today) {
-  const env = ctx.env, ids = rows.map(r => String(r.listing_id)), seenK = 'bo:seen:' + today, seen = new Set((await env.HOT.get(seenK, 'json').catch(() => null)) || []), ms = s => Date.parse(String(s || '').replace(' ', 'T') + (/Z$/.test(String(s || '')) ? '' : 'Z')) || 0;
-  const [ca, it, ap, bl] = await Promise.all([rbIn(env, "SELECT ca.listing_id, ca.ad_status, ca.synced_at, c.ads_synced_at, c.status FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id WHERE c.status NOT LIKE '%ENDED%' AND c.funding_model = 'COST_PER_CLICK' AND ca.listing_id IN (#)", ids), rbIn(env, 'SELECT item_id, qty FROM items_api WHERE item_id IN (#)', ids),
+/* when a stored time was, and what the portal's own switches did last to each ad: {item|campaign: {by, to, at}}, refused ones left out */
+const boMs = s => Date.parse(String(s || '').replace(' ', 'T') + (/Z$/.test(String(s || '')) ? '' : 'Z')) || 0;
+async function boSwitches(env, today) {
+  const o = {}; for (const r of ((await env.DB.prepare("SELECT item_id, campaign_id, decision_id, payload_json, at FROM adtool_apply_log WHERE id IN (SELECT MAX(id) FROM adtool_apply_log WHERE day >= ?1 AND mode = 'live' AND op = 'status' AND http_status BETWEEN 200 AND 299 AND response NOT LIKE 'refused%' GROUP BY item_id, campaign_id)").bind(adtAddDays(today, -1)).all()).results || [])) o[r.item_id + '|' + r.campaign_id] = { i: String(r.item_id), by: String(r.decision_id), to: /"to":"PAUSED"/.test(String(r.payload_json)) ? 'PAUSED' : /"to":"ACTIVE"/.test(String(r.payload_json)) ? 'ACTIVE' : '', at: boMs(r.at) };
+  return o;
+}
+/* in two running campaigns: the newest word of the two stands, eBay's last reading or the portal's own switch since then */
+async function boMulti(env, A, sw, old90) {
+  const ids = [...new Set((A.multiRows || []).map(r => String(r.listing_id)).concat(Object.values(sw).map(x => x.i)))];
+  const [rows, pk] = await Promise.all([rbIn(env, "SELECT ca.account, ca.listing_id, ca.campaign_id, ca.ad_status, ca.synced_at, c.ads_synced_at, c.name, c.status AS c_status, c.funding_model, i.status AS l_status, i.title FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id JOIN items_api i ON i.item_id = ca.listing_id WHERE i.status = 'ACTIVE' AND c.status NOT LIKE '%ENDED%' AND ca.listing_id IN (#)", ids), rbIn(env, "SELECT item_id, hours, hold FROM adtool_peak_items WHERE COALESCE(removed_at, '') = '' AND item_id IN (#)", ids)]);
+  const H = {}; pk.forEach(r => { if (String(r.hold || 'auto') === 'auto' && r.hours) H[r.item_id] = String(r.hours); });
+  return boTwo(rows.map(r => { const x = sw[r.listing_id + '|' + r.campaign_id], nw = x && x.to && x.at > Math.max(boMs(r.synced_at), boMs(r.ads_synced_at)), st = nw ? x.to : r.ad_status, run = liveMembershipRow(Object.assign({}, r, { ad_status: 'ACTIVE' })); return { account: r.account, listing_id: r.listing_id, title: r.title, name: r.name, live: liveMembershipRow(Object.assign({}, r, { ad_status: st })), hrs: run && st === 'PAUSED' && x && x.by === 'peak' && x.to === 'PAUSED' ? H[r.listing_id] : '' }; }))
+    .map(r => [r[0], r[1], r[2], r[3], r[4] || old90.has(r[0] + '|' + r[1]) ? 1 : 0, r[4]]);
+}
+async function boNoAd(ctx, rows, today, sw) {
+  const env = ctx.env, ids = rows.map(r => String(r.listing_id)), seenK = 'bo:seen:' + today, seen = new Set((await env.HOT.get(seenK, 'json').catch(() => null)) || []), ms = boMs;
+  const [ca, it, ap, bl] = await Promise.all([rbIn(env, "SELECT ca.listing_id, ca.campaign_id, ca.ad_status, ca.synced_at, c.ads_synced_at, c.status FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id WHERE c.status NOT LIKE '%ENDED%' AND c.funding_model = 'COST_PER_CLICK' AND ca.listing_id IN (#)", ids), rbIn(env, 'SELECT item_id, qty FROM items_api WHERE item_id IN (#)', ids),
     rbIn(env, 'SELECT item_id, status FROM adtool_ppc_approval WHERE item_id IN (#)', ids), rbIn(env, "SELECT item_id FROM adtool_cpc_blacklist WHERE COALESCE(removed_at, '') = '' AND item_id IN (#)", ids)]);
   /* the portal's own record of the last time a rule stopped the click ad */
   const ev = {}; for (const r of await rbIn(env, "SELECT item_id, day, reason, id FROM adtool_ppc_events WHERE event IN ('stop', 'out') AND sent = 1 AND item_id IN (#)", ids)) if (!ev[r.item_id] || Number(r.id) > Number(ev[r.item_id].id)) ev[r.item_id] = r;
@@ -37466,8 +37485,9 @@ async function boNoAd(ctx, rows, today) {
   const [sts, pk, lg] = await Promise.all([adtPpcStates(env, ids), rbIn(env, "SELECT item_id, hours, hold FROM adtool_peak_items WHERE COALESCE(removed_at, '') = '' AND item_id IN (#)", ids), rbIn(env, "SELECT item_id, decision_id, payload_json FROM adtool_apply_log WHERE id IN (SELECT MAX(id) FROM adtool_apply_log WHERE mode = 'live' AND op = 'status' AND item_id IN (#) GROUP BY item_id)", ids)]);
   const H = {}, who = {}, hr = adtUkParts(Date.now()).hour, outAt = (i, h) => H[i] && H[i].r ? adtPpcSessionOf(H[i].r, h).session === '' : false; pk.forEach(r => { H[r.item_id] = { h: String(r.hours || ''), o: String(r.hold || ''), r: adPeakHoursParse(r.hours).ranges }; }); lg.forEach(r => { if (/"to":"PAUSED"/.test(String(r.payload_json))) who[r.item_id] = String(r.decision_id); });
   const m = {}, q = {}, a = {}, b = new Set(bl.map(r => String(r.item_id))); it.forEach(r => { if (r.qty != null) q[r.item_id] = Number(r.qty); }); ap.forEach(r => { a[r.item_id] = String(r.status); });
-  for (const r of ca) { const t = Math.max(ms(r.synced_at), ms(r.ads_synced_at)), u = t ? adtUkParts(t) : null, mn = u ? u.hour * 60 + u.minute : 0; (m[r.listing_id] = m[r.listing_id] || []).push({ run: /RUNNING|ENDING_SOON/.test(String(r.status)) ? 1 : 0, ad: String(r.ad_status || ''), night: !seen.has(String(r.listing_id)) && (!u || mn < 425 || outAt(r.listing_id, u.hour)) ? 1 : 0 }); }
-  const out = rows.map(r => { const i = String(r.listing_id), w = boNone(m[i], { black: b.has(i), qty: q[i], apv: a[i], stage: String((sts[i] || {}).stage || ''), hold: (H[i] || {}).o, hours: (H[i] || {}).h, out: outAt(i, hr), today: !!ev[i] && ev[i].day === today, who: who[i] }), e = w[0] === 'paused' ? ev[i] : null; return [String(r.account), i, String(r.title || ''), w[0], w[1], e ? String(e.day) : '', e ? String(e.reason || '').slice(0, 200) : '']; }), ng = out.filter(r => r[3] === 'night').slice(0, 5);
+  const on = new Set();   /* switched on by the portal after eBay was last read: it runs */
+  for (const r of ca) { const t = Math.max(ms(r.synced_at), ms(r.ads_synced_at)), z = sw[r.listing_id + '|' + r.campaign_id]; if (z && z.to === 'ACTIVE' && z.at > t && /RUNNING|ENDING_SOON/.test(String(r.status))) on.add(String(r.listing_id)); const u = t ? adtUkParts(t) : null, mn = u ? u.hour * 60 + u.minute : 0; (m[r.listing_id] = m[r.listing_id] || []).push({ run: /RUNNING|ENDING_SOON/.test(String(r.status)) ? 1 : 0, ad: String(r.ad_status || ''), night: !seen.has(String(r.listing_id)) && (!u || mn < 425 || outAt(r.listing_id, u.hour)) ? 1 : 0 }); }
+  const out = rows.filter(r => !on.has(String(r.listing_id))).map(r => { const i = String(r.listing_id), w = boNone(m[i], { black: b.has(i), qty: q[i], apv: a[i], stage: String((sts[i] || {}).stage || ''), hold: (H[i] || {}).o, hours: (H[i] || {}).h, out: outAt(i, hr), today: !!ev[i] && ev[i].day === today, who: who[i] }), e = w[0] === 'paused' ? ev[i] : null; return [String(r.account), i, String(r.title || ''), w[0], w[1], e ? String(e.day) : '', e ? String(e.reason || '').slice(0, 200) : '']; }), ng = out.filter(r => r[3] === 'night').slice(0, 5);
   if (ng.length && ctx.waitUntil) pagKeepAlive(ctx, (async () => { const got = []; await Promise.all(ng.map(async r => { try { if ((await adWatchReread(env, r[0], r[1], null)).ran) got.push(r[1]); } catch (e) { /* the next reading tries again */ } })); if (got.length) await env.HOT.put(seenK, JSON.stringify([...seen, ...got]), { expirationTtl: 90000 }); })());
   return out;
 }
@@ -37487,10 +37507,10 @@ async function boDesk(ctx, fresh) {
     loss: async () => (await all("SELECT f.item_id, f.account, f.profit, i.title, i.image FROM items_facts f JOIN items_api i ON i.item_id = f.item_id WHERE f.profit < 0 AND i.status = 'ACTIVE' ORDER BY f.profit LIMIT 200")).map(r => [String(r.item_id), String(r.account), round2(r.profit), String(r.title || ''), String(r.image || '')]),
     /* every click ad is paused from 00:01 to 07:01, so a listing with only a click ad would read as "no ad running" all night: the last reading of the day stands */
     ads: async () => {
-      const H = adtUkParts(Date.now()).hour, old = H < 8 ? await env.HOT.get('bo:noad3', 'json') : null; if (old) return old;
-      const A = await metricAds(env), old90 = new Set((await all('SELECT account, listing_id FROM dup_state WHERE CAST(first_seen AS INTEGER) < ?1', Date.now() - DUP_CONFIRM_MS)).map(r => r.account + '|' + r.listing_id));   /* in two campaigns for 90 minutes: the same proof the alert asks for */
-      const o = { at: new Date().toISOString(), night: H < 8 ? 1 : 0, all: A.split, by: A.by_account, none: await boNoAd(ctx, A.noneRows || [], today), multi: (A.multiRows || []).map(r => [String(r.account), String(r.listing_id), String(r.title || ''), (r.memberships || []).filter(m => m.live).map(m => String(m.name || '')).slice(0, 4).join(' and '), old90.has(r.account + '|' + r.listing_id) ? 1 : 0]) };
-      if (!(Number(A.split.active) > 0)) throw new Error('SAY: no live listings read'); if (H >= 8) await env.HOT.put('bo:noad3', JSON.stringify(o), { expirationTtl: 172800 }).catch(() => {}); return o;
+      const H = adtUkParts(Date.now()).hour, old = H < 8 ? await env.HOT.get('bo:noad4', 'json') : null; if (old) return old;
+      const A = await metricAds(env), old90 = new Set((await all('SELECT account, listing_id FROM dup_state WHERE CAST(first_seen AS INTEGER) < ?1', Date.now() - DUP_CONFIRM_MS)).map(r => r.account + '|' + r.listing_id)), sw = await boSwitches(env, today);   /* in two campaigns for 90 minutes: the same proof the alert asks for */
+      const o = { at: new Date().toISOString(), night: H < 8 ? 1 : 0, all: A.split, by: A.by_account, none: await boNoAd(ctx, A.noneRows || [], today, sw), multi: await boMulti(env, A, sw, old90) };
+      if (!(Number(A.split.active) > 0)) throw new Error('SAY: no live listings read'); if (H >= 8) await env.HOT.put('bo:noad4', JSON.stringify(o), { expirationTtl: 172800 }).catch(() => {}); return o;
     },
     pulse: async () => { const m = await ROUTES.mgmtPulse.fn({}, ctx); return { waste: m.waste_n, letters: m.letters_open, listings: m.active_listings, zero: m.zero_sale_pending }; },
     /* eBay's own open orders against their sending date, every account: the same three readings metricDispatch makes, without its cut at 80 names */
@@ -37521,7 +37541,7 @@ async function boDesk(ctx, fresh) {
     if (out.bad.length) { const e = new Error('partial'); e.partial = out; throw e; } return out;
   };
   /* an answer with a hole in it goes out but is never kept */
-  try { return await portalKvMemo(env, 'bo:desk:v3:' + today, fresh ? 30000 : 240000, load, ctx.waitUntil); } catch (e) { if (e && e.partial) return e.partial; throw e; }
+  try { return await portalKvMemo(env, 'bo:desk:v4:' + today, fresh ? 30000 : 240000, load, ctx.waitUntil); } catch (e) { if (e && e.partial) return e.partial; throw e; }
 }
 let BO_SCHEMA_OK = false;
 async function ensureBizOneSchema(env) {
