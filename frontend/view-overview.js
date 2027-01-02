@@ -1299,14 +1299,14 @@
   }
 
   VIEWS.overview = {
-    label: 'Business overview',
+    label: 'Old business overview',
     order: 2,
     roles: ['Management', 'Ops Head'],
     icon: '<path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/>',
     prefetch: function () { return api('dailyReport', {}).then(function (d) { if (typeof cacheWrite === 'function') { cacheWrite('dailyReport', {}, d); } }); },
     render: function () {
       return '<div class="ov2">' +
-        '<div class="hgroup enter d1"><h1>Business <span class="goldtext">overview</span></h1>' +
+        '<div class="hgroup enter d1"><h1>Old business <span class="goldtext">overview</span></h1>' +
           '<span class="sub" id="o2Sub">Management · all accounts · every number has a live feed behind it</span>' +
           '<span style="margin-left:auto;display:flex;gap:8px;align-items:center">' +
             /* 21 Nov (owner): "change Refresh to Apply, so when clicked the page is exclusively the

@@ -198,7 +198,7 @@
     order: 9.5,
     hidden: true,
     render: function () {
-      setTimeout(function () { location.hash = 'overview'; }, 30);   // 7 Dec: Account KPIs page retired; the KPIs sit at the foot of the Business overview
+      setTimeout(function () { location.hash = 'businessOne'; }, 30);   // 7 Dec: Account KPIs page retired; the KPIs sit at the foot of the Business overview
       return '<div class="hgroup enter d1"><h1>Account <span class="goldtext">report</span></h1>' +
         '<span class="sub">merged into the Business overview — taking you there…</span></div>';
     },

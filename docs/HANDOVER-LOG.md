@@ -5081,3 +5081,18 @@ to eBay). Four roles open it, so no profit, cost or ad money is sent, only ad cl
 **Left as it is on the old page, at his word to retain it:** a month back of 31 days counts 30 November twice, the dates beside it, and "7 days" adds six finished days.
 **Files.** engine/worker.js, src/shell.html, scripts/build.py, frontend/view-zz-trafficOne.js (new), view-traffic.js (title only), view-overview.js (two links),
 view-instructions.js, scripts/trafficone-test.js (new), profitads-test.js, build outputs. Schema 2027-01-02.7. No cron.
+
+## 2027-01-02 11:11 UTC · WINDOWS · Business overview: a new front page with the dispatch clock first, the page before it kept as Old business overview
+
+**Owner's word (2 Jan, after seeing two samples).** Move the old Business overview down beside Advertising overview 1 and Old traffic page, build Option 1 in its place,
+nothing missing. Then: the orders dispatch clock goes to the top, shown first of all.
+**Page.** `#businessOne`, view-zz-businessOne.js, own styles (every class starts with `bo-`, all under `.bo`). The clock stands above even the day boxes; 2 to 11 lead to a
+decision, 12 to 24 hold every other figure of the old page. Management and the Ops Head land here. `#overview` keeps its address and contents, only its title changed.
+**Engine.** `bizOne` (no part: 200 account-days and the hours; `live`: today, kept 50 s; `desk`: cases, buyers waiting, open orders, health, ratings, below cost, campaigns;
+kept 4 min, an answer with a hole goes out with the hole named and is never kept) and `bizOneMark` (table `biz_marks`, in backupDump; `team` sends the Team Lead a portal
+message). No eBay call. The rest comes from salesBoard, trafficOne, adsOne, fundsSummary, refundLedger, bizSalesSeries and truthPage.
+**What the old page said and the new one says otherwise.** The cases table listed 8, now every open one. "Advertised" counted every live listing; now live less those in no
+campaign. "Replies required" counted eBay's letters; now buyers whose message has no answer. A box of days no longer holds today's unfinished morning. The two ROAS figures
+have their own names.
+**Files.** engine/worker.js, src/shell.html, frontend/view-zz-businessOne.js (new), view-overview.js (title only), view-kpis2.js and view-zz-salesBoard.js (one link each),
+view-instructions.js, scripts/bizone-test.js (new), adsone-test.js, profitads-test.js, trafficone-test.js, build outputs. Schema 2027-01-02.8. No cron.

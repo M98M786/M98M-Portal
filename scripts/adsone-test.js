@@ -56,7 +56,7 @@ ok(/api\('adtoolCommand', \{\}\)/.test(page) && /B\.byAccount\(d\)/.test(page) &
 ok(Object.keys(A.AO_ACT).every(k => P.ACT[k] === A.AO_ACT[k]) && Object.keys(P.ACT).length === 4, 'the choices read the same');
 ok((src.match(/adsOne(Decide)?: \{\n    auth: 'any', fn: async \(p, ctx\) => \{\n      if \(!pagCanSee\(ctx\.user\)\) throw new AuthError/g) || []).length === 2 && VIEWS.adsOverview1.roles.join() === 'Management', 'both routes and the page are Management only');
 ok(!/ebayRestCall|ebayCall/.test(src.slice(src.indexOf('  adsOneDecide: {'), src.indexOf('  adsOneDecide: {') + 1600)), 'a choice sends nothing to eBay');
-ok(shell.indexOf("'adsOne','adsOneDecide'") > 0 && shell.indexOf("'adsOneDecide'") !== shell.lastIndexOf("'adsOneDecide'") && shell.indexOf("'overview', 'adsOverview1', 'dashboard'") > 0, 'on the shell lists, right under Business overview');
+ok(shell.indexOf("'adsOne','adsOneDecide'") > 0 && shell.indexOf("'adsOneDecide'") !== shell.lastIndexOf("'adsOneDecide'") && shell.indexOf("'businessOne', 'adsOverview1', 'dashboard'") > 0, 'on the shell lists, right under Business overview');
 const esc = s => s, html = new Function('window', 'VIEWS', 'VIEW_CSS', 'esc', page + '\nreturn VIEWS.adsOverview1.render();')({}, {}, [], esc), at = k => html.indexOf('id="ao_' + k + '"');
 ok(at('tba') > 0 && ['pe', 'tr', 'hc', 'big', 'wht', 'wot', 'acc'].reduce((m, k) => at(k) > m ? at(k) : Infinity, at('tba')) < Infinity, 'today by account on top, the day graph, the hours, the rest in order');
 ok(/VIEWS\.adtoolOverview = \{/.test(old) && old.indexOf('adsOne') < 0, 'the first overview does not know this page');

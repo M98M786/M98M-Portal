@@ -30,7 +30,7 @@
      appear; a new page is added to its group here and to SECTIONS below, in the same commit. */
   var DEPTS = [
     { name: 'My desk',          hue: 'blue',  keys: ['home', 'tasks', 'deptTasks', 'approvals', 'reports'] },
-    { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'profitAds', 'soldRoas', 'mktDesk', 'supplierDesk', 'aliConnect', 'alibabaConnect', 'productSourcing', 'pageUpdates', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts', 'adtoolListingRevisions'] },
+    { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'businessOne', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'profitAds', 'soldRoas', 'mktDesk', 'supplierDesk', 'aliConnect', 'alibabaConnect', 'productSourcing', 'pageUpdates', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts', 'adtoolListingRevisions'] },
     { name: 'Advertising',      hue: 'warn',  keys: ['adtoolOverview', 'adsOverview1', 'adsCentre', 'ppc', 'adSignals', 'adtoolStopped', 'adtoolPeak', 'marketing', 'trafficAccounts', 'traffic', 'liveSplit', 'cpc', 'potentialCpc'] },
     { name: 'Orders',           hue: 'ok',    keys: ['orderProcessing', 'ordersBoard', 'tracking', 'orders', 'replacements', 'sourcing'] },
     { name: 'Listings',         hue: 'blue',  keys: ['activeListings', 'goLive', 'listDesk', 'listStudio', 'listingCorrections', 'revisionDesk', 'listingDecisions', 'listing', 'listingArchive', 'pipeline', 'calculator'] },
@@ -204,7 +204,47 @@
           'Nothing on this page is sent to eBay. It only reads.' ] }
       ] },
 
-    { key: 'overview', label: 'Business overview', checked: '22 Dec 2026',
+    { key: 'businessOne', label: 'Business overview', checked: '2 Jan 2027',
+      detail: [
+        { h: 'The parts, in order', items: [
+          '<b>1. Orders and dispatch clock</b>, above everything: orders that came, bought, left, older ones not bought, late to send, for each account. Read every minute.',
+          '<b>2 to 11</b> lead to a decision: what was kept \u00b7 what needs a decision \u00b7 where every \u00a3100 sold went \u00b7 why sales moved \u00b7 the line a day must cross \u00b7 today against a usual day \u00b7 your money \u00b7 the accounts side by side \u00b7 was it a normal day \u00b7 products that made it and lost it.',
+          '<b>12 to 24</b> hold every other figure of the page before it: below cost and double campaigns \u00b7 sales and orders \u00b7 right now \u00b7 organic against promoted \u00b7 this month \u00b7 all together and day by day \u00b7 ratings \u00b7 funds and VAT \u00b7 today and yesterday \u00b7 advertising \u00b7 returns, refunds and cases \u00b7 account health \u00b7 account KPIs.'] },
+        { h: 'The boxes', rows: [
+          ['Days', 'Today, yesterday, 3 to 7, 14, 30, or your own two dates. A box of days ends yesterday, because today is not over. Compared with as many days just before.'],
+          ['All together or day by day', 'Day by day opens the clock, the collective figures and the advertising by day.'],
+          ['Accounts', 'One box, or a name in part 9, turns the whole page to that account.'] ] },
+        { h: 'How the figures are made', rows: [
+          ['Kept', 'From the day books: sold, less eBay fees, product cost, ads with their VAT, VAT and refunds. A day whose book is not filled uses that account\u2019s own last 14 days, and the page says how much is estimated.'],
+          ['Sold', 'The larger of the day book and the orders on record, cancelled orders left out.'],
+          ['Bought', 'The AliExpress cost <b>and</b> the AliExpress order number are both on the order.'],
+          ['Organic and promoted', 'Promoted is what eBay credits to each kind of ad, never more than the day\u2019s sales. Organic is the rest.'],
+          ['The line a day must cross', 'The day\u2019s ad cost divided by what is left of each pound after fees, products, VAT and refunds over 30 days.'],
+          ['Normal range', 'The 30-day average plus and minus 2.66 times the usual change from one day to the next. Eight days or more in a row on one side also count as a real change.'],
+          ['Two campaigns', 'A live listing with two or more running campaigns at this moment.'],
+          ['In no campaign', 'Click ads are paused 00:01 to 07:01, so until 08:00 the last daytime reading stands.'],
+          ['\u00a31 of ads', 'Two figures, each with its name: sales from ads, and all sales.'] ] },
+        { h: 'If something looks wrong', items: [
+          'A reading that fails is named at the top with <b>Try again</b>. The last good figures stay, and nothing is shown as nought because it could not be read.',
+          'The Ops Head does not see part 11 or the product and ad money lines: those are Management\u2019s only.'] }
+      ],
+      what: 'The front page of the business: the orders still to buy first, then what was kept, what needs a decision and why, then every other figure. Management and the Ops Head land here.',
+      who: 'Management and Ops Head', source: 'The Engine: orders, day books, ad readings, eBay\u2019s Traffic Report, funds, cases, ratings. Opening it asks eBay for nothing but the funds',
+      flow: [
+        { k: 'auto', t: 'The clock reads itself every minute', d: 'Orders that came today, how many are bought, and the older ones still to buy, with their names.' },
+        { k: 'auto', t: 'Everything else every 5 minutes', d: 'Only while the page is on the screen. Refresh reads it all at once.' },
+        { k: 'person', t: 'You open a line under What needs your decision', d: 'The names are under it, with a way to the page where the work is done.' },
+        { k: 'person', t: 'You mark it', d: '<b>Done</b> stands for 7 days at most. <b>Tomorrow</b> puts it away for today. <b>Give to the team</b> sends the Team Lead a portal message. Press again to undo.' },
+        { k: 'check', t: 'Did something new come in on that line?', d: 'A mark holds only for what was there when it was pressed.',
+          outs: [ { a: 'Something new', b: 'the line comes back' }, { a: 'The same or fewer', b: 'the line stays put away' } ] }
+      ],
+      bullets: [
+        { h: 'What it does not do', items: [
+          'It changes nothing on eBay, in the sheets or in a campaign. A mark is only a note on this page.',
+          'The page before it is kept unchanged as <b>Old business overview</b>, at the end of the pinned list.' ] }
+      ] },
+
+    { key: 'overview', label: 'Old business overview', checked: '2 Jan 2027',
       detail: [
         { h: 'If a figure looks wrong \u2014 in order', items: [
           '<b>Is the day closed?</b> An open day is missing eBay fees that have not landed; the gap is honest.',
@@ -233,7 +273,7 @@
           'On a day still open, some eBay fees have not landed yet and an honest fallback is used \u2014 the small gap is fee completeness, not an error.',
           'A feed that is not wired yet <b>says so</b> rather than printing a zero.'] }
       ],
-      what: 'The whole business on one screen for any date range you choose: money, listings, advertising, returns and the health of each account.',
+      what: 'The Business overview as it stood until 2 January 2027, kept unchanged at the owner\u2019s word. The whole business on one screen for any date range you choose: money, listings, advertising, returns and the health of each account.',
       who: 'Management and Ops Head', source: 'Live Engine reads \u2014 orders, finances, ads, cases',
       flow: [
         { k: 'person', t: 'You pick the window', d: 'A preset (today, yesterday, 3 to 7, 14 or 30 days) or your own two dates. Everything below re-reads for exactly that window.' },

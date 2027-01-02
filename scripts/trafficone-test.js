@@ -23,7 +23,7 @@ ok(!/ebayRestCall|ebayCall|trafficRead/.test(routes), 'neither route reaches eBa
 ok(!/spend|profit|d\[2\]|d\[3\]/.test(routes), 'no ad money or profit leaves the route');
 const block = src.slice(src.indexOf('/* ---- ACCOUNTS TRAFFIC PAGE'), src.indexOf("/* one period's losses, kept as sums only"));
 ok(!/SUM\([^)]*spend|ad_spend|profit FROM/i.test(block), 'no ad money is read for it');
-ok(src.indexOf("traffic_decisions: 'SELECT * FROM traffic_decisions'") > 0 && src.indexOf("ADTOOL_SCHEMA_VERSION = '2027-01-02.7'") > 0, 'the choices are in the backup and the schema version moved');
+ok(src.indexOf("traffic_decisions: 'SELECT * FROM traffic_decisions'") > 0 && /ADTOOL_SCHEMA_VERSION = '2027-01-02\.\d+'.*2027-01-02\.7: traffic_decisions/.test(src), 'the choices are in the backup and the schema version moved');
 
 /* ---- page: numbers ---- */
 const els = {}, doc = { getElementById: i => els[i] || null, querySelector: () => null }, win = {}, VIEWS = {}, CSS = [];
@@ -64,5 +64,5 @@ ok(css.replace(/@container[^{]*\{/g, '').split('}').every(x => !x.trim() || x.sp
 ok((css.match(/\{/g) || []).length === (css.match(/\}/g) || []).length, 'the rules close');
 ok(VIEWS.trafficAccounts.roles.join() === E.TO_ROLES.join() && VIEWS.trafficAccounts.label === 'Accounts traffic page', 'same four roles on both sides, his title');
 ok(/label: 'Old traffic page'/.test(old) && /Old <span class="goldtext">traffic page/.test(old), 'the page before it is kept under the name he gave');
-ok(shell.indexOf("'trafficOne','trafficOneDecide'") > 0 && (shell.match(/'trafficOneDecide'/g) || []).length === 2 && /keys: \['trafficAccounts', 'overview'/.test(shell) && /'adtoolOverview', 'traffic'\] \}/.test(shell), 'on the shell lists; new page first, old page last');
+ok(shell.indexOf("'trafficOne','trafficOneDecide'") > 0 && (shell.match(/'trafficOneDecide'/g) || []).length === 2 && /keys: \['trafficAccounts', 'businessOne'/.test(shell) && /'adtoolOverview', 'traffic', 'overview'\] \}/.test(shell), 'on the shell lists; new page first, old page last');
 console.log(bad ? bad + ' of ' + n + ' FAILED' : 'ALL CHECKS PASS (' + n + ')'); process.exit(bad ? 1 : 0);
