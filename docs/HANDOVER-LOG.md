@@ -4981,6 +4981,8 @@ VAT breakdown. The graph is `M98M_BARS` as on the Business overview, mounted aga
 (every account-day since the 1st, six months back; months kept in KV `sab:days:v1`), part items (Management only; `pagSoldDays`, now with `dry_spend`,
 key `pag:sold:v7`, fitted to the books in SALESBOARD-PURE). `salesDecide` writes `sales_decisions` (new table, schema 2027-01-02.5, on the backup list)
 and nothing else: no eBay call. The proof reads `adtool_listing_day`, 30 days before against up to 30 after.
+**Two profits on one page, on purpose.** The graph draws `sales_daily.actual` (0.8 x (earning - cost) - CPC ex VAT - refunds, all eight accounts); the page
+draws the books' Actual Profit. 3-30 Dec, five busy accounts: 5,840 against 5,181. The owner asked for the graph as it is; a line under it says they differ.
 **My choices, not the owner's:** lists start at £10 / £5 / £2 by length of period; fit 0.8 to 1.25; a verdict only after seven days.
 **Checked.** scripts/salesboard-test.js (sums equal the books, periods, proof, roles); the page in a browser without a screen with December's real
 figures, every period, account, list and button, dark and light, 1260 and 390 wide.
