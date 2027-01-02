@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path'), read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\r/g, '');
 const src = read('engine/worker.js'), page = read('frontend/view-zz-salesBoard.js');
 const i = src.indexOf('/* SALESBOARD-PURE-BEGIN */'), j = src.indexOf('/* SALESBOARD-PURE-END */'); if (i < 0 || j < 0) { console.log('FAIL: markers'); process.exit(1); }
-const A = new Function(src.slice(i, j) + '\nreturn { sabDays, sabItems, sabProof, SAB_ACT };')();
+const A = new Function(src.slice(i, j) + '\nreturn { sabDays, sabItems, sabProof, sabProfit, SAB_ACT };')();
 const fails = [], ok = (c, m) => { if (!c) fails.push(m); }, near = (a, b, e) => Math.abs(a - b) <= (e || 0.02);
 /* account-days */
 const bk = (account, day, sold, o) => Object.assign({ account, day, src: 'books', src_row: 'T', sold, ali: sold * .4, ads: sold * .25, ads_items: sold * .15, vat: sold * .05, returns: 0, actual: sold * .1 }, o);
@@ -31,6 +31,11 @@ const F = [day('2026-11-30', 99, 0, 0, 9), day('2026-12-01', 5, 5, 6, 1), day('2
 const z = A.sabProof(F, '2026-12-31', '2027-01-10'), z2 = A.sabProof(F, '2026-12-31', '2027-02-20');
 ok(z.days === 10 && !z.done && z.before.kept === 6 && z.before.units === 2 && z.after.kept === 3, '30 days before, the decision day left out, ten days since: ' + JSON.stringify(z));
 ok(z2.done && z2.days === 30 && z2.after.kept === 6 && A.sabProof(F, '2026-12-31', '2026-12-31').after === null, 'it stops at 30 days; nothing on the day itself');
+/* the green bars of the graph are the page's own profit */
+const G = [['A', '2026-06-30', 5, 0, 0, 0, 0, 3, 1, -1], ['A', '2026-07-01', 9, 0, 0, 0, 0, 4, 0, 1], ['B', '2026-07-01', 9, 0, 0, 0, 0, -1, 0, 1], ['R', '2026-07-01', 9, 0, 0, 0, 0, 50, 1, -1], ['A', '2026-07-02', 9, 0, 0, 0, 0, 6, 1, -1]], lo = a => a === 'R';
+const g0 = A.sabProfit(G, '', lo), g1 = A.sabProfit(G, 'B', lo), g2 = A.sabProfit(G, 'R', lo);
+ok(g0.first === '2026-07-01' && JSON.stringify(g0.by) === '{"2026-07-01":3,"2026-07-02":6}' && JSON.stringify(g1.by) === '{"2026-07-01":-1}' && g2.by['2026-07-01'] === 50 && A.sabProfit([], '', lo).first === '', 'every account with a book, or one; nothing before the first book: ' + JSON.stringify(g0));
+ok(page.indexOf("profit: 'books'") > 0 && read('frontend/view-overview.js').indexOf('p.profit = cfg.profit') > 0, 'the graph asks for the books');
 /* the page's periods */
 const fn = page.slice(page.indexOf("  const M = ['Jan'"), page.indexOf('  const P = () => period(')).replace(/const el = i[\s\S]*?cap = /, "const dt = s => +s.slice(8) + ' ' + M[+s.slice(5, 7) - 1], ml = s => ML[+s.slice(5, 7) - 1], cap = ");
 const per = new Function(fn + '\nreturn { period, BOX };')(), p = (k, t, o) => { const x = per.period(k, t, o); return x && [x.f, x.t, x.pf, x.pt].map(d => d.slice(2)).join(' '); };

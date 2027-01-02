@@ -4990,3 +4990,11 @@ draws the books' Actual Profit. 3-30 Dec, five busy accounts: 5,840 against 5,18
 figures, every period, account, list and button, dark and light, 1260 and 390 wide.
 **Files.** engine/worker.js, src/shell.html, frontend/view-zz-salesBoard.js (new), view-zz-sheetTruth.js, view-instructions.js,
 scripts/salesboard-test.js (new), build outputs. No cron.
+
+## 2027-01-02 06:30 UTC · WINDOWS · Sales analysis: the green bars are now the order books' profit
+
+**Owner's word.** Asked whether the graph's green bars should use the order books' final profit too: "Yes, match them".
+**What.** `bizSalesSeries` takes `profit: 'books'`: actual then comes from the page's own account-days (`sabDaysFor`, `sabProfit` in SALESBOARD-PURE), none
+before the first written book (July 2026), none for today. `M98M_BARS.mount` passes `cfg.profit`; only Sales analysis asks for it, so the Business
+overview and `sales_daily` are as they were. This replaces the "two profits on one page" note of the entry before.
+**Files.** engine/worker.js, frontend/view-overview.js, view-zz-salesBoard.js, view-instructions.js, scripts/salesboard-test.js, build outputs. No table, no cron.

@@ -293,7 +293,7 @@
           '<b>Pace of the month</b>: this month beside the two before it, on the same day of the month.',
           '<b>Accounts</b>: press a name to see the whole page for that account.' ] },
         { h: 'When two pages differ', items: [
-          '<b>The graph at the top is the portal\u2019s own daily sum</b>: 0.8 \u00d7 (order earning \u2212 cost), less click ads before VAT and refunds, for all eight accounts. The profit under it is the order books\u2019 final column for the six with a book. From 3 to 30 December 2026 the five busy accounts read \u00a35,840 in the graph and \u00a35,181 in the books.',
+          '<b>The graph at the top draws the same profit as the page</b>: its green bars are the order books\u2019 final figure, a day not written yet estimated in the same way, from July 2026 when the books begin. The yellow and red bars hold all eight accounts, the green bars the six with a book.',
           'A closed day is the order book\u2019s own figure. If it looks wrong, it is put right in the book.',
           '<b>Profit after ads</b> and <b>Sold listings ROAS</b> count order by order and are not fitted to the books, so a product can differ by a few pence a sale.' ] }
       ] },

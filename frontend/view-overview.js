@@ -1656,7 +1656,7 @@
       sel.style.display = '';
     };
     var params = function () {
-      var p = { grain: st.grain }; if (st.acct) { p.account = st.acct; }
+      var p = { grain: st.grain }; if (st.acct) { p.account = st.acct; } if (cfg.profit) { p.profit = cfg.profit; }
       var y = Number(ukToday().slice(0, 4));
       if (st.grain === 'week' && st.pick) { var mon = oIsoMonday(y, Number(st.pick)); p.grain = 'day'; p.from = mon; p.to = dShift(mon, 6); }
       if (st.grain === 'month' && st.pick) { var m = Number(st.pick); p.grain = 'day'; p.from = y + '-' + (m < 10 ? '0' : '') + m + '-01'; p.to = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); }

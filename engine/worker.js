@@ -36809,6 +36809,14 @@ function sabProof(days, at, yday) {
   const d0 = String(at).slice(0, 10), end = shift(d0, 30) < yday ? shift(d0, 30) : yday, n = Math.max(0, Math.round((Date.parse(end + 'T12:00:00Z') - Date.parse(d0 + 'T12:00:00Z')) / 86400000));
   return { before: sum(shift(d0, -30), shift(d0, -1)), after: n ? sum(shift(d0, 1), end) : null, days: n, done: n >= 30 };
 }
+/* the profit the earnings graph draws (owner, 2 Jan 2027: "yes, match them"): the page's own account-days, a day at a time. One account, or
+   every account with an order book; nothing before the first day a book was written. -> { first, by: { day: kept } } */
+function sabProfit(days, account, leftOut) {
+  const by = {}; let first = '';
+  for (const d of days || []) if (!leftOut(d[0]) && !d[8] && (!first || d[1] < first)) first = d[1];
+  for (const d of days || []) if (first && d[1] >= first && (account ? d[0] === account : !leftOut(d[0]))) by[d[1]] = (by[d[1]] || 0) + d[7];
+  return { first, by };
+}
 /* SALESBOARD-PURE-END */
 const SAB_ROLES = ['Management', 'Ops Head'];
 function sabOk(user) { return SAB_ROLES.indexOf(String((user || {}).role || '')) >= 0 || !!(user || {}).super; }
@@ -51275,6 +51283,8 @@ const ROUTES = {
       /* per day first — the larger of the books and the ledger for sold, cost and earning — then the bucket */
       const books = {}; for (const r of sd) books[String(r.date)] = r;
       const ledger = {}; for (const r of od) ledger[String(r.d || '')] = r;
+      /* 2 Jan 2027 (owner): on the Sales analysis page the green bar is the order books' final profit, the very figure of the page under it */
+      const BP = p.profit === 'books' ? sabProfit(await sabDaysFor(ctx, from, today, false), acctF, pagLeftOut) : null;
       let liveDays = 0;
       for (let d = from; d <= today; d = adtAddDays(d, 1)) {
         const b = buckets[keyOf(d)]; if (!b) continue;
@@ -51288,7 +51298,7 @@ const ROUTES = {
         b.cpc_rev += cpcD; b.dyn_rev += dynD; b.organic += Math.max(0, soldD - cpcD - dynD);
         b.cost += Math.max(Number(bk.cost) || 0, Number(lg.cost) || 0);
         b.oe += Math.max(Number(bk.oe) || 0, Number(lg.oe_known) || 0);
-        b.actual += Number(bk.actual) || 0; b.ads += Number(bk.ads) || 0;
+        b.actual += BP ? (BP.by[d] || 0) : Number(bk.actual) || 0; b.ads += Number(bk.ads) || 0;
         b.orders += Number(lg.n) || 0;
       }
       const rows = order.map((k) => { const b = buckets[k]; b.sold = round2(b.sold); b.oe = round2(b.oe); b.cost = round2(b.cost); b.actual = round2(b.actual); b.ads = round2(b.ads); b.cpc_rev = round2(b.cpc_rev); b.dyn_rev = round2(b.dyn_rev); b.organic = round2(b.organic); if (grain !== 'day') b.tip += ' to ' + b.to; return b; });
@@ -51308,7 +51318,7 @@ const ROUTES = {
             return { account: a, sold: round2(s), cpc_rev: round2(cpc), dyn_rev: round2(dyn), organic: round2(org), promoted_pct: s > 0 ? Math.round((cpc + dyn) / s * 1000) / 10 : 0 }; }).sort((x, y) => y.sold - x.sold);
         } catch (e) { by_account = []; }
       }
-      return { grain, account: acctF, from, to: today, books_from: bf && bf.d ? String(bf.d) : null, rows, by_account,
+      return { grain, account: acctF, from, to: today, books_from: BP ? BP.first || null : bf && bf.d ? String(bf.d) : null, rows, by_account,
         totals: { sold: sum('sold'), orders: rows.reduce((s, r) => s + r.orders, 0), oe: sum('oe'), cost: sum('cost'), actual: sum('actual'), ads: sum('ads'), cpc_rev: sum('cpc_rev'), dyn_rev: sum('dyn_rev'), organic: sum('organic') },
         live_days: liveDays,
         note: 'sold, cost and order earning = the larger of the daily books and the order ledger per UK day (the ledger stands in where the books have not been written yet; ' + liveDays + ' such day' + (liveDays === 1 ? '' : 's') + ' in this window); orders = the order ledger on the UK trading day, cancelled and not-found orders left out; actual profit = the books alone' };
