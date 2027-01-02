@@ -1645,7 +1645,7 @@
       '<div id="' + uid + 'C" style="width:100%;height:' + (cfg.height || 340) + 'px"><div class="empty">Loading\u2026</div></div></div>';
     var $$ = function (s) { return document.getElementById(uid + s); };
     /* the account list may be filled twice (a cached answer, then a fresh one): one option per account */
-    var dedupe = function (sel) { if (!sel) { return; } var seen = {}; for (var i = sel.options.length - 1; i >= 0; i--) { var v = sel.options[i].value; if (seen[v]) { sel.remove(i); } else { seen[v] = 1; } } };
+    var dedupe = function (sel) { if (!sel) { return; } var was = sel.value, seen = {}; for (var i = sel.options.length - 1; i >= 0; i--) { var v = sel.options[i].value; if (seen[v]) { sel.remove(i); } else { seen[v] = 1; } } if (sel.value !== was) { sel.value = was; } };   /* 2 Jan 2027: taking out the chosen copy put the box back on All accounts */
     var pickFill = function () {
       var sel = $$('P'); if (!sel) { return; }
       var t = ukToday(), y = Number(t.slice(0, 4)), opts = [];
