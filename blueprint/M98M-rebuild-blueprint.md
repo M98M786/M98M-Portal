@@ -1,6 +1,6 @@
 # M98M — the rebuild blueprint
 
-Generated from the source on build 20270102-0305. Nothing in Parts B to H is typed by hand.
+Generated from the source on build 20270102-0311. Nothing in Parts B to H is typed by hand.
 
 **Contents** — A. Read first, and the rebuild order · B. Database · C. The clock · D. Engine actions · E. Google side · F. Pages · G. Settings and constants · H. Page-by-page rules · I. Sheet contract
 
@@ -9964,6 +9964,7 @@ What the business kept, why it changed, and which products to act on, for any da
 - Accounts: press a name to see the whole page for that account.
 
 **When two pages differ**
+- The graph at the top is the portal’s own daily sum: 0.8 × (order earning − cost), less click ads before VAT and refunds, for all eight accounts. The profit under it is the order books’ final column for the six with a book. From 3 to 30 December 2026 the five busy accounts read £5,840 in the graph and £5,181 in the books.
 - A closed day is the order book’s own figure. If it looks wrong, it is put right in the book.
 - Profit after ads and Sold listings ROAS count order by order and are not fitted to the books, so a product can differ by a few pence a sale.
 

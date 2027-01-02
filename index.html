@@ -1140,7 +1140,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270102-0305';
+var BUILD = '20270102-0311';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -36518,6 +36518,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           '<b>Pace of the month</b>: this month beside the two before it, on the same day of the month.',
           '<b>Accounts</b>: press a name to see the whole page for that account.' ] },
         { h: 'When two pages differ', items: [
+          '<b>The graph at the top is the portal\u2019s own daily sum</b>: 0.8 \u00d7 (order earning \u2212 cost), less click ads before VAT and refunds, for all eight accounts. The profit under it is the order books\u2019 final column for the six with a book. From 3 to 30 December 2026 the five busy accounts read \u00a35,840 in the graph and \u00a35,181 in the books.',
           'A closed day is the order book\u2019s own figure. If it looks wrong, it is put right in the book.',
           '<b>Profit after ads</b> and <b>Sold listings ROAS</b> count order by order and are not fitted to the books, so a product can differ by a few pence a sale.' ] }
       ] },
@@ -68185,7 +68186,7 @@ function saveSchedule() {
       const sec = (t, s, b) => '<section class="sb-c"><h2 id="sb_' + t + '">\u2026</h2><p class="sb-sub" id="sb_' + s + '"></p>' + b + '</section>';
       return '<div class="hgroup enter d1"><h1>Sales <span class="goldtext">analysis</span></h1><button class="minibtn" id="sb_re" style="margin-left:auto">Refresh</button></div>' +
         '<div class="card"><div class="hd">Earnings day by day \u2014 order earning \u00b7 AliExpress cost \u00b7 actual profit <span class="hint">the daily books\u2019 own columns \u00b7 one month of days, or a week or a month from the pickers</span></div><div class="bd" id="sb_earn"><div class="empty">Loading\u2026</div></div></div>' +
-        '<div class="sb" id="sb_root"><div class="sb-ctl"><div class="sb-bx" id="sb_pe"></div><div class="sb-own" id="sb_own" hidden><label>From <input class="sb-in" type="date" id="sb_of"></label><label>to <input class="sb-in" type="date" id="sb_ot"></label>' + btn('data-show="1"', 'Show') + '</div><div class="sb-bx" id="sb_ac"></div></div><p class="sb-st" id="sb_st">Adding up the order books\u2026</p>' +
+        '<div class="sb" id="sb_root"><p class="sb-st" style="margin:10px 0 0!important">The green bars are the portal\u2019s own daily sum, for all eight accounts. The profit below is the order books\u2019 final figure, so the two can differ.</p><div class="sb-ctl"><div class="sb-bx" id="sb_pe"></div><div class="sb-own" id="sb_own" hidden><label>From <input class="sb-in" type="date" id="sb_of"></label><label>to <input class="sb-in" type="date" id="sb_ot"></label>' + btn('data-show="1"', 'Show') + '</div><div class="sb-bx" id="sb_ac"></div></div><p class="sb-st" id="sb_st">Adding up the order books\u2026</p>' +
         '<div id="sb_body" hidden><section class="sb-c sb-hero"><div><h2 id="sb_h1t"></h2><div class="sb-big" id="sb_big"></div><p class="sb-ch" id="sb_chg"></p><p class="sb-say" id="sb_why"></p><div class="sb-kp" id="sb_kp"></div><div class="sb-late" id="sb_late"></div></div><div><h2>Why profit changed</h2><p class="sb-sub" id="sb_brs"></p><div id="sb_bri"></div></div></section>' +
         '<section class="sb-c"><h2>Where every \u00a310 sold goes</h2><p class="sb-sub" id="sb_tes"></p><div id="sb_ten"></div></section>' +
         '<section class="sb-c" id="sb_prod"><h2 id="sb_pt">Products</h2><p class="sb-sub" id="sb_ps"></p><div class="sb-pn" id="sb_pn"></div><div class="sb-fi"><div class="sb-bx" id="sb_fl"></div><input class="sb-in" id="sb_find" type="search" placeholder="Find a product" aria-label="Find a product"></div><div class="sb-work"><div><div class="sb-list" id="sb_li"></div></div><div id="sb_de"></div></div></section>' +
