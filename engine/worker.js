@@ -795,7 +795,7 @@ const ORDER_DAYS_SQL = "created_at >= date(?1, '-1 day') AND created_at < date(?
 /* the read-only routes the request handler re-runs once when D1 reports "overloaded" (4 Nov) */
 const D1_RETRY_READS = new Set(['pageMetrics', 'itemPnl', 'dailyReport', 'mgmtOverview', 'accountHealth', 'bizExtras',
   'truthBoard', 'adsTruth', 'vatBoard', 'profitBoard', 'ordersPulse', 'mgmtPulse', 'csDesk', 'activeListings',
-  'ordersBoard', 'adsBoard', 'trafficBoard', 'accountDay', 'returnsBoard', 'salesBoard', 'sheetItems', 'teamPerformanceEngine', 'campaignWatch', 'trackingBoard',
+  'ordersBoard', 'adsBoard', 'trafficBoard', 'accountDay', 'returnsBoard', 'salesBoard', 'adsOne', 'sheetItems', 'teamPerformanceEngine', 'campaignWatch', 'trackingBoard',
   /* 24 Dec (owner: a screen of Product history boxes read "request failed" in one D1 overload window): the advertising reads a page fires row after row */
   'adtoolListing', 'adtoolCpcListings', 'adtoolLiveSplit', 'adtoolRevisionBoard', 'adtoolItemCampaigns', 'adtoolPeak', 'adtoolProduct', 'adtoolPpcDayReport', 'adtoolListingRevisions']);
 /* 21 Dec 2026 (owner: "the whole portal is pathetically slow today"): a page opening fires the same read several
@@ -1341,7 +1341,7 @@ const PG_PAGES = [
   'Management|accountReport|money|x', 'Management|accountHealth|std viol pol ord', 'Management|vatBreakdown|money', 'Management|itemRisk|cs ord', 'Management|priceDesk|list icost stats', 'Management|profitAds|adroll icost camp ads', 'Management|soldRoas|spend ord adroll icost',
   'Management|mktDesk|mk mkt stats', 'Management|supplierDesk|ord list hunts sup', 'Management|aliConnect|ae', 'Management|alibabaConnect|abb', 'Management|productSourcing|list icost',
   'Management|pageUpdates|', 'Management|truthCheck|truth', 'Management|staffAdmin|', 'Management|staffPerformance|rep hunts', 'Management|alerts|alr|x', 'Management|profitability|money|x',
-  'Advertising|tasksAds|tasks', 'Advertising|adSignals|sig', 'Advertising|adsCentre|camp ads spend adroll', 'Advertising|adtoolOverview|spend adroll trafn', 'Advertising|adtoolStopped|ads ppc',
+  'Advertising|tasksAds|tasks', 'Advertising|adSignals|sig', 'Advertising|adsCentre|camp ads spend adroll', 'Advertising|adtoolOverview|spend adroll trafn', 'Advertising|adsOverview1|adroll spend ord icost', 'Advertising|adtoolStopped|ads ppc',
   'Advertising|adtoolPeak|peak ppc spend|x', 'Advertising|adtoolPeakMorning|peak ppc spend dup', 'Advertising|adtoolPeakEvening|peak ppc spend dup', 'Advertising|adtoolPeakAllDay|peak ppc spend dup',
   'Advertising|marketing|mkt', 'Advertising|traffic|trafn traf', 'Advertising|liveSplit|ads list', 'Advertising|cpc|tasks', 'Advertising|potentialCpc|adroll', 'Advertising|keywordApprovals|tasks',
   'Advertising|advertising|camp adroll|x', 'Advertising|adtoolRunToday|spend ppc', 'Advertising|adtoolProduct|adroll ads trafn', 'Advertising|adtoolRevisions|ppc', 'Advertising|adtoolApproval|list ads',
@@ -4016,12 +4016,12 @@ function pvTokens(s) {
 /* 24 Nov: moved so the pulse family runs its seeds again — the mode row has to be SET to live and
    every account's switch written, and a marker from the rehearsal build would skip that family. No
    DDL statement changed with it. */
-const ADTOOL_SCHEMA_VERSION = '2027-01-02.5';   // 2 Jan: sales_decisions (Sales analysis). Before it 2027-01-02.4: nothing new, item_risk_ack's own line left the source with its page. Before it 2027-01-02.3: ae_products mark_desc and mark_ship (the shop's own marks). Before it 2027-01-02.2: ae_products store_id, ship_kind and img; ret_decisions, ret_notes, ret_warned, ae_reviews, ae_stores (Product Returns). Before it 2026-12-30.2: 30 Dec: ls_files, ls_data, ls_pics and ls_log (Listing studio). Before it 2026-12-30.1: 30 Dec: hi_candidates done_at (the product is complete) and links_at (its other sellers were searched). Before it: 2026-12-29.1, 29 Dec: ae_products store_rate, opts, lands, hist and hi_supplier_cands.chg. Before it: 2026-12-28.6, 28 Dec: hi_supplier_cands.ship_kind (free delivery or Choice only). Before it: 2026-12-28.5, 28 Dec: adtool_ppc_approval (New item approval). Before it: 2026-12-28.4,   // 28 Dec: sup_swaps (dead links switch by themselves). Before it: 2026-12-28.3, 28 Dec: sup_finds and sup_tries (three supplier links for every active listing). Before it: 2026-12-28.2, 28 Dec: ae_products (the last AliExpress reading of every product) and hi_supplier_cands.read_at. Before it: 2026-12-27.1, 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
+const ADTOOL_SCHEMA_VERSION = '2027-01-02.6';   // 2 Jan: ads_decisions (Advertising overview 1). Before it 2027-01-02.5: sales_decisions (Sales analysis). Before it 2027-01-02.4: nothing new, item_risk_ack's own line left the source with its page. Before it 2027-01-02.3: ae_products mark_desc and mark_ship (the shop's own marks). Before it 2027-01-02.2: ae_products store_id, ship_kind and img; ret_decisions, ret_notes, ret_warned, ae_reviews, ae_stores (Product Returns). Before it 2026-12-30.2: 30 Dec: ls_files, ls_data, ls_pics and ls_log (Listing studio). Before it 2026-12-30.1: 30 Dec: hi_candidates done_at (the product is complete) and links_at (its other sellers were searched). Before it: 2026-12-29.1, 29 Dec: ae_products store_rate, opts, lands, hist and hi_supplier_cands.chg. Before it: 2026-12-28.6, 28 Dec: hi_supplier_cands.ship_kind (free delivery or Choice only). Before it: 2026-12-28.5, 28 Dec: adtool_ppc_approval (New item approval). Before it: 2026-12-28.4,   // 28 Dec: sup_swaps (dead links switch by themselves). Before it: 2026-12-28.3, 28 Dec: sup_finds and sup_tries (three supplier links for every active listing). Before it: 2026-12-28.2, 28 Dec: ae_products (the last AliExpress reading of every product) and hi_supplier_cands.read_at. Before it: 2026-12-27.1, 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
 /* the fingerprint of every DDL statement in engine/worker.js, held to this value by the suite */
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '469-fc9bd695';
+const ADTOOL_SCHEMA_DDL_HASH = '471-1b6e9e3e';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -17439,18 +17439,22 @@ const ADTOOL_ACTIONS_P3 = {
          rather than under-reporting the window in silence. Today's day row carries no ad columns
          until the report lands, so the published total runs to yesterday. */
       const pubTo = w.to < today ? w.to : adtAddDays(today, -1);
-      const pub = pubTo >= w.from ? ((await env.DB.prepare(
+      /* 2 Jan 2027: on a busy database these two reads came back empty and the night's money stood as nought. Each is asked a second
+         time now, and a second failure is said (unread), so a page can show it as not read. */
+      let unread = false;
+      const twice = q => q().catch(() => new Promise(r => setTimeout(r, 500)).then(q)).catch(() => { unread = true; return null; });
+      const pub = pubTo >= w.from ? ((await twice(() => env.DB.prepare(
         'SELECT ROUND(SUM(COALESCE(spend, 0)), 2) AS spend, SUM(COALESCE(orders, 0)) AS orders, COUNT(DISTINCT day) AS days FROM adtool_listing_day' + cj + ' WHERE day >= ?1 AND day <= ?2' + aw
-      ).bind(...bindFor(w.from, pubTo)).first().catch(() => null)) || {}) : {};
+      ).bind(...bindFor(w.from, pubTo)).first())) || {}) : {};
       /* THE MONEY WITH NO HOUR, NAMED (6 Nov, the owner: "between 1 am and 6 am I do not see any
          CPC deducted"). eBay dates a report task in Pacific time and refuses one for a day Pacific has
          not reached, so no reading of a day exists before ~08:05 UK: everything spent from midnight to
          the first reading arrives as that reading's carry, and the reconcile scales it out of the
          hours. Its share of the published total is the carry's share of the sampled mass — an
          estimate, said as one. */
-      const raw = pubTo >= w.from ? ((await env.DB.prepare(
+      const raw = pubTo >= w.from ? ((await twice(() => env.DB.prepare(
         'SELECT ROUND(SUM(COALESCE(spend_s, 0)), 2) AS spend_s, ROUND(SUM(COALESCE(carry_spend, 0)), 2) AS carry_all FROM adtool_listing_hour' + cj + ' WHERE day >= ?1 AND day <= ?2' + aw
-      ).bind(...bindFor(w.from, pubTo)).first().catch(() => null)) || {}) : {};
+      ).bind(...bindFor(w.from, pubTo)).first())) || {}) : {};
       const base = (Number(raw.spend_s) || 0) + (Number(raw.carry_all) || 0), pubSpend = Number(pub.spend) || 0;
       const beforeFirst = pubSpend > 0 && base > 0 ? round2(pubSpend * (Number(raw.carry_all) || 0) / base) : 0;
       /* THE LUMP BY THE HOUR IT ARRIVED IN (6 Nov, the owner: "yes, estimate it"). A day's first
@@ -17468,7 +17472,7 @@ const ADTOOL_ACTIONS_P3 = {
         overnight: { total: nightTotal, published_part: beforeFirst, unpublished_part: round2(carry), arrivals, first_reading_uk: 'about 08:05', basis: 'spread by the page over the hours before each arrival: half evenly, half by those hours\u2019 orders' },
         days_with_data: Number(dayRow.days) || 0, first_day: dayRow.first_day || null, last_day: dayRow.last_day || null,
         totals: { spend: round2(tot.spend), orders: tot.orders, units: tot.units }, carry_spend: round2(carry),
-        sampled_from: '2026-09-17',
+        sampled_from: '2026-09-17', unread,
         source: 'adtool_listing_hour, the hourly roll-up: orders on each order\u2019s own UK hour; money from the five-minute ad readings, scaled to the day eBay published where that day has landed' };
     },
   },
@@ -36879,6 +36883,67 @@ async function sabDecisions(env) {
   const ids = [...new Set(rows.map(r => String(r.item_id)))], days = {}, first = rows.reduce((m, r) => String(r.at) < m ? String(r.at) : m, '9999').slice(0, 10);
   if (ids.length) for (const r of await rbIn(env, "SELECT item_id, day, units, actual_profit AS ap, cpc_spend AS cpc, spend FROM adtool_listing_day WHERE day >= '" + adtAddDays(first, -30) + "' AND item_id IN (#)", ids)) (days[String(r.item_id)] = days[String(r.item_id)] || []).push(r);
   for (const r of rows) if (!out[r.item_id]) out[r.item_id] = Object.assign({ choice: r.choice, at: ukDate(r.at), by: r.by_name, account: r.account, title: r.title || '', image: r.image || '' }, sabProof(days[String(r.item_id)], ukDate(r.at), yday));
+  return out;
+}
+/* ---- ADVERTISING OVERVIEW 1 (owner, 2 Jan 2027: "keep the old overview as it is; build Option 1 under it, with the hour graph on top").
+   Three light readings, each kept for everybody: the account-days of 92 days, the listings as Profit after ads already holds them (nothing
+   new is read for those), and the hours of one period. A reading that fails is said on the page, never shown as nought. */
+/* ADSONE-PURE-BEGIN */
+const AO_ACT = { pause: 'Pause its click ad', low: 'Lower the bid', up: 'Raise the bid', keep: 'Leave it running' };
+/* the last day whose ad figures are in: the newest day of eBay's ad report, one day back while that day's totals are still being written.
+   days = [account, day, spend, sales, clicks, units from ads, orders, units] */
+function aoLast(days, max) {
+  const by = {}, n = v => Number(v) || 0, back = (d, k) => new Date(Date.parse(d + 'T12:00:00Z') - k * 86400000).toISOString().slice(0, 10);
+  for (const d of days || []) by[d[1]] = (by[d[1]] || 0) + n(d[2]);
+  let s = 0; for (let k = 1; k <= 7; k++) s += by[back(max, k)] || 0;
+  return s > 0 && (by[max] || 0) < .4 * s / 7 ? back(max, 1) : max;
+}
+/* did the choice work: the 7 days before the day it was pressed against up to 7 days after it, the day itself left out */
+function aoProof(days, at, to) {
+  const shift = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10), d0 = String(at).slice(0, 10), end = shift(d0, 7) < to ? shift(d0, 7) : to;
+  const sum = (f, t) => { let s = 0, r = 0; for (const x of days || []) if (x.day >= f && x.day <= t) { s += Number(x.spend) || 0; r += Number(x.sales) || 0; } return [Math.round(s * 100) / 100, Math.round(r * 100) / 100]; };
+  const n = Math.max(0, Math.round((Date.parse(end + 'T12:00:00Z') - Date.parse(d0 + 'T12:00:00Z')) / 86400000));
+  return { before: sum(shift(d0, -7), shift(d0, -1)), after: n ? sum(shift(d0, 1), end) : null, days: n };
+}
+/* one listing for the page: [item, account, title, picture, break-even, target, spend 30, sales 30, spend 7, sales 7, click spend 30, clicks 30,
+   click orders 30, orders 30, a click ad (1/0), 1 = every order loses money before any ad]. No break-even = no cost on record. */
+function aoRow(r, o) {
+  const q = (o || {}).roas || {}, a = q.d30 || {}, b = q.d7 || {}, x = (o || {}).nums || {}, n = v => Math.round((Number(v) || 0) * 100) / 100;
+  if (!(n(a.spend) > 0) && !(n(b.spend) > 0)) return null;
+  const p0 = (o || {}).p0;
+  return [String(r.item_id), String(r.account || ''), String(r.title || ''), String(r.image || ''), q.breakeven || 0, q.target || 0, n(a.spend), n(a.sales), n(b.spend), n(b.sales),
+    n(x.cpc_spend), Math.round(Number(x.cpc_clicks) || 0), Math.round(Number(x.cpc_orders) || 0), Math.round(Number(x.orders) || 0), (r.where || []).some(w => w && w.kind === 'CPC') ? 1 : 0,
+    !q.breakeven && p0 !== null && p0 !== undefined && p0 <= 0 ? 1 : 0];
+}
+/* ADSONE-PURE-END */
+async function aoDays(ctx, fresh) {
+  const env = ctx.env, yday = adtAddDays(ukDate(''), -1), first = adtAddDays(yday, -91), cut = adtAddDays(yday, -35), N = v => Number(v) || 0;
+  const read = async (a, b) => ((await env.DB.prepare('SELECT account, day, ROUND(SUM(COALESCE(spend, 0)), 2) AS spend, ROUND(SUM(COALESCE(attr_revenue, 0)), 2) AS sales, SUM(COALESCE(clicks, 0)) AS clicks, SUM(COALESCE(attr_units, 0)) AS au, SUM(COALESCE(orders, 0)) AS orders, SUM(COALESCE(units, 0)) AS units FROM adtool_listing_day WHERE day >= ?1 AND day <= ?2 GROUP BY account, day').bind(a, b).all()).results || [])
+    .map(r => [String(r.account || ''), String(r.day), N(r.spend), N(r.sales), N(r.clicks), N(r.au), N(r.orders), N(r.units)]);
+  const old = await portalKvMemo(env, 'ao:old:v1:' + yday, 43200000, () => read(first, adtAddDays(cut, -1)), ctx.waitUntil);
+  const now = await portalKvMemo(env, 'ao:new:v1:' + yday, fresh ? 60000 : 600000, () => read(cut, yday), ctx.waitUntil);
+  return old.concat(now).filter(d => d[0]).sort((a, b) => a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);
+}
+async function aoAdDay(env) {
+  const yday = adtAddDays(ukDate(''), -1), r = await env.DB.prepare('SELECT MAX(date) AS d FROM ads_daily WHERE date <= ?1').bind(yday).first();
+  return r && /^\d{4}-\d\d-\d\d$/.test(String(r.d || '')) ? String(r.d) : yday;
+}
+let AO_SCHEMA_OK = false;
+async function ensureAdsOneSchema(env) {
+  if (AO_SCHEMA_OK) return;
+  await env.DB.batch([
+    "CREATE TABLE IF NOT EXISTS ads_decisions (id INTEGER PRIMARY KEY AUTOINCREMENT, item_id TEXT NOT NULL, account TEXT DEFAULT '', choice TEXT DEFAULT '', by_email TEXT DEFAULT '', by_name TEXT DEFAULT '', at TEXT DEFAULT '', ended_at TEXT DEFAULT '')",
+    'CREATE INDEX IF NOT EXISTS idx_ads_dec ON ads_decisions(ended_at, item_id)',
+  ].map(q => env.DB.prepare(q)));
+  AO_SCHEMA_OK = true;
+}
+async function aoDecisions(env, to) {
+  await ensureAdsOneSchema(env);
+  const rows = (await env.DB.prepare("SELECT item_id, choice, by_name, at FROM ads_decisions WHERE ended_at = '' ORDER BY id DESC LIMIT 400").all()).results || [], out = {};
+  if (!rows.length) return out;
+  const ids = [...new Set(rows.map(r => String(r.item_id)))], first = rows.reduce((m, r) => String(r.at) < m ? String(r.at) : m, '9999').slice(0, 10), days = {};
+  for (const r of await rbIn(env, "SELECT item_id, day, spend, attr_revenue AS sales FROM adtool_listing_day WHERE day >= '" + adtAddDays(first, -8) + "' AND item_id IN (#)", ids)) (days[String(r.item_id)] = days[String(r.item_id)] || []).push(r);
+  for (const r of rows) if (!out[r.item_id]) out[r.item_id] = Object.assign({ choice: String(r.choice), at: ukDate(r.at), by: String(r.by_name || '') }, aoProof(days[String(r.item_id)], ukDate(r.at), to));
   return out;
 }
 /* one period's losses, kept as sums only. A late refund or a cost typed late can still move a recent period, so a month that
@@ -56474,6 +56539,42 @@ const ROUTES = {
       return { dec: (await sabDecisions(env))[id] || null };
     },
   },
+  /* ---- Advertising overview 1 (owner, 2 Jan 2027) ---- */
+  adsOne: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!pagCanSee(ctx.user)) throw new AuthError('auth');
+      const env = ctx.env, today = ukDate(''), day = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !isNaN(Date.parse(v + 'T12:00:00Z')) ? String(v) : '';
+      if (p.part === 'items') {
+        const B = await pagRows(ctx, !!p.fresh, 10800000), rows = [];
+        for (const r of Object.values(B.rows)) { const x = aoRow(r, pagOut(r, B)); if (x) rows.push(x); }
+        return { rows, from: B.from, from7: B.from7, to: B.to, dec: await aoDecisions(env, B.to), at: B.at };
+      }
+      if (p.part === 'hours') {
+        const from = day(p.from), to = day(p.to), account = String(p.account || '').slice(0, 40); if (!from || !to || from > to || adtAddDays(from, 31) < to) throw new Error('SAY: which days?');
+        return portalKvMemo(env, 'ao:hrs:v1:' + from + ':' + to + ':' + account, 900000, async () => {
+          const w = await ROUTES.adtoolHourWindow.fn({ from, to, account }, ctx);
+          if (w.unread) throw new Error('SAY: the night\u2019s ad money could not be read just now');
+          return { h: w.hours.map(x => [x.hour_uk, x.spend, x.orders, x.units]), arr: w.overnight.arrivals.map(x => [x.hour, x.amount]), t: [w.totals.spend, w.totals.orders], pub: w.published.spend, days: w.days_with_data, from, to };
+        }, ctx.waitUntil);
+      }
+      const days = await aoDays(ctx, !!p.fresh), to = aoLast(days, await aoAdDay(env)), live = "report_day = '" + utcDate() + "' AND uk_day = report_day";
+      const now = ((await env.DB.prepare('SELECT account, SUM(orders) AS orders, SUM(units) AS units, ROUND(SUM(CASE WHEN ' + live + ' THEN spend END), 2) AS spend, ROUND(SUM(CASE WHEN ' + live + ' THEN attr_revenue END), 2) AS sales FROM adtool_listing_today WHERE uk_day = ?1 GROUP BY account').bind(today).all()).results || []).map(r => [String(r.account), Number(r.orders) || 0, Number(r.units) || 0, r.spend === null ? null : Number(r.spend), Number(r.sales) || 0]);
+      return { days, to, today, now, at: new Date().toISOString() };
+    },
+  },
+  /* the choice pressed on an ad: kept with its date and set against the 7 days before and after. It changes nothing on eBay. */
+  adsOneDecide: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!pagCanSee(ctx.user)) throw new AuthError('auth');
+      const id = String(p.item_id || ''), choice = String(p.choice || ''); if (!/^\d{6,20}$/.test(id)) throw new Error('SAY: which ad?'); if (choice && !AO_ACT[choice]) throw new Error('SAY: pick one of the boxes');
+      await ensureAdsOneSchema(ctx.env);
+      const env = ctx.env, at = new Date().toISOString(), it = await env.DB.prepare('SELECT account FROM items_api WHERE item_id = ?1').bind(id).first();
+      const st = [env.DB.prepare("UPDATE ads_decisions SET ended_at = ?2 WHERE item_id = ?1 AND ended_at = ''").bind(id, at)];
+      if (choice) st.push(env.DB.prepare('INSERT INTO ads_decisions (item_id, account, choice, by_email, by_name, at) VALUES (?1,?2,?3,?4,?5,?6)').bind(id, String((it && it.account) || p.account || '').slice(0, 40), choice, String(ctx.email || ''), String(ctx.user.name || ctx.email || '').split('@')[0].slice(0, 60), at));
+      await env.DB.batch(st);
+      return { dec: (await aoDecisions(env, await aoAdDay(env)))[id] || null };
+    },
+  },
   /* the box's Update now button: orders from eBay and costs from the order books, read at once (pagPull). MANAGEMENT ONLY.
      It answers inside 50 s whatever happens; a feed that needs longer runs on to its end behind the answer. */
   soldRoasRefresh: {
@@ -60114,6 +60215,7 @@ const ROUTES = {
         cs_metrics: 'SELECT * FROM cs_metrics',
         ret_decisions: 'SELECT * FROM ret_decisions',
         sales_decisions: 'SELECT * FROM sales_decisions',
+        ads_decisions: 'SELECT * FROM ads_decisions',
         ret_notes: 'SELECT * FROM ret_notes',
         ae_reviews: 'SELECT * FROM ae_reviews',
         ae_stores: 'SELECT * FROM ae_stores',

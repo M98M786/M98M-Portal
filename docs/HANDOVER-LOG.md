@@ -5027,3 +5027,18 @@ Google tokens are always checked; a failed users read or a Google 429 / 5xx is n
 **Shell.** A sign-in is ended only after `sessionHello` refuses twice; only that token is dropped; a tab whose stored copy vanished checks
 it and puts it back; a tab with no credentials asks to sign in and sends nothing; a sign-out by hand still signs out every tab.
 **Tests.** security-test.js part 9, new signin-test.js.
+
+## 2027-01-02 04:21 UTC · WINDOWS · Advertising overview 1: a new page under the first overview
+
+**Owner's word.** Shown two samples: keep the old Advertising overview as it is, build Option 1 beside it under it as "Advertising overview 1", with the
+last part (ad cost per order by hour) at the very top and everything else in order beneath.
+**Page.** view-zz-adsOne.js, `#adsOverview1`, Management only, pinned right under Advertising overview. It wears the Sales analysis page's `.sb` classes.
+**Engine.** `adsOne` in three parts, asked one after the other so a busy database is not hit at once: days (adtool_listing_day by account and day, 92 days,
+the old part kept 12 h, the last 35 days 10 min), items (`pagRows`, no new reading), hours (`adtoolHourWindow`, kept 15 min). `adsOneDecide` saves a
+choice in `ads_decisions` and sends nothing to eBay; `aoProof` sets 7 days before against 7 after.
+**Fault mended on the way.** `adtoolHourWindow` answered 0 for the night's money when its two side reads failed on a busy database. They are asked twice
+now and a second failure is said (`unread`); the new page shows "did not load" with Try again. The old overview gets the second try, its look is unchanged.
+**Left open.** sales_decisions, ret_decisions and ads_decisions are allowed in `backupDump`, but apps-script/NightBackup.gs does not list them, so the
+nightly Google backup does not hold them yet.
+**Files.** engine/worker.js, src/shell.html, frontend/view-zz-adsOne.js (new), view-instructions.js, scripts/adsone-test.js (new), profitads-test.js, build
+outputs. Schema 2027-01-02.6. No cron.

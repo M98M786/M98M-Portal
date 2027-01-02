@@ -31,7 +31,7 @@
   var DEPTS = [
     { name: 'My desk',          hue: 'blue',  keys: ['home', 'tasks', 'deptTasks', 'approvals', 'reports'] },
     { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'profitAds', 'soldRoas', 'mktDesk', 'supplierDesk', 'aliConnect', 'alibabaConnect', 'productSourcing', 'pageUpdates', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts', 'adtoolListingRevisions'] },
-    { name: 'Advertising',      hue: 'warn',  keys: ['adtoolOverview', 'adsCentre', 'ppc', 'adSignals', 'adtoolStopped', 'adtoolPeak', 'marketing', 'traffic', 'liveSplit', 'cpc', 'potentialCpc'] },
+    { name: 'Advertising',      hue: 'warn',  keys: ['adtoolOverview', 'adsOverview1', 'adsCentre', 'ppc', 'adSignals', 'adtoolStopped', 'adtoolPeak', 'marketing', 'traffic', 'liveSplit', 'cpc', 'potentialCpc'] },
     { name: 'Orders',           hue: 'ok',    keys: ['orderProcessing', 'ordersBoard', 'tracking', 'orders', 'replacements', 'sourcing'] },
     { name: 'Listings',         hue: 'blue',  keys: ['activeListings', 'goLive', 'listDesk', 'listStudio', 'listingCorrections', 'revisionDesk', 'listingDecisions', 'listing', 'listingArchive', 'pipeline', 'calculator'] },
     { name: 'Hunting',          hue: 'gold',  keys: ['huntQueue', 'huntDesk', 'localHunt', 'hunting', 'approvedArchive', 'huntRevisions', 'huntRecords', 'ideaBox'] },
@@ -256,6 +256,49 @@
           'Spend bar \u2014 orange, and the only colour used for a loss. Orders bar \u2014 green.',
           'The four parts of the day are fixed: <b>Night 00\u201306 \u00b7 Morning 06\u201312 \u00b7 Afternoon 12\u201317 \u00b7 Evening 17\u201324</b>.',
           'The last block always tells you how up to date the rest is.' ] }
+      ] },
+
+    { key: 'adsOverview1', label: 'Advertising overview 1', checked: '2 Jan 2027',
+      detail: [
+        { h: 'The days', rows: [
+          ['7 days \u00b7 30 days', 'End on the last day eBay has reported, usually yesterday from about 08:05, and are set against as many days just before.'],
+          ['Accounts', 'The boxes move the whole page, the hour graph at the top too.'],
+          ['Ad money', 'Before VAT, click ads and pay per sale together. Sales are the ones eBay credits to the ads.'] ] },
+        { h: 'Where a listing is placed', rows: [
+          ['Pays for itself', 'What \u00a31 of its ads must bring back after product cost and eBay fees: the break-even of Profit after ads.'],
+          ['Earned well', 'Reached the ROAS that also leaves the company calculator\u2019s profit target.'],
+          ['Paid its way', 'At or above its break-even, under that target.'],
+          ['Cost too much', 'Sold through ads, and brought back less than its break-even.'],
+          ['Sold nothing', 'Ad money and no ad sale. All of it counts as too much.'],
+          ['Not placed', 'The listing has ended or has no cost on record. The closed note under the boxes says how much money that is.'] ] },
+        { h: 'The lists', rows: [
+          ['Costs too much', 'Spent \u00a37 or more in 7 days, or \u00a326 or more in 30 days, and is under its break-even. Ads that need a change come first.'],
+          ['Stopped paying \u00b7 Paying again', 'The last 7 days against the 23 before them, with at least \u00a37 and \u00a38 spent.'],
+          ['Room for more', 'At its profit target in the period, and paying over 30 days too.'],
+          ['My decisions', 'Everything you chose, newest first.'] ] },
+        { h: 'The suggestion', rows: [
+          ['Pause its click ad', 'Under break-even in the period and over 30 days.'],
+          ['Lower the bid', 'The same, with 40 clicks or more, when a cheaper click of 10p or more would pay. The figure shown is what a click earns enough to carry.'],
+          ['Leave it running', 'A weak week in a month that pays, an ad that pays again, one that has stopped, or a listing with pay per sale only.'],
+          ['Raise the bid', 'Room for more.'] ] },
+        { h: 'The hours', rows: [
+          ['Compared', '08:00 to 23:00, where the hour has at least 5 orders and 1.5% of them. A brighter bar is 15% dearer than the average.'],
+          ['00:01 to 07:01', 'Click ads are off. The money shown there is from the evening before, reaches the portal in one reading and is dealt back as an estimate, so those hours are not compared.'] ] }
+      ],
+      what: 'What \u00a31 of ads brought back, why it changed, where the ad money went and which ads to act on. The first Advertising overview stays as it was, just above this page.',
+      who: 'Management', source: 'The advertising Engine\u2019s listing days and hours, and Profit after ads for what each listing needs',
+      flow: [
+        { k: 'auto', t: 'The hour graph stands at the top', d: 'Ad money of each hour divided by the orders of that hour. The owner\u2019s word, 2 January 2027.' },
+        { k: 'person', t: 'You press the days and the account', d: 'What \u00a31 brought back, against the days before, with the three things that moved it: buyers in every 100 clicks, the value of a sale and the price of a click.' },
+        { k: 'person', t: 'You press a colour', d: 'Earned well, Paid its way, Cost too much or Sold nothing opens its listings in the list below.' },
+        { k: 'person', t: 'You press a choice on an ad', d: 'Pause its click ad, lower the bid, raise the bid or leave it running. <b>It is saved and nothing else: nothing on eBay changes.</b> Press it again to take it off.' },
+        { k: 'auto', t: 'The choice is measured', d: 'The 7 days before against the 7 days after, the day itself left out. No verdict before seven whole days.' }
+      ],
+      bullets: [
+        { h: 'Reading it', items: [
+          'Gold is below the line it needs. The dashed line is your \u00a35 target.',
+          'A figure that cannot be read says so and can be asked again. It is never shown as nought.',
+          '<b>Product history</b> opens under the ad, on the same page.' ] }
       ] },
 
     { key: 'dashboard', label: 'Sales analysis', checked: '2 Jan 2027',
