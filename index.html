@@ -1133,7 +1133,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270102-0212';
+var BUILD = '20270102-0215';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -54908,7 +54908,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     return '<div class="rb-scr"><table style="min-width:420px"><thead><tr><th>Product</th><th>New supplier</th><th>Came back</th><th>First order</th></tr></thead><tbody>' + E.map(function (e) { return '<tr><td>' + go(e.key, e.t) + '</td><td>' + ali(e.p) + '</td><td><b>' + e.r + ' of ' + e.n + '</b></td><td>' + day(e.first) + '</td></tr>'; }).join('') + '</tbody></table></div>';
   }
 
-  function go(k, t) { return '<button type="button" class="rb-go" data-rb-dot="' + q(k) + '">' + esc(String(t || k).slice(0, 70)) + '</button>'; }
+  function go(k, t) { return '<button type="button" class="rb-go" data-rb-dot="' + q(k) + '">' + esc(String(t || k).replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').slice(0, 70)) + '</button>'; }
   /* the last returns that came in, and the products that cost us the most refunds: these two stand in for the old "Every return" and "Refund rate" titles */
   function newest() {
     var L = S.d.newest || []; if (!L.length) { return '<p class="rb-sub">None.</p>'; }

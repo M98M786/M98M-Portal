@@ -36223,7 +36223,7 @@ function rbFold(I) {
     const ids = Object.keys(x.ids).sort((a, b) => x.ids[b] - x.ids[a]), it = ids.map(i => (I.items || {})[i]).filter(Boolean), on = it.filter(i => i.status === 'ACTIVE' && num(i.qty) > 0), face = it.find(i => i.image) || {};
     const s = Object.values(x.s).filter(v => v.p !== '?').map(v => { const f = (I.facts || {})[v.p] || {}, c = rbChecks(f, (I.reviews || {})[v.p], (I.stores || {})[f.store_id]); return Object.assign({}, v, { live: v.last >= d14 ? 1 : 0, c, v: rbVerdict(v, c, p0), price: num(f.price), ship: num(f.ship) }); }).sort((a, b) => b.n - a.n);
     const said = x.q.sort((a, b) => a[3] < b[3] ? 1 : -1), used = {}; s.forEach(v => { used[v.p] = 1; });
-    const p = { key: x.key, t: x.t, ids, acc: Object.keys(x.acc).sort(), img: face.image || '', price: num((on[0] || it[0] || {}).price), n: x.n, r: x.r, f: Math.round(x.f * 100) / 100, p: rbTail(x.r, x.n, p0), why: rows(x.w),
+    const p = { key: x.key, t: rbName(x.t), ids, acc: Object.keys(x.acc).sort(), img: face.image || '', price: num((on[0] || it[0] || {}).price), n: x.n, r: x.r, f: Math.round(x.f * 100) / 100, p: rbTail(x.r, x.n, p0), why: rows(x.w),
       q: said.slice(0, 8).map(q => [q[0], q[1], rbClean(q[2])]), m: x.m || null, poor: said.filter(q => q[0] !== 's' && /(poor|bad|low|cheap|terrible|awful)\w*.{0,14}(quality|made)|\bbroke|flimsy|(not|n.t) (work|charge)|fault|damaged|rubbish|fell apart/i.test(q[2])).length, themes: rbThemes(said.filter(q => q[0] !== 's' || q[1] === 'Wrong item received').map(q => q[2])), s: s.slice(0, 8), off: it.length && !on.length ? 1 : 0 };
     const sp = {}; for (const id of ids) for (const a of ((I.alts || {})[id] || [])) if (!used[a.pid] && !sp[a.pid] && a.pid !== '0') sp[a.pid] = rbSpare(a, (I.facts || {})[a.pid], (I.reviews || {})[a.pid], (I.stores || {})[((I.facts || {})[a.pid] || {}).store_id]);
     p.spare = rbSpares(Object.values(sp));
@@ -36293,6 +36293,8 @@ function rmLate(o, today, hol) {
   if (!o.placed) return { d, late: 1, wait: tr ? 0 : 1, c: o.bought ? ['u', 'Buying day not known'] : ['l', tr ? 'Bought late' : 'Not bought yet'] };
   const own = rmWd(o.d, o.placed, hol); return { d, own, late: 1, wait: tr ? 0 : 1, c: own >= 2 ? ['l', 'Bought late'] : ['s', tr ? 'Supplier sent it late' : 'Supplier has not sent it'] };
 }
+/* some titles are kept the way eBay sent them, with &amp; in the words */
+const rbName = t => String(t || '').replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"');
 const rbBack = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10), rbClean = t => String(t || '').replace(/\S+@\S+/g, '').replace(/\d[\d ]{8,}/g, '').slice(0, 160);
 /* the one supplier that stands out: three or more cases, and at least 2.5 times the rate of the product's other suppliers */
 function rbWorst(p, p0) { return p.s.filter(s => s.n >= 10 && s.r >= 3).map(s => { const n = p.n - s.n, r = p.r - s.r; return { s, x: n >= 20 ? (s.r / s.n) / Math.max(r / n, p0 / 2) : 0 }; }).filter(x => x.x >= 2.5).sort((a, b) => b.x - a.x)[0]; }
@@ -36305,7 +36307,7 @@ function rmFold(view, I) {
   const p0 = N ? Math.min(0.9, Math.max(R / N, 1e-4)) : 0.02, rows = o => Object.entries(o).map(([k, n]) => k.split('|').concat(n)).sort((a, b) => b[2] - a[2]);
   const P = Object.values(G).filter(x => x.r && x.n >= x.r).map(x => {
     const ids = Object.keys(x.ids).sort((a, b) => x.ids[b] - x.ids[a]), it = ids.map(i => IT[i]).filter(Boolean), on = it.filter(i => i.status === 'ACTIVE' && num(i.qty) > 0), face = it.find(i => i.image) || {};
-    const p = { key: x.key, t: x.key, ids, acc: Object.keys(x.acc).sort(), img: face.image || '', price: num((on[0] || it[0] || {}).price), n: x.n, r: x.r, f: Math.round(x.f * 100) / 100, open: x.open, p: rbTail(x.r, x.n, p0), why: rows(x.w), off: it.length && !on.length ? 1 : 0,
+    const p = { key: x.key, t: rbName(x.key), ids, acc: Object.keys(x.acc).sort(), img: face.image || '', price: num((on[0] || it[0] || {}).price), n: x.n, r: x.r, f: Math.round(x.f * 100) / 100, open: x.open, p: rbTail(x.r, x.n, p0), why: rows(x.w), off: it.length && !on.length ? 1 : 0,
       s: Object.values(x.s).filter(v => v.p !== '?').map(v => Object.assign(v, { live: v.last >= d14 ? 1 : 0, c: { rows: [] }, hot: v.r >= 3 && v.n >= 10 && v.r / v.n >= p0 * 1.25 && rbTail(v.r, v.n, p0) < RB_WATCH ? 1 : 0 })).sort((a, b) => b.n - a.n).slice(0, 8) };
     const far = p.r / p.n >= p0 * C.ratio; p.st = p.r < C.min ? 'few' : far && p.p < RB_CLEAR ? 'clear' : far && p.p < RB_WATCH ? 'watch' : 'ok'; if (p.off && p.st !== 'few') p.st = 'done';
     p.rec = rmAdvise(view, p, p0); return p;
@@ -36405,7 +36407,7 @@ async function rmLostCompute(env) {
     all(RM_ITEMS, iso),
   ]);
   const oids = [...new Set(cs.map(c => c.oid).filter(Boolean))], O = {}, T = {};
-  const [od, tr] = await Promise.all([rbIn(env, "SELECT order_id, created_at, status, COALESCE(ali_link, '') AS link, COALESCE(refunded, 0) AS refunded, COALESCE(tracking, '') AS tracking FROM orders WHERE order_id IN (#)", oids),
+  const [od, tr] = await Promise.all([rbIn(env, "SELECT o.order_id, o.created_at, o.status, COALESCE(o.ali_link, '') AS link, COALESCE(o.refunded, 0) AS refunded, COALESCE(NULLIF(o.tracking, ''), t.tracking, '') AS tracking FROM orders o LEFT JOIN trackings t ON t.order_id = o.order_id WHERE o.order_id IN (#)", oids),
     rbIn(env, "SELECT order_id, first_scan_at, arrived_uk_at, delivered_at, stage, dest_cp FROM track_trace WHERE order_id IN (#) AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR')", oids).catch(() => [])]);
   for (const o of od) O[o.order_id] = o; for (const t of tr) if (!T[t.order_id] || (t.delivered_at && !T[t.order_id].delivered_at)) T[t.order_id] = t;
   const I = { today, orders: ord.map(o => Object.assign(o, { pid: rmPid(o.link) })), bad: [], items: {} }, seen = {}, now = [], wait = [0, 0, 0, 0, 0], byWeek = {}, w0 = rmWeek(from) < from ? adtAddDays(rmWeek(from), 7) : from; let came = 0;
@@ -36452,7 +36454,7 @@ async function rmLateCompute(env) {
   const F = rmFold('late', I), mk = {}; for (const m of marks) mk[String(m.title).trim()] = Number(m.n); for (const p of F.P) { p.b = per[p.key]; p.mk = mk[p.key] || 0; }
   return Object.assign(F, out, { from, today, at: new Date().toISOString(), ripe: C.ripe, weeks: Object.values(weeks).sort((a, c) => a[0] < c[0] ? -1 : 1), accounts: Object.values(acc).sort((a, b) => b.r / (b.n || 1) - a.r / (a.n || 1)), wdays, dist, avg: got ? Math.round(sum / got * 10) / 10 : 0, cut: rows.length >= 40000 ? 1 : 0, now: now.slice(0, 80) });
 }
-const RB_KV = 'rb:board:2', rbKv = view => view ? 'rb:' + view + ':1' : RB_KV, rbView = v => RM[String(v || '')] ? String(v) : '';
+const RB_KV = 'rb:board:2', rbKv = view => view ? 'rb:' + view + ':2' : RB_KV, rbView = v => RM[String(v || '')] ? String(v) : '';
 async function rbBase(env, later, fresh, view) {
   const K = rbKv(view), run = view === 'lost' ? rmLostCompute : view === 'late' ? rmLateCompute : rbCompute; if (fresh) { try { await env.HOT.delete(K); } catch (e) { /* computed again either way */ } }
   return memo('rbb:' + (view || '') + ':' + (fresh ? Date.now() : ''), 60000, () => portalKvMemo(env, K, 600000, () => run(env), later));
