@@ -525,8 +525,8 @@
   function periodsBlock(it) {
     var id = String((it && it.item_id) || ''), P = it && it.periods;
     var h = '<div class="wla-per"><div class="wla-perhead"><span class="wla-dayk">By period</span>' +
-      (id ? '<a class="wla-open" href="#adtoolProduct/' + esc(id) + '" target="_blank" rel="noopener"' +
-        ' title="open this listing&#39;s full Product history in a new tab">the full Product history ↗</a>' : '') +
+      (id ? '<a class="wla-open" href="#adtoolProduct/' + esc(id) + '"' +
+        ' title="open this listing&#39;s full Product history here">the full Product history <i class="ph-c">▾</i></a>' : '') +
       '</div>';
     if (!P || typeof P !== 'object') {
       return h + '<div class="wla-sub2">This answer carries no figures by period for this listing, so none is shown.</div></div>';

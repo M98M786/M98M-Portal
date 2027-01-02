@@ -300,8 +300,11 @@
           'On a day still open, some eBay fees have not landed, so a small gap is honest, not a bug.' ] }
       ] },
 
-    { key: 'adsCentre', label: 'Ads command centre', checked: '30 Dec 2026',
+    { key: 'adsCentre', label: 'Ads command centre', checked: '2 Jan 2027',
       detail: [
+        { h: 'Product history opens in place', rows: [
+          ['Where', 'On every page of the portal: a press on <b>History</b>, on <b>Product history</b>, or on a listing\u2019s title opens its whole history under that row or card, on the same page (owner, 2 Jan 2027). A second press, or <b>Close</b>, shuts it.'],
+          ['What it holds', 'Everything the Product history page holds: every tab, day, price, advert and note. <b>Own page</b> in its corner opens it alone in a new tab, as does Ctrl and a press.'] ] },
         { h: 'Working the board', items: [
           '<b>Red waste rows first</b> \u2014 \u00a33+ today with no order. That is the owner\u2019s rule and it outranks everything else on the page.',
           'Before pausing, open the listing\u2019s <b>Product history</b>: a listing with a dead supplier should be fixed, not just silenced.',
@@ -436,8 +439,11 @@
           'Every stop, revision, fresh \u00a35 and move is written on the Ads command centre and under that listing\u2019s Product history. Pauses and resumes can be undone by Management or the Ops Head within 7 days.' ] }
       ] },
 
-    { key: 'activeListings', label: 'All Account Listings', checked: '28 Dec 2026',
+    { key: 'activeListings', label: 'All Account Listings', checked: '2 Jan 2027',
       detail: [
+        { h: 'Product history opens in place', rows: [
+          ['Where', 'On every page of the portal: a press on <b>History</b>, on <b>Product history</b>, or on a listing\u2019s title opens its whole history under that row or card, on the same page (owner, 2 Jan 2027). A second press, or <b>Close</b>, shuts it.'],
+          ['What it holds', 'Everything the Product history page holds: every tab, day, price, advert and note. <b>Own page</b> in its corner opens it alone in a new tab, as does Ctrl and a press.'] ] },
         { h: 'What to check on a listing here', items: [
           'Is it still live \u2014 ended listings are marked every 15 minutes, so a listing shown live was live within the quarter-hour.',
           'The chip speaks for the <b>row</b>, not for every figure: <b>API</b> means eBay itself listed it. The cost and supplier on an API row can still come from the workbooks.',
@@ -895,23 +901,29 @@
 
     { key: 'profitAds', label: 'Profit after ads', checked: '2 Jan 2027',
       detail: [
-        { h: 'Losses month by month, at the top', rows: [
-          ['What it shows', 'One bar for each month (or each week, by the <b>Weeks</b> box): the money every losing listing lost in it. Each listing is judged on the whole period. An account box shows that account alone.'],
-          ['The two parts', '<b>Sold, but lost money</b>: its orders ended under \u00a30 after refunds and ads. <b>Ads spent, nothing sold</b>: the ads of a listing with no processed order.'],
+        { h: 'How the page is laid out', rows: [
+          ['The boxes first', 'The group boxes, the launch boxes, the accounts and the search stand at the top. They drive everything under them.'],
+          ['Two drop-downs', '<b>Losses month by month</b> and <b>Who makes the ad money, who loses it</b>. Both are closed until pressed, and are read only then.'],
+          ['Each listing', 'Two buttons on its row: <b>Graph</b> opens its own ad graph, <b>Product history</b> opens its full history, both under the row.'] ] },
+        { h: 'Losses month by month', rows: [
+          ['The question it answers', 'Of every \u00a31 the good listings made, how much did the losing ones lose? The large figure says it for the last finished month, beside the month before.'],
+          ['A column', 'Its height is what the good listings made. The hatched red part was lost by listings that <b>sold and still lost money</b>, the hatched amber part by listings whose <b>ads spent and sold nothing</b>, and the solid green part is what stayed. Under the \u00a30 line = the losers lost more than the good ones made.'],
+          ['A press on a column', 'Names the ten listings that lost the most in it, with what each lost, sold and spent on ads. <b>Weeks</b> shows the same week by week; an account box at the top shows that account alone.'],
           ['How a loss is worked', 'The orders\u2019 own money: 0.8 \u00d7 (sold \u2212 eBay fee \u2212 AliExpress cost paid) \u2212 refunds \u2212 every ad with its 20% VAT, as on Sold listings ROAS. Kept by the others \u2212 Lost = the true profit left.'],
-          ['More or less', 'Each finished month against the one before. \u25b2 red = losses grew, \u25bc green = they shrank. A period that is not whole is pale, with a dashed edge, and is never compared.'],
+          ['All the figures', 'A closed box under the list: every period in a table, each finished one against the one before. A period that is not whole is pale and is never compared.'],
           ['The periods', 'A month from the 1st to its last day, a week Monday to Sunday, by UK day. The running one stops at yesterday. Ad spend is on record from 13 Aug 2026, so August starts there.'],
           ['Accounts left out', 'Yaseen Bhai and Rabia Masood, until what they pay AliExpress is on record.'],
           ['How fresh', 'The running period is read again every 30 minutes, one that ended in the last 45 days every 3 hours, an older one every 2 days. A late refund can still move it.'],
-          ['Against the boxes below', 'The boxes, the map and the list use the calculator\u2019s profit over the last 30 days with ads before VAT, so their total is not the same figure.'] ] },
+          ['Against the boxes above', 'The boxes, the second graph and the list use the calculator\u2019s profit over the last 30 days with ads before VAT, so their total is not the same figure.'] ] },
         { h: 'The launch boxes', rows: [
           ['What they show', 'The group picked (it opens on Losing money after ads), split by days since launch: <b>1 week, 2 weeks, 3 weeks, 1 month, 2 months, 3 months, over 3 months</b>. Each has the number of listings, the money lost or kept, and the ad spend. They add up to the group.'],
-          ['A click', 'Shows only that box\u2019s listings, in the list and on the ads map. Every listing carries its launch date and age.'],
+          ['A click', 'Shows only that box\u2019s listings, in the list and on the second graph. Every listing carries its launch date and age.'],
           ['Launch date', 'eBay\u2019s own start date; \u201cFirst seen\u201d means eBay gave none and it is the day the portal first saw the listing.'] ] },
-        { h: 'The ads map, at the top', rows: [
-          ['One mark per listing', 'Every live listing that spent on ads in the 30 days: <b>ad spend</b> across, <b>what it kept or lost after ads</b> up. A red triangle loses money, a green dot keeps money. A click opens that listing\u2019s own graph.'],
-          ['Amber ring', 'The product has 20 or more orders and <b>10% or more refunded</b> over 90 days, as on Product Returns.'],
-          ['Cost missing', 'A listing with no cost on record is counted beside the map, never drawn at \u00a30.'] ] },
+        { h: 'Who makes the ad money, who loses it', rows: [
+          ['The curve', 'Every live listing that spent on ads in the 30 days stands in one line, the best earner first, and the curve adds up what each kept or lost after ads. It climbs to what the good ones made, then comes down through the losers to what is left.'],
+          ['The bar over it', 'The ad money itself: how much went to listings that keep money, how much to listings that lose it.'],
+          ['The boxes under it', '<b>10 and 50 that lose most</b>, <b>ads spent, nothing sold</b>, <b>all that lose</b>, <b>10 and 50 best</b>. A press marks that stretch on the curve in gold and lists it, biggest first. Refunds are named when a product has 20 or more orders and 10% or more refunded.'],
+          ['Cost missing', 'A listing with no cost on record is counted under the graph, never drawn at \u00a30.'] ] },
         { h: 'The graph, for one listing', rows: [
           ['The line', 'Starts at the listing\u2019s <b>profit for one order before ads</b> and falls <b>\u00a31 for every \u00a31 of ads</b> spent to win one order. Where it meets \u00a30 is break-even; past it the line is red.'],
           ['The rule', 'The most a listing can spend on ads for one order is the profit it makes before ads.'],

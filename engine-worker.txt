@@ -35862,20 +35862,23 @@ function pagOutSum(list, left) {
        lost_sold  sold, and its orders' true profit after refunds and every ad (with its VAT) ended under nought (lose_n listings)
        lost_idle  spent on ads and no order of it was processed: the ads with their VAT (idle_n listings)
      kept = what the other listings kept (keep_n). kept - lost = the true profit left, the same figure as Sold listings ROAS.
+   top = the ten listings of the account that lost most in the period, for the list under the graph.
    wait = orders of the period not bought yet; nocost = listings whose profit is not known: counted, never guessed. */
 function pagLossSum(rows, calc) {
   const by = {};
   for (const r of (rows || [])) {
     if (pagLeftOut(r.account)) continue;
     const sold = pagN(r.units) > 0, spend = pagN(r.spend), a = String(r.account || '') || 'No account';
-    const t = by[a] = by[a] || { lost_sold: 0, lost_idle: 0, kept: 0, lose_n: 0, idle_n: 0, keep_n: 0, wait: 0, nocost: 0, orders: 0 };
+    const t = by[a] = by[a] || { lost_sold: 0, lost_idle: 0, kept: 0, lose_n: 0, idle_n: 0, keep_n: 0, wait: 0, nocost: 0, orders: 0, top: [] };
     t.wait += pagN((r.out_n || {}).wait) + pagN((r.out_n || {}).nosheet);
-    if (!sold) { if (spend > 0.004) { t.idle_n++; t.lost_idle += pagR2(spend * PAGD_VAT); } continue; }
+    const cost = pagR2(spend * PAGD_VAT), put = (lost, units) => t.top.push({ id: String(r.item_id), title: String(r.title || '').slice(0, 90), image: String(r.image || ''), lost: pagR2(lost), ads: cost, units });
+    if (!sold) { if (spend > 0.004) { t.idle_n++; t.lost_idle += cost; put(cost, 0); } continue; }
     const d = pagDayRow(r, (calc || {})[String(r.item_id)] || null); t.orders += d.orders;
     if (d.keep === null) { t.nocost++; continue; }
-    if (d.keep < -0.004) { t.lose_n++; t.lost_sold -= d.keep; } else { t.keep_n++; t.kept += d.keep; }
+    if (d.keep < -0.004) { t.lose_n++; t.lost_sold -= d.keep; put(-d.keep, d.units); } else { t.keep_n++; t.kept += d.keep; }
   }
   for (const a of Object.keys(by)) for (const k of ['lost_sold', 'lost_idle', 'kept']) by[a][k] = pagR2(by[a][k]);
+  for (const a of Object.keys(by)) by[a].top = by[a].top.sort((x, y) => y.lost - x.lost).slice(0, 10);
   return by;
 }
 /* the periods to draw, oldest first. Ad spend is on record from PAG_ADS_FROM, so nothing before it can be judged: that month is
@@ -36751,7 +36754,7 @@ async function pagSoldDays(ctx, w, plain) {
 /* one period's losses, kept as sums only. A late refund or a cost typed late can still move a recent period, so a month that
    ended in the last 45 days is read again after three hours, an older one after two days, the running one after 30 minutes. */
 async function pagLossOne(ctx, x, calc) {
-  const today = ukDate(''), old = adtAddDays(x.to, 45) < today, ttl = !x.done ? 1800000 : old ? 172800000 : 10800000, key = 'pag:loss:v1:' + x.from + ':' + x.to;
+  const today = ukDate(''), old = adtAddDays(x.to, 45) < today, ttl = !x.done ? 1800000 : old ? 172800000 : 10800000, key = 'pag:loss:v2:' + x.from + ':' + x.to;
   const v = await portalKvMemo(ctx.env, key, ttl, async () => {
     const D = await pagSoldDays(ctx, { from: x.from, to: x.to, includes_today: false }, true);
     return { at: D.at, by: pagLossSum(D.rows, await calc()) };
@@ -56182,7 +56185,7 @@ const ROUTES = {
     auth: 'any', fn: async (p, ctx) => {
       if (!pagCanSee(ctx.user)) throw new AuthError('auth');
       const by = String((p && p.by) || '') === 'week' ? 'week' : 'month';
-      const periods = await pagKeepAlive(ctx, memo('pag:losses:' + by + ':' + ukDate(''), 300000, () => pagLosses(ctx, by)));
+      const periods = await pagKeepAlive(ctx, memo('pag:losses:v2:' + by + ':' + ukDate(''), 300000, () => pagLosses(ctx, by)));
       return { by, periods, ads_from: PAG_ADS_FROM, left_out: PAGD_LEFT_OUT.slice() };
     },
   },

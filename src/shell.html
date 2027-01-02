@@ -2590,7 +2590,7 @@ function adtProductCell(r, opts){
   h += '<div class="adt-pc-m">' + (id ? '<span class="adt-pc-id">' + esc(id) + '</span>' : '') +
        (r.account ? '<span class="adt-pc-a">' + esc(r.account) + '</span>' : '') +
        (/^\d{9,13}$/.test(id) ? '<a class="adt-pc-e" href="https://www.ebay.co.uk/itm/' + esc(id) + '" target="_blank" rel="noopener" title="open on eBay">eBay ↗</a>' : '') +
-       (open ? '<a class="adt-pc-e" href="#adtoolProduct/' + esc(id) + '" target="_blank" rel="noopener" title="open this listing\'s Product history in a new tab">History ↗</a>' : '') +
+       (open ? '<a class="adt-pc-e" href="#adtoolProduct/' + esc(id) + '" title="open this listing\'s Product history here">History <i class="ph-c">▾</i></a>' : '') +
        /* 30 Dec 2026 (owner): the profit-per-order-after-ads line beside every product, Management only (PAG draws nothing for anyone else) */
        (opts.pag !== false && window.PAG ? window.PAG.chip(id) : '') +
        '</div></div></div>';

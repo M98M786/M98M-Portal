@@ -6397,7 +6397,8 @@ function run(argv) {
     /* and that block is the second row under the listing, the one patternBlock fills */
     /* 2 Nov: the table gained the Campaign column, so the block under the row spans eleven */
     const where = /<tr class="pkt-sub2"><td colspan="11">' \+ patternBlock\(r, s\)/.test(pkSrc);
-    const link = /href="#adtoolProduct\/' \+ esc\(id\) \+ '" target="_blank" rel="noopener"/.test(pkSrc) && /the full Product history/.test(pkSrc);
+    /* 2 Jan 2027 (owner): the history opens under the row, on this page, so the link no longer opens a tab */
+    const link = /href="#adtoolProduct\/' \+ esc\(id\) \+ '"'/.test(pkSrc) && !/adtoolProduct\/[^\n]*_blank/.test(pkSrc) && /the full Product history/.test(pkSrc);
     /* this file's own prefix throughout, and not one class borrowed from Product history's file */
     const prefix = /'\.pkt-per\{/.test(pkSrc) && /'\.pkt-moving\{/.test(pkSrc) && /'\.pkt-open\{/.test(pkSrc) && !/\.at-tbl/.test(pkSrc) && !/\.at-src/.test(pkSrc);
     return first && once && where && link && prefix;
@@ -6525,7 +6526,8 @@ function run(argv) {
     /* the listing cell stays the shared product cell, which is what carries the title, the item id,
        the account and the two links the owner asked for */
     const cell = /\{ key: 'listing', label: 'Listing', cell: function \(r\) \{ return adtProductCell\(r\); \}/.test(cpcSrc);
-    const link = /href="#adtoolProduct\/' \+ esc\(id\) \+ '" target="_blank" rel="noopener"/.test(cpcSrc) && /the full Product history/.test(cpcSrc);
+    /* 2 Jan 2027 (owner): the history opens under the row, on this page, so the link no longer opens a tab */
+    const link = /href="#adtoolProduct\/' \+ esc\(id\) \+ '"'/.test(cpcSrc) && !/adtoolProduct\/[^\n]*_blank/.test(cpcSrc) && /the full Product history/.test(cpcSrc);
     /* this page's own prefix throughout: not one class borrowed from the Peak page or from Product
        history, and every class it draws with is defined in its own sheet */
     const prefix = !/pkt-/.test(cpcSrc) && !/\bat-tbl|\bat-src/.test(cpcSrc) && /'\.cpc-per\{/.test(cpcSrc) && /'\.cpc-moving\{/.test(cpcSrc) &&
@@ -9112,7 +9114,8 @@ function run(argv) {
     let polls = true;
     for (const f of files) { const s = readFile('frontend/' + f); for (const m of s.matchAll(/adtPoll\('[A-Za-z]+', (\d+),/g)) if (Number(m[1]) > 300000) polls = false; }
     const pv = readFile('frontend/view-adtool-product.js');
-    const prod = /adtPoll\('atBody', 300000, function \(\) \{ return load\(AT\.item, true\); \}\);/.test(pv) && /function load\(id, quiet\) \{/.test(pv) && /if \(!quiet\) \$\('atBody'\)\.innerHTML = /.test(pv) &&
+    /* 2 Jan 2027: every drawn history (the page, each drop-down) polls under its own body id */
+    const prod = /adtPoll\(BODY, 300000, function \(\) \{ return load\(AT\.item, true\); \}\);/.test(pv) && /function load\(id, quiet\) \{/.test(pv) && /if \(!quiet\) \$\('atBody'\)\.innerHTML = /.test(pv) && /function page\(ROOT, BODY\) \{/.test(pv) &&
       /adtFreshTag\(D\.fresh_today\)/.test(pv) && /finished days: /.test(pv);
     const ttl = src.slice(src.indexOf('const ADTOOL_KV_TTL_MS = {'), src.indexOf('};', src.indexOf('const ADTOOL_KV_TTL_MS = {')));
     let memos = true; for (const m of ttl.matchAll(/adtool[A-Za-z]+: (\d+)/g)) if (Number(m[1]) > 300000) memos = false;

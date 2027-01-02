@@ -136,7 +136,7 @@
           (fl.changes_30d ? '<span class="sp-tag warn">cost moved ' + spN(fl.changes_30d) + '× in 30 days</span>' : '') +
         '</div>' +
       '</div>' +
-      '<div style="min-width:170px"><a class="minibtn" style="display:inline-block;text-decoration:none" href="#adtoolProduct/' + esc(spS(it.item_id)) + '" data-adt-open="' + esc(spS(it.item_id)) + '">Product history ↗</a></div>' +
+      '<div style="min-width:170px"><a class="minibtn" style="display:inline-block;text-decoration:none" href="#adtoolProduct/' + esc(spS(it.item_id)) + '" data-adt-open="' + esc(spS(it.item_id)) + '">Product history <i class="ph-c">▾</i></a></div>' +
     '</div>';
 
     h += '<div class="sp-grid">';

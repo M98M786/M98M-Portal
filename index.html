@@ -1140,7 +1140,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270102-0231';
+var BUILD = '20270102-0256';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -4846,7 +4846,7 @@ VIEW_CSS.push(
   }
   function acDetailHtml(id, o) {
     var e = AC_DET[id];
-    var open = '<a class="ac-dopen" href="#adtoolProduct/' + esc(id) + '" target="_blank" rel="noopener">the full Product history \u2197</a>';
+    var open = '<a class="ac-dopen" href="#adtoolProduct/' + esc(id) + '" >the full Product history <i class="ph-c">\u25be</i></a>';
     var intro = o && o.intro ? o.intro : 'This row is red: \u00a33+ spent today with no order. Its Product history, in the page\u2019s own order:';
     var acts = o && o.acts ? o.acts : '';
     var top = '<div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin:0 0 6px"><span class="ac-dsub" style="margin:0">' + intro + '</span>' + open + '</div>' + acts;
@@ -4977,11 +4977,11 @@ VIEW_CSS.push(
     var img = typeof safeUrl === 'function' ? safeUrl(r.image) : '';
     var pic = img ? '<img class="adt-pc-img" src="' + esc(img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<span class="adt-pc-img adt-pc-none" aria-hidden="true">\ud83d\udce6</span>';
     return '<div class="ac-item">' + pic + '<div>' + (known
-          ? '<a href="#adtoolProduct/' + esc(id) + '" target="_blank" rel="noopener" style="color:inherit" title="open this listing\u2019s Product history in a new tab">' + title + '</a>'
+          ? '<a href="#adtoolProduct/' + esc(id) + '" style="color:inherit" title="open this listing\u2019s Product history here">' + title + '</a>'
           : title) +
           '<div class="mono" style="font-size:9.5px;color:var(--text-3)">' + esc(id) + ' \u00b7 ' + esc(String(r.account)) +
           (known ? ' \u00b7 <a class="ac-eb" href="https://www.ebay.co.uk/itm/' + esc(id) + '" target="_blank" rel="noopener noreferrer" title="open on eBay">eBay \u2197</a>' +
-            ' \u00b7 <a class="ac-eb" href="#adtoolProduct/' + esc(id) + '" target="_blank" rel="noopener" title="open this listing\u2019s Product history in a new tab">History \u2197</a>' : '') +
+            ' \u00b7 <a class="ac-eb" href="#adtoolProduct/' + esc(id) + '" title="open this listing\u2019s Product history here">History <i class="ph-c">\u25be</i></a>' : '') +
           (known && window.PAG ? window.PAG.chip(id) : '') +
           (r.waste ? ' \u00b7 <b style="color:var(--bad)">\u00a33+ TODAY, NO ORDER \u2014 PAUSE OR FIX</b>'
             : acFocusLine() && acUnderRoas(r, acFocusLine()) ? ' \u00b7 <b style="color:var(--bad)">ROAS UNDER ' + acFocusLine() + '\u00d7 \u2014 FIX OR PAUSE</b>' : '') + '</div>' +
@@ -7307,8 +7307,8 @@ VIEW_CSS.push(
   function periodsBlock(r) {
     var id = String((r && r.item_id) || ''), P = r && r.periods;
     var h = '<div class="cpc-per"><div class="cpc-perhead"><span class="cpc-perk">By period</span>' +
-      (id ? '<a class="cpc-open" href="#adtoolProduct/' + esc(id) + '" target="_blank" rel="noopener"' +
-        ' title="open this listing&#39;s full Product history in a new tab">the full Product history ↗</a>' : '') +
+      (id ? '<a class="cpc-open" href="#adtoolProduct/' + esc(id) + '"' +
+        ' title="open this listing&#39;s full Product history here">the full Product history <i class="ph-c">▾</i></a>' : '') +
       '</div>';
     if (!P || typeof P !== 'object') {
       return h + '<div class="cpc-sm2">This answer carries no figures by period for this listing, so none is shown.</div></div>';
@@ -8758,8 +8758,8 @@ VIEW_CSS.push(
   function periodsBlock(it) {
     var id = String((it && it.item_id) || ''), P = it && it.periods;
     var h = '<div class="wla-per"><div class="wla-perhead"><span class="wla-dayk">By period</span>' +
-      (id ? '<a class="wla-open" href="#adtoolProduct/' + esc(id) + '" target="_blank" rel="noopener"' +
-        ' title="open this listing&#39;s full Product history in a new tab">the full Product history ↗</a>' : '') +
+      (id ? '<a class="wla-open" href="#adtoolProduct/' + esc(id) + '"' +
+        ' title="open this listing&#39;s full Product history here">the full Product history <i class="ph-c">▾</i></a>' : '') +
       '</div>';
     if (!P || typeof P !== 'object') {
       return h + '<div class="wla-sub2">This answer carries no figures by period for this listing, so none is shown.</div></div>';
@@ -9913,7 +9913,7 @@ VIEW_CSS.push(
           (pairs.length ? moLine('Numbers', '<div class="mo-nums">' + pairs.map(function (x) { return '<span class="n">' + esc(x[0]) + ' <b>' + esc(x[1]) + '</b></span>'; }).join('') + '</div>') : '') +
           moLine('What to do', esc(doit || 'review the listing')) +
           moLine('Urgency', '<span class="mo-urg ' + esc(urg) + '">' + esc(urg) + '</span> ' + esc(urgencyText(urg)) + ' · open ' + esc(openText(a)) + (a.acknowledged_by ? ' · acknowledged by ' + esc(a.acknowledged_by) : '') + (a.snoozed_until ? ' · snoozed to ' + esc(String(a.snoozed_until).slice(0, 10)) : '')) +
-          '<div class="btns">' + (a.item_id ? '<button data-open="' + esc(a.item_id) + '">Open listing</button>' : '') + '<button data-snooze="' + esc(a.alert_id) + '">Snooze 3 d</button><button data-ack="' + esc(a.alert_id) + '">Acknowledge</button></div></div>';
+          '<div class="btns">' + (a.item_id ? '<button data-ph="' + esc(String(a.item_id).replace(/\D/g, '')) + '">Product history <i class="ph-c">\u25be</i></button>' : '') + '<button data-snooze="' + esc(a.alert_id) + '">Snooze 3 d</button><button data-ack="' + esc(a.alert_id) + '">Acknowledge</button></div></div>';
       }).join('') : '<div class="an-empty">No open alerts in this filter.</div>') + '</div>';
       h += '<div class="an-panel"><h3>Every check</h3><div class="an-sub">' + ((STATE.user && (STATE.user.super || ['Management', 'Ops Head'].indexOf(STATE.user.role) >= 0)) ? 'Management can turn a check off. It stops firing and its open alerts clear on the next run.' : 'Management can turn checks on and off.') + '</div><table class="an-tbl"><thead><tr><th>Fires when</th><th>Why it matters</th><th>Severity</th><th class="r">Waits before firing again</th><th>What to do</th><th>State</th></tr></thead><tbody>' + D.rules.map(function (r) { return '<tr><td>' + esc(r.text) + '</td><td>' + esc(r.why_matters || r.why || '—') + '</td><td>' + esc(r.sev) + '</td><td class="r">' + r.cool + ' d</td><td>' + esc(r.action) + '</td><td>' + ((STATE.user && (STATE.user.super || ['Management', 'Ops Head'].indexOf(STATE.user.role) >= 0)) ? '<button class="an-btn" style="padding:3px 8px;font-size:11px" data-rule="' + esc(r.rule_id) + '" data-en="' + (r.enabled ? 0 : 1) + '">' + (r.enabled ? 'on' : 'off') + '</button>' : (r.enabled ? 'on' : 'off')) + '</td></tr>'; }).join('') + '</tbody></table></div>';
       h += '<div class="an-panel"><h3>History</h3><table class="an-tbl"><thead><tr><th>Check</th><th>Where</th><th>Fired</th><th>Cleared</th><th>Acknowledged</th></tr></thead><tbody>' + (D.history.length ? D.history.map(function (a) { return '<tr><td>' + esc(a.what || ruleText[a.rule || a.rule_id] || 'a check') + '</td><td>' + esc(a.item_id || a.account || '') + '</td><td>' + esc(String(a.fired_at).slice(0, 16)) + '</td><td>' + esc(String(a.cleared_at || '').slice(0, 16) || '—') + '</td><td>' + esc(a.acknowledged_by || '—') + '</td></tr>'; }).join('') : '<tr><td colspan="5" class="an-empty">nothing yet</td></tr>') + '</tbody></table></div>';
@@ -9923,10 +9923,7 @@ VIEW_CSS.push(
       var wire = function (attr, fn) { var ns = document.querySelectorAll('[' + attr + ']'); for (var j = 0; j < ns.length; j++) ns[j].onclick = function () { fn(this.getAttribute(attr), this); }; };
       wire('data-ack', function (id) { api('adtoolAlerts', { op: 'ack', alert_id: id }).then(function () { toast('Acknowledged'); loadAlerts(); }).catch(function (e) { toast(e.message); }); });
       wire('data-snooze', function (id) { api('adtoolAlerts', { op: 'snooze', alert_id: id }).then(function () { toast('Snoozed 3 days'); loadAlerts(); }).catch(function (e) { toast(e.message); }); });
-      /* 28 Oct, rule 3 of the spec: the item travels in the HASH and nowhere else. This was the last
-         place in the portal that stashed it in localStorage, which is what made a second tab open on
-         whichever listing the first tab had opened last. */
-      wire('data-open', function (id) { location.hash = 'adtoolProduct/' + String(id || '').replace(/\D/g, ''); });
+      /* 2 Jan 2027: the history opens under its own alert (data-ph, view-adtool-product.js) */
       wire('data-rule', function (rid, el) { api('adtoolAlerts', { op: 'rule', rule_id: rid, enabled: Number(el.getAttribute('data-en')) }).then(function () { toast('Check turned ' + (Number(el.getAttribute('data-en')) ? 'on' : 'off')); loadAlerts(); }).catch(function (e) { toast(e.message); }); });
     }).catch(function (e) { fail('moAl', e); });
   }
@@ -12283,8 +12280,8 @@ VIEW_CSS.push(
   function periodsBlock(r) {
     var id = String(r.item_id || ''), P = r.periods;
     var h = '<div class="pkt-per"><div class="pkt-perhead"><span class="pkt-dayk">By period</span>' +
-      (id ? '<a class="pkt-open" href="#adtoolProduct/' + esc(id) + '" target="_blank" rel="noopener"' +
-        ' title="open this listing&#39;s full Product history in a new tab">the full Product history ↗</a>' : '') +
+      (id ? '<a class="pkt-open" href="#adtoolProduct/' + esc(id) + '"' +
+        ' title="open this listing&#39;s full Product history here">the full Product history <i class="ph-c">▾</i></a>' : '') +
       '</div>';
     if (!P || typeof P !== 'object') {
       return h + '<div class="pkt-sm2">This answer carries no figures by period for this listing, so none is shown.</div></div>';
@@ -14013,6 +14010,14 @@ VIEW_CSS.push(
  * No forecast anywhere: the spec removes sales forecasting from the whole portal, this page's
  * forecast band included. */
 (function () {
+  var DAILY_LIVE = [], LOADING = null;   /* every chart drawn, so a window resize lays its rows again; the chart library, asked for once */
+  /* 2 Jan 2027: THE PAGE IS DRAWN ANY NUMBER OF TIMES. The owner: "when I click a product's history, open it right there, in a
+     drop-down, with all its details; do not send me to another page, it breaks the rhythm". One copy of this function is one
+     drawn history with its own state: the Product history page is one (BODY 'atBody'), every drop-down is another.
+     ROOT() = the element it lives in; nothing in here may look anything up outside it. */
+  function page(ROOT, BODY) {
+  var MAIN = BODY === 'atBody';
+  var $ = function (id) { var r = ROOT(); return r ? r.querySelector('#' + (id === 'atBody' ? BODY : id)) : null; };
   /* `pattern` is THE WINDOW THE READER CHOSE for the four pattern blocks (owner, 9 Nov: "I need time
      slots of all time; weekly profile of all time; hour x weekday of all time; need best dates of the
      month with proper dates, and date selection option of month and week"). All time is the default
@@ -14031,7 +14036,7 @@ VIEW_CSS.push(
   var DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   var SLOTS = ['Night 00–06', 'Morning 06–12', 'Afternoon 12–17', 'Evening 17–24'];
 
-  VIEW_CSS.push(
+  if (MAIN) VIEW_CSS.push(
     '.at-wrap{max-width:1240px}' +
     '.at-search{display:flex;gap:8px;align-items:center;margin:8px 0 14px;flex-wrap:wrap}' +
     '.at-search input{flex:1 1 320px;min-width:200px;background:var(--panel);border:1px solid var(--gold-line);color:var(--text);border-radius:10px;padding:10px 12px;font:inherit;font-size:14px}' +
@@ -14289,13 +14294,13 @@ VIEW_CSS.push(
 
   function loadECharts() {
     if (window.echarts) return Promise.resolve(window.echarts);
-    if (AT.loading) return AT.loading;
-    AT.loading = new Promise(function (resolve, reject) {
+    if (LOADING) return LOADING;
+    LOADING = new Promise(function (resolve, reject) {
       var s = document.createElement('script'); s.src = 'assets/echarts.min.js'; s.async = true;
-      s.onload = function () { resolve(window.echarts); }; s.onerror = function () { reject(new Error('The chart library did not load.')); };
+      s.onload = function () { resolve(window.echarts); }; s.onerror = function () { LOADING = null; reject(new Error('The chart library did not load.')); };
       document.head.appendChild(s);
     });
-    return AT.loading;
+    return LOADING;
   }
   /* Every other graph in the portal shows its figures on the chart; these showed a shape and hid the
      number in a tooltip. ECharts drops any label that would collide with its neighbour, so a dense
@@ -14312,16 +14317,16 @@ VIEW_CSS.push(
       yAxis: { type: 'value', splitLine: { lineStyle: { color: GRID } }, axisLabel: { color: '#66707c', fontSize: 10 } } }, extra || {});
   }
   function mount(id, option) {
-    var el = document.getElementById(id); if (!el || !window.echarts) return;
+    var el = $(id); if (!el || !window.echarts) return;
     var c = window.echarts.getInstanceByDom(el) || window.echarts.init(el, null, { renderer: 'canvas' });
     c.setOption(option, true); AT.charts.push(c);
   }
 
-  VIEWS.adtoolProduct = {
+  if (MAIN) VIEWS.adtoolProduct = {
     label: 'Product history', hidden: true, order: 95, roles: ROLES,
     icon: '<path d="M4 19V5"/><path d="M4 19h16"/><path d="M7 15l4-5 3 3 5-7"/>',
     render: function () {
-      return '<div class="at-wrap">' +
+      return '<div class="at-wrap at-main">' +
         adtHgroup('Product history', 'One listing\'s spend, sales and profit, day by day since our figures begin', 'atFresh') +
         /* data-nodraft: the shell's draft keeper holds unsaved typing and puts it back when a page
            re-opens. A search box is not unsaved work — without this, opening a bare #adtoolProduct
@@ -14370,7 +14375,7 @@ VIEW_CSS.push(
       if (!rows.length) { $('atBody').innerHTML = '<div class="at-empty">No listing matches “' + esc(q) + '”.</div>'; return; }
       $('atBody').innerHTML = '<div class="at-panel"><h3>Matches</h3><table class="at-tbl"><thead><tr><th>Listing</th><th class="r">Price</th><th>Last ad day</th></tr></thead><tbody>' +
         rows.map(function (r) { return '<tr><td>' + adtProductCell(r) + '</td><td class="r">' + gbp(r.price) + '</td><td>' + esc(r.last_ad_day || '—') + '</td></tr>'; }).join('') + '</tbody></table></div>';
-    }).catch(function (e) { $('atBody').innerHTML = '<div class="at-empty">' + esc(e.message || 'The search could not run.') + '</div>'; });
+    }).catch(function (e) { if ($('atBody')) $('atBody').innerHTML = '<div class="at-empty">' + esc(e.message || 'The search could not run.') + '</div>'; });
   }
 
   /* 10 Nov (owner: every advertising figure up to date every five minutes). A quiet reload re-reads the
@@ -14384,12 +14389,12 @@ VIEW_CSS.push(
     if (!quiet) $('atBody').innerHTML = '<div class="at-empty">Loading ' + esc(id) + '…</div>';
     var t0 = Date.now();
     return Promise.all([api('adtoolListing', { item_id: id, pattern: AT.pattern }), loadECharts().catch(function () { return null; })]).then(function (res) {
-      if (quiet && AT.item !== id) return;                  /* the reader moved to another listing meanwhile */
+      if (AT.item !== id || !$('atBody')) return;                  /* the reader moved to another listing meanwhile */
       AT.data = res[0]; AT.ms = Date.now() - t0;
       draw();
       ebayFollowUp(id, 0);
-      if (!quiet) adtPoll('atBody', 300000, function () { return load(AT.item, true); });
-    }).catch(function (e) { if (!quiet) $('atBody').innerHTML = '<div class="at-panel"><h3>Not available</h3><div class="at-sub">' + esc(e.message || 'This listing could not load.') + '</div></div>'; if (quiet) throw e; });
+      if (!quiet) adtPoll(BODY, 300000, function () { return load(AT.item, true); });
+    }).catch(function (e) { if (!quiet && AT.item === id && $('atBody')) $('atBody').innerHTML = '<div class="at-panel"><h3>Not available</h3><div class="at-sub">' + esc(e.message || 'This listing could not load.') + '</div></div>'; if (quiet) throw e; });
   }
 
   /* 22 Nov: THE FOLLOW-UP. The engine answers the page from what it holds and asks eBay behind it; while its
@@ -14790,9 +14795,9 @@ VIEW_CSS.push(
     h += '<div class="at-note" style="margin-top:4px">Computed ' + esc(String(D.computed_at).slice(11, 19)) + ' UTC · ' + esc(D.source) + ' · ' + D.sample_size + ' listing-days of data · answered in ' + AT.ms + ' ms' + workedOut(D) + '</div>';
     $('atBody').innerHTML = h;
     if (window.MKT_BOX) { window.MKT_BOX.sync($('atBody')); }
-    var dtabs = document.querySelectorAll('.at-dtabs button');
+    var dtabs = ROOT().querySelectorAll('.at-dtabs button');
     for (var di = 0; di < dtabs.length; di++) dtabs[di].onclick = function () { AT.dmode = this.getAttribute('data-dmode') || 'day'; for (var dj = 0; dj < dtabs.length; dj++) dtabs[dj].classList.toggle('on', dtabs[dj] === this); drawDaily(); };
-    var tabs = document.querySelectorAll('.at-tabs:not(.at-dtabs) button');
+    var tabs = ROOT().querySelectorAll('.at-tabs:not(.at-dtabs) button');
     for (var i = 0; i < tabs.length; i++) tabs[i].onclick = function () { AT.tab = this.getAttribute('data-tab'); for (var j = 0; j < tabs.length; j++) tabs[j].classList.toggle('on', tabs[j] === this); drawWM(); };
     $('atNoteBtn').onclick = function () {
       var n = $('atNote').value.trim(); if (!n) return;
@@ -14945,7 +14950,6 @@ VIEW_CSS.push(
      chart into ANY element from a listing's day rows; this page calls it for its own panel and the
      command centre calls it for every red row's box, through window.ADT_DAILY. One function, so the
      two can never drift apart. */
-  var DAILY_LIVE = [];   /* every chart drawn, so a window resize lays its rows again */
   function drawDailyInto(el, days, mode) {
     if (!el || !window.echarts) return;
     mode = mode || 'day';
@@ -15002,7 +15006,7 @@ VIEW_CSS.push(
     DAILY_LIVE.push({ el: el, redraw: function () { drawDailyInto(el, days, mode); } });
     return inst;
   }
-  (function () {
+  if (MAIN) (function () {
     var tmr = null;
     window.addEventListener('resize', function () {
       clearTimeout(tmr);
@@ -15013,7 +15017,7 @@ VIEW_CSS.push(
   function dailyTabsHtml(mode, extraClass) {
     return '<div class="at-tabs at-dtabs' + (extraClass ? ' ' + extraClass : '') + '">' + [['day', 'Day by day'], ['week7', 'One week'], ['lastweek', 'Last week'], ['week', 'Week by week'], ['month', 'Month by month']].map(function (t) { return '<button data-dmode="' + t[0] + '" class="' + ((mode || 'day') === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>';
   }
-  window.ADT_DAILY = { draw: drawDailyInto, tabs: dailyTabsHtml, rows: dailyRows, ensure: loadECharts, withToday: daysWithToday,
+  if (MAIN) window.ADT_DAILY = { draw: drawDailyInto, tabs: dailyTabsHtml, rows: dailyRows, ensure: loadECharts, withToday: daysWithToday,
     sub: 'Units sold (green), ad spend (red) and the average ad spend (white): day by day with a 7-day average \u2014 all days, the last seven (One week) or the previous Monday-to-Sunday week (Last week) \u2014 or summed by week or by month with the average per day.' };
   /* 28 Nov (owner): "why are the graphs for all listings not updated?" — the day rows are finished days
      only, so the chart stopped at yesterday all day. Today's bar is the By period table's own Today so
@@ -15031,7 +15035,7 @@ VIEW_CSS.push(
     days.push({ day: today, spend: isFinite(sp) ? sp : 0, units: isFinite(un) ? un : 0, live: true });
     return days;
   }
-  function drawDaily() { drawDailyInto(document.getElementById('atDaily'), daysWithToday(AT.data), AT.dmode || 'day'); }
+  function drawDaily() { drawDailyInto($('atDaily'), daysWithToday(AT.data), AT.dmode || 'day'); }
   /* 20 Nov (owner: "rather than a line showing profit, show it as a bar graph in green"): profit is the
      third bar of each week or month, green, on its own £ scale on the right, with the figure on the
      bar. A week that lost money is a bar below the line, drawn red so a loss never reads as a gain;
@@ -15057,7 +15061,7 @@ VIEW_CSS.push(
     var longest = Math.max.apply(null, [0].concat(profit.map(function (v) { return moneyS(v).length; })));
     var rowH = upright ? (longest >= 8 ? 50 : 40) : 16, legendH = 26;
     var top = legendH + rowH + 16 * 2 + 10;
-    var el = document.getElementById('atWM');
+    var el = $('atWM');
     if (el) { el.style.height = (top + 200) + 'px'; }
     var FONT = '700 9px Instrument Sans, system-ui, sans-serif';
     mount('atWM', chartBase({ grid: { left: 70, right: 54, top: top, bottom: 28 }, xAxis: { type: 'category', data: rows.map(function (r) { return r[key]; }), axisLine: { lineStyle: { color: ZERO } }, axisTick: { show: false }, axisLabel: { color: '#66707c', fontSize: 10, interval: 0 } }, legend: BAR_LEGEND,
@@ -15087,6 +15091,122 @@ VIEW_CSS.push(
     DAILY_LIVE = DAILY_LIVE.filter(function (d) { return d.el !== el && document.body.contains(d.el); });
     DAILY_LIVE.push({ el: el, redraw: drawWM });
   }
+  return { load: load, end: function () { AT.item = ''; adtPollStop(BODY); } };
+  }
+  page(function () { return document.querySelector('.at-main'); }, 'atBody');
+
+  /* ═══ PRODUCT HISTORY IN PLACE (owner, 2 Jan 2027: "wherever there is a history button, show it in a drop-down box there and
+     then, in every part of the portal"). ONE listener for the whole portal: a press on any link to #adtoolProduct/<item id>, or
+     on anything carrying data-ph="<item id>", opens the full Product history under its own row or card; a second press closes
+     it. A page needs no code for it, it only prints the link. Ctrl/Cmd/Shift and the middle button still open a tab of their
+     own, and a link marked data-ph-full goes to the page itself. The Engine decides who may read, exactly as on the page.
+     A page that redraws itself (a live board, a changed sort) throws the box out with its old rows: it is put back under the
+     same listing in the same moment, with its state, charts and scroll as they were. CSS prefix ph-. */
+  VIEW_CSS.push(
+    '.ph{box-sizing:border-box;margin:8px 0 12px;padding:12px 14px;border:1px solid var(--gold-a);border-radius:13px;background:linear-gradient(rgba(233,169,60,.05),rgba(233,169,60,.05)),var(--bg0);color:var(--text);font-size:13.5px;font-weight:400;line-height:1.5;text-align:left;white-space:normal;text-transform:none;letter-spacing:normal;cursor:default;min-width:0;overflow:hidden}' +
+    '.ph-tr>td{padding:0 12px!important;background:transparent!important;border-top:0!important;text-align:left}.ph-tr>td>.ph{position:sticky;left:12px}' +
+    '.ph-h{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-bottom:10px}.ph-h>b{font-size:14.5px;font-weight:800}.ph-h .ph-id{font-size:11.5px;color:var(--text-3)}.ph-h .ph-r{margin-left:auto;display:flex;gap:10px;align-items:center}.ph-h a{font-size:11.5px;color:var(--text-3);text-decoration:none}.ph-h a:hover{color:var(--gold-a)}' +
+    '.ph .at-panel:last-child{margin-bottom:0}.ph-c{display:inline-block;font-style:normal;font-size:1.35em;line-height:.7;transition:transform .18s ease}.ph-on .ph-c{transform:rotate(180deg)}a.ph-on,button.ph-on{color:var(--gold-a)!important}');
+  var OPEN = [], SEQ = 0, LAST_TOP = 0, SEL = 'a[href^="#adtoolProduct/"],[data-ph]';
+  function idOf(a) { var m = /^#adtoolProduct\/(\d{9,13})$/.exec(a.getAttribute('href') || ''); return m ? m[1] : /^\d{9,13}$/.test(a.getAttribute('data-ph') || '') ? a.getAttribute('data-ph') : ''; }
+  function links(id) { return Array.prototype.filter.call(document.querySelectorAll('a[href="#adtoolProduct/' + id + '"],[data-ph="' + id + '"]'), function (a) { return !a.hasAttribute('data-ph-full') && !a.closest('.ph'); }); }
+  function pane() { return document.getElementById('mainView') || document.body; }
+  /* how many different listings stand in this element's children: two or more = a list of cards, else it is one card's own layout */
+  function isList(p) { var seen = {}, n = 0; for (var i = 0; i < p.children.length && n < 2; i++) { var c = p.children[i], a = c.classList.contains('ph') ? null : c.matches(SEL) ? c : c.querySelector(SEL), id = a ? idOf(a) : ''; if (id && !seen[id]) { seen[id] = 1; n++; } } return n > 1; }
+  /* WHERE THE BOX GOES: under the table row, or under the card, the first place wide enough to read it in */
+  function place(a) {
+    var need = Math.min(620, pane().clientWidth * 0.7), el = a.closest('[data-ph-after]');
+    if (el) { return { after: el }; }
+    el = a;
+    for (var hop = 0; hop < 40; hop++) {
+      var cell = el.closest('td,th'), tr = cell && cell.parentElement, tb = tr && tr.closest('table');
+      if (tb && !el.contains(tb)) {
+        var wrap = tb.parentElement;
+        if (Math.max(tb.offsetWidth, wrap ? wrap.clientWidth : 0) >= need || !wrap) { return { after: tr, row: tr, table: tb }; }
+        el = tb;
+      }
+      var p = el.parentElement; if (!p || p === document.body || p === pane()) { return { after: el }; }
+      var d = getComputedStyle(p).display, self = getComputedStyle(el).display, wide = p.clientWidth >= need;
+      if (wide && /^(block|flow-root|list-item)$/.test(d) && !/^inline/.test(self) && !/^(P|H[1-6]|SUMMARY|A|BUTTON|SPAN|LABEL|UL|OL)$/.test(p.tagName)) { return { after: el }; }
+      if (wide && /grid|flex/.test(d) && isList(p)) { return { after: el, full: true }; }
+      el = p;
+    }
+    return { after: el };
+  }
+  function fit(h) {
+    var box = h.box; if (!h.row) { return; }
+    var tb = h.el.closest('table'); if (!tb) { return; }
+    box.style.width = '0px';
+    var w = tb.offsetWidth, n = tb.parentElement;
+    while (n && n !== document.body) { if (/auto|scroll|hidden|clip/.test(getComputedStyle(n).overflowX)) { w = Math.min(w, n.clientWidth); break; } n = n.parentElement; }
+    box.style.width = Math.max(280, w - 26) + 'px';
+  }
+  function put(h, a) {
+    var at = place(a), box = h.box, el = box;
+    if (at.row) {
+      var span = 0; Array.prototype.forEach.call(at.row.children, function (c) { span += Number(c.colSpan) || 1; });
+      el = document.createElement('tr'); el.className = 'ph-tr'; var td = document.createElement('td'); td.colSpan = Math.max(2, span); td.appendChild(box); el.appendChild(td);
+    }
+    if (h.el && h.el !== el && h.el.parentNode) { h.el.parentNode.removeChild(h.el); }
+    box.style.width = ''; box.style.gridColumn = at.full ? '1 / -1' : ''; box.style.flex = at.full ? '0 0 100%' : '';
+    h.el = el; h.row = !!at.row; h.a = a; links(h.id).forEach(function (x) { if (x === a || at.after.contains(x)) { x.classList.add('ph-on'); x.setAttribute('aria-expanded', 'true'); } });
+    at.after.parentNode.insertBefore(el, at.after.nextSibling);
+    fit(h);
+  }
+  function redraw(h) {
+    DAILY_LIVE.slice().forEach(function (d) { if (h.box.contains(d.el)) { d.redraw(); } });
+    var c = h.box.querySelector('#atHour'), i = c && window.echarts && window.echarts.getInstanceByDom(c); if (i) { i.resize(); }
+  }
+  function shut(h) {
+    OPEN = OPEN.filter(function (x) { return x !== h; });
+    h.page.end();
+    if (window.echarts) { h.box.querySelectorAll('.at-chart').forEach(function (c) { var i = window.echarts.getInstanceByDom(c); if (i) { i.dispose(); } }); }
+    DAILY_LIVE = DAILY_LIVE.filter(function (d) { return !h.box.contains(d.el); });
+    if (h.el && h.el.parentNode) { h.el.parentNode.removeChild(h.el); }
+    links(h.id).forEach(function (a) { a.classList.remove('ph-on'); a.removeAttribute('aria-expanded'); });
+    OPEN.forEach(function (x) { if (x.id === h.id && x.a) { x.a.classList.add('ph-on'); } });
+    if (!OPEN.length) { MO.disconnect(); }
+  }
+  function toggle(a, id) {
+    var at = place(a), next = at.after.nextElementSibling;
+    while (next && (next.classList.contains('ph') || next.classList.contains('ph-tr'))) {
+      var hit = OPEN.filter(function (h) { return h.el === next && h.id === id; })[0];
+      if (hit) { shut(hit); return; }
+      next = next.nextElementSibling;
+    }
+    var n = ++SEQ, box = document.createElement('div'); box.className = 'ph'; box.setAttribute('role', 'region'); box.setAttribute('aria-label', 'Product history of listing ' + id);
+    box.innerHTML = '<div class="ph-h"><b>Product history</b><span class="ph-id mono">' + id + '</span><span id="atFresh"></span><span class="ph-r"><a href="#adtoolProduct/' + id + '" target="_blank" rel="noopener" data-ph-full>Own page \u2197</a><button type="button" class="minibtn" data-ph-close>Close</button></span></div><div id="phb' + n + '"></div>';
+    var h = { id: id, box: box, el: null, n: links(id).indexOf(a), route: adtRoute().key, page: page(function () { return box; }, 'phb' + n), gone: 0 };
+    box.querySelector('[data-ph-close]').onclick = function () { shut(h); };
+    if (!OPEN.length) { MO.observe(document.body, { childList: true, subtree: true }); }
+    OPEN.push(h); put(h, a); h.page.load(id);
+  }
+  function check() {
+    var moved = false;
+    OPEN.slice().forEach(function (h) {
+      if (h.route !== adtRoute().key) { shut(h); return; }
+      if (h.el.isConnected && h.a.isConnected) { return; }
+      var L = h.n < 0 ? [] : links(h.id), a = L[h.n] || L[0];
+      if (!a) {
+        if (h.el.parentNode) { h.el.parentNode.removeChild(h.el); }
+        if (!h.gone) { h.gone = Date.now(); } else if (Date.now() - h.gone > 90000) { shut(h); }
+        return;
+      }
+      put(h, a); moved = true;
+      if (h.gone) { h.gone = 0; redraw(h); }
+    });
+    if (moved && Math.abs(pane().scrollTop - LAST_TOP) > 2) { pane().scrollTop = LAST_TOP; }
+  }
+  var MO = new MutationObserver(check);
+  document.addEventListener('scroll', function (e) { if (e.target === pane()) { LAST_TOP = e.target.scrollTop; } }, { capture: true, passive: true });
+  window.addEventListener('resize', function () { OPEN.forEach(function (h) { if (h.el.isConnected) { fit(h); } }); });
+  document.addEventListener('click', function (ev) {
+    if (ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || !ev.target || !ev.target.closest) { return; }
+    var a = ev.target.closest(SEL); if (!a || a.hasAttribute('data-ph-full') || a.closest('.at-main,#nav,.nav')) { return; }
+    var id = idOf(a); if (!id || !canSee(VIEWS.adtoolProduct)) { return; }
+    ev.preventDefault(); ev.stopPropagation(); LAST_TOP = pane().scrollTop; toggle(a, id);
+  }, true);
+  window.PH = { toggle: toggle, place: place, open: function () { return OPEN.length; } };
 })();
 
 /* ---------- view-adtool-pulse.js ---------- */
@@ -36405,8 +36525,11 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'On a day still open, some eBay fees have not landed, so a small gap is honest, not a bug.' ] }
       ] },
 
-    { key: 'adsCentre', label: 'Ads command centre', checked: '30 Dec 2026',
+    { key: 'adsCentre', label: 'Ads command centre', checked: '2 Jan 2027',
       detail: [
+        { h: 'Product history opens in place', rows: [
+          ['Where', 'On every page of the portal: a press on <b>History</b>, on <b>Product history</b>, or on a listing\u2019s title opens its whole history under that row or card, on the same page (owner, 2 Jan 2027). A second press, or <b>Close</b>, shuts it.'],
+          ['What it holds', 'Everything the Product history page holds: every tab, day, price, advert and note. <b>Own page</b> in its corner opens it alone in a new tab, as does Ctrl and a press.'] ] },
         { h: 'Working the board', items: [
           '<b>Red waste rows first</b> \u2014 \u00a33+ today with no order. That is the owner\u2019s rule and it outranks everything else on the page.',
           'Before pausing, open the listing\u2019s <b>Product history</b>: a listing with a dead supplier should be fixed, not just silenced.',
@@ -36541,8 +36664,11 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'Every stop, revision, fresh \u00a35 and move is written on the Ads command centre and under that listing\u2019s Product history. Pauses and resumes can be undone by Management or the Ops Head within 7 days.' ] }
       ] },
 
-    { key: 'activeListings', label: 'All Account Listings', checked: '28 Dec 2026',
+    { key: 'activeListings', label: 'All Account Listings', checked: '2 Jan 2027',
       detail: [
+        { h: 'Product history opens in place', rows: [
+          ['Where', 'On every page of the portal: a press on <b>History</b>, on <b>Product history</b>, or on a listing\u2019s title opens its whole history under that row or card, on the same page (owner, 2 Jan 2027). A second press, or <b>Close</b>, shuts it.'],
+          ['What it holds', 'Everything the Product history page holds: every tab, day, price, advert and note. <b>Own page</b> in its corner opens it alone in a new tab, as does Ctrl and a press.'] ] },
         { h: 'What to check on a listing here', items: [
           'Is it still live \u2014 ended listings are marked every 15 minutes, so a listing shown live was live within the quarter-hour.',
           'The chip speaks for the <b>row</b>, not for every figure: <b>API</b> means eBay itself listed it. The cost and supplier on an API row can still come from the workbooks.',
@@ -37000,23 +37126,29 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
 
     { key: 'profitAds', label: 'Profit after ads', checked: '2 Jan 2027',
       detail: [
-        { h: 'Losses month by month, at the top', rows: [
-          ['What it shows', 'One bar for each month (or each week, by the <b>Weeks</b> box): the money every losing listing lost in it. Each listing is judged on the whole period. An account box shows that account alone.'],
-          ['The two parts', '<b>Sold, but lost money</b>: its orders ended under \u00a30 after refunds and ads. <b>Ads spent, nothing sold</b>: the ads of a listing with no processed order.'],
+        { h: 'How the page is laid out', rows: [
+          ['The boxes first', 'The group boxes, the launch boxes, the accounts and the search stand at the top. They drive everything under them.'],
+          ['Two drop-downs', '<b>Losses month by month</b> and <b>Who makes the ad money, who loses it</b>. Both are closed until pressed, and are read only then.'],
+          ['Each listing', 'Two buttons on its row: <b>Graph</b> opens its own ad graph, <b>Product history</b> opens its full history, both under the row.'] ] },
+        { h: 'Losses month by month', rows: [
+          ['The question it answers', 'Of every \u00a31 the good listings made, how much did the losing ones lose? The large figure says it for the last finished month, beside the month before.'],
+          ['A column', 'Its height is what the good listings made. The hatched red part was lost by listings that <b>sold and still lost money</b>, the hatched amber part by listings whose <b>ads spent and sold nothing</b>, and the solid green part is what stayed. Under the \u00a30 line = the losers lost more than the good ones made.'],
+          ['A press on a column', 'Names the ten listings that lost the most in it, with what each lost, sold and spent on ads. <b>Weeks</b> shows the same week by week; an account box at the top shows that account alone.'],
           ['How a loss is worked', 'The orders\u2019 own money: 0.8 \u00d7 (sold \u2212 eBay fee \u2212 AliExpress cost paid) \u2212 refunds \u2212 every ad with its 20% VAT, as on Sold listings ROAS. Kept by the others \u2212 Lost = the true profit left.'],
-          ['More or less', 'Each finished month against the one before. \u25b2 red = losses grew, \u25bc green = they shrank. A period that is not whole is pale, with a dashed edge, and is never compared.'],
+          ['All the figures', 'A closed box under the list: every period in a table, each finished one against the one before. A period that is not whole is pale and is never compared.'],
           ['The periods', 'A month from the 1st to its last day, a week Monday to Sunday, by UK day. The running one stops at yesterday. Ad spend is on record from 13 Aug 2026, so August starts there.'],
           ['Accounts left out', 'Yaseen Bhai and Rabia Masood, until what they pay AliExpress is on record.'],
           ['How fresh', 'The running period is read again every 30 minutes, one that ended in the last 45 days every 3 hours, an older one every 2 days. A late refund can still move it.'],
-          ['Against the boxes below', 'The boxes, the map and the list use the calculator\u2019s profit over the last 30 days with ads before VAT, so their total is not the same figure.'] ] },
+          ['Against the boxes above', 'The boxes, the second graph and the list use the calculator\u2019s profit over the last 30 days with ads before VAT, so their total is not the same figure.'] ] },
         { h: 'The launch boxes', rows: [
           ['What they show', 'The group picked (it opens on Losing money after ads), split by days since launch: <b>1 week, 2 weeks, 3 weeks, 1 month, 2 months, 3 months, over 3 months</b>. Each has the number of listings, the money lost or kept, and the ad spend. They add up to the group.'],
-          ['A click', 'Shows only that box\u2019s listings, in the list and on the ads map. Every listing carries its launch date and age.'],
+          ['A click', 'Shows only that box\u2019s listings, in the list and on the second graph. Every listing carries its launch date and age.'],
           ['Launch date', 'eBay\u2019s own start date; \u201cFirst seen\u201d means eBay gave none and it is the day the portal first saw the listing.'] ] },
-        { h: 'The ads map, at the top', rows: [
-          ['One mark per listing', 'Every live listing that spent on ads in the 30 days: <b>ad spend</b> across, <b>what it kept or lost after ads</b> up. A red triangle loses money, a green dot keeps money. A click opens that listing\u2019s own graph.'],
-          ['Amber ring', 'The product has 20 or more orders and <b>10% or more refunded</b> over 90 days, as on Product Returns.'],
-          ['Cost missing', 'A listing with no cost on record is counted beside the map, never drawn at \u00a30.'] ] },
+        { h: 'Who makes the ad money, who loses it', rows: [
+          ['The curve', 'Every live listing that spent on ads in the 30 days stands in one line, the best earner first, and the curve adds up what each kept or lost after ads. It climbs to what the good ones made, then comes down through the losers to what is left.'],
+          ['The bar over it', 'The ad money itself: how much went to listings that keep money, how much to listings that lose it.'],
+          ['The boxes under it', '<b>10 and 50 that lose most</b>, <b>ads spent, nothing sold</b>, <b>all that lose</b>, <b>10 and 50 best</b>. A press marks that stretch on the curve in gold and lists it, biggest first. Refunds are named when a product has 20 or more orders and 10% or more refunded.'],
+          ['Cost missing', 'A listing with no cost on record is counted under the graph, never drawn at \u00a30.'] ] },
         { h: 'The graph, for one listing', rows: [
           ['The line', 'Starts at the listing\u2019s <b>profit for one order before ads</b> and falls <b>\u00a31 for every \u00a31 of ads</b> spent to win one order. Where it meets \u00a30 is break-even; past it the line is red.'],
           ['The rule', 'The most a listing can spend on ads for one order is the profit it makes before ads.'],
@@ -51377,7 +51509,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           (fl.changes_30d ? '<span class="sp-tag warn">cost moved ' + spN(fl.changes_30d) + '× in 30 days</span>' : '') +
         '</div>' +
       '</div>' +
-      '<div style="min-width:170px"><a class="minibtn" style="display:inline-block;text-decoration:none" href="#adtoolProduct/' + esc(spS(it.item_id)) + '" data-adt-open="' + esc(spS(it.item_id)) + '">Product history ↗</a></div>' +
+      '<div style="min-width:170px"><a class="minibtn" style="display:inline-block;text-decoration:none" href="#adtoolProduct/' + esc(spS(it.item_id)) + '" data-adt-open="' + esc(spS(it.item_id)) + '">Product history <i class="ph-c">▾</i></a></div>' +
     '</div>';
 
     h += '<div class="sp-grid">';
@@ -51554,9 +51686,15 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
 (function () {
   'use strict';
   VIEW_CSS.push(
-    '.pgl-f{display:flex;flex-wrap:wrap;gap:10px 34px;margin:6px 0 4px}.pgl-f u{display:block;text-decoration:none;font-size:10.5px;font-weight:800;color:var(--text-3);text-transform:uppercase;letter-spacing:.05em}.pgl-f strong{display:block;font-size:26px;line-height:1.2;color:var(--text);font-variant-numeric:tabular-nums}.pgl-f span{font-size:12px;font-weight:700}' +
-    '.pgl-ok{color:var(--ok)}.pgl-g{display:block;width:100%}.pgl-g text{font-size:11px;fill:var(--text-2);font-variant-numeric:tabular-nums}.pgl-g text.v{font-size:13px;font-weight:800;fill:var(--text)}.pgl-g text.m{font-size:12px;font-weight:800;fill:var(--text)}' +
-    '.pgl-k{display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--bad);margin-right:6px;vertical-align:-1px}.pgl-k.b{background:var(--warn)}' +
+    '.pgf{border:1px solid var(--gold-line);border-radius:13px;background:var(--panel);margin:0 0 12px}.pgf>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:14px 16px;cursor:pointer;font-size:14.5px;font-weight:800;color:var(--text)}.pgf>summary::-webkit-details-marker{display:none}.pgf>summary:hover{color:var(--gold-a)}.pgf[open]>summary .ph-c{transform:rotate(180deg)}.pgf[open]>summary{border-bottom:1px solid var(--gold-line)}.pgf>.in{padding:14px 16px}' +
+    '.pgl-say{display:flex;align-items:center;gap:16px;margin:4px 0 14px}.pgl-say strong{font-size:44px;line-height:1;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}.pgl-say b{display:block;font-size:15px;color:var(--text)}.pgl-say span{display:block;font-size:12.5px;color:var(--text-2);margin-top:3px}.pgl-say i{font-style:normal;font-weight:800}.pgl-mid{color:var(--warn)}' +
+    '.pgl-ok{color:var(--ok)}.pgl-wrap{overflow-x:auto}.pgl-g{display:block}.pgl-g text{font-size:11px;fill:var(--text-3);font-variant-numeric:tabular-nums}.pgl-g text.s{fill:var(--text-2);font-weight:700}.pgl-g text.o{paint-order:stroke;stroke:var(--bg0);stroke-width:3.5px;stroke-linejoin:round;fill:var(--text)}.pgl-g text.k{font-size:17px;font-weight:800;fill:var(--text);paint-order:stroke;stroke:var(--bg0);stroke-width:4px;stroke-linejoin:round}.pgl-g text.l{font-size:14px;font-weight:800;fill:#fff;paint-order:stroke;stroke:rgba(0,0,0,.35);stroke-width:2.5px}.pgl-g text.v{font-size:12px;font-weight:800;fill:var(--text)}.pgl-g text.m{font-size:12.5px;font-weight:800;fill:var(--text)}' +
+    '.pgl-c{cursor:pointer;outline:none}.pgl-c .bg{fill:transparent;stroke:transparent}.pgl-c:hover .bg{fill:rgba(233,169,60,.07)}.pgl-c.on .bg{fill:rgba(233,169,60,.1);stroke:var(--gold-a);stroke-opacity:.6}.pgl-c:focus-visible .bg{stroke:var(--gold-a)}' +
+    '.pgl-k{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--ok);margin-right:6px;vertical-align:-1px}.pgl-k.r{background:repeating-linear-gradient(45deg,var(--bad) 0 2px,transparent 2px 5px);border:1px solid var(--bad)}.pgl-k.b{background:repeating-linear-gradient(45deg,var(--warn) 0 2px,transparent 2px 5px);border:1px solid var(--warn)}' +
+    '.pgl-h{display:flex;gap:6px 14px;align-items:baseline;flex-wrap:wrap;margin:16px 0 6px;font-size:13.5px;font-weight:800;color:var(--text)}.pgl-h span{font-size:12px;font-weight:600;color:var(--text-2)}.pgl-all{margin-top:12px}.pgl-all>summary{cursor:pointer;font-size:12.5px;font-weight:800;color:var(--text-2)}' +
+    '.pgw-i{display:flex;align-items:center;gap:14px;padding:8px 0;border-top:1px solid var(--gold-line)}.pgw-i>u{flex:0 0 20px;text-decoration:none;text-align:right;font-size:12px;font-weight:800;color:var(--text-3);font-variant-numeric:tabular-nums}.pgw-p{flex:0 1 420px;min-width:0}.pgw-b{flex:1 1 120px;min-width:40px}.pgw-b i{display:block;height:10px;border-radius:5px;background:var(--ok)}.pgw-b i.bad{background:var(--bad)}.pgw-v{flex:0 0 190px;text-align:right;font-variant-numeric:tabular-nums}.pgw-v b{display:block;font-size:14.5px;color:var(--text)}.pgw-v span{font-size:11.5px;color:var(--text-2)}' +
+    '.pgm-sp{margin:0 0 12px}.pgm-sp .t{display:flex;justify-content:space-between;gap:4px 16px;flex-wrap:wrap;font-size:12px;color:var(--text-2);margin-bottom:5px}.pgm-sp .t b{color:var(--text)}.pgm-sp .b{display:flex;gap:2px;height:12px}.pgm-sp .b i{background:var(--ok);border-radius:6px 2px 2px 6px}.pgm-sp .b i.r{background:var(--bad);border-radius:2px 6px 6px 2px}.pgm-x{font-size:12px;color:var(--text-3);margin-top:10px}' +
+    '@media(max-width:700px){.pgw-i{flex-wrap:wrap;gap:6px 10px}.pgw-p{flex:1 1 200px}.pgw-b{display:none}.pgw-v{flex:1 1 100%;text-align:left;padding-left:30px}.pgl-say strong{font-size:34px}}' +
     '.pgl-s{overflow-x:auto;margin-top:10px}.pgl-t{width:100%;border-collapse:collapse;font-size:12.5px;min-width:860px}.pgl-t th{font-size:10.5px;font-weight:800;color:var(--text-3);text-align:right;padding:7px 10px;border-bottom:1px solid var(--gold-line)}.pgl-t td{text-align:right;padding:8px 10px;border-bottom:1px solid var(--gold-line);font-variant-numeric:tabular-nums;vertical-align:top;color:var(--text-2)}.pgl-t td b{color:var(--text)}.pgl-t td b.pag-neg{color:var(--bad)}.pgl-t th:first-child,.pgl-t td:first-child{text-align:left}.pgl-t em{display:block;font-style:normal;font-size:11px;color:var(--text-3)}' +
     '.pag-box{border:1px solid var(--gold-line);border-radius:12px;background:var(--panel);padding:12px 14px;margin:8px 0;font-size:12.5px;color:var(--text-2);line-height:1.55;text-align:left;white-space:normal}' +
     '.pag-hd{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.pag-hd h4{margin:0;font-size:13px;color:var(--text);font-weight:800}' +
@@ -51588,7 +51726,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     '.pag-b b{color:var(--text);font-size:14.5px;font-variant-numeric:tabular-nums}.pag-b.on{border-color:var(--gold-a);background:rgba(233,169,60,.12);color:var(--text)}' +
     '.pag-row{border:1px solid var(--gold-line);border-radius:12px;background:var(--panel);margin:0 0 9px;padding:10px 12px}' +
     '.pag-rt{display:flex;gap:14px;align-items:center;flex-wrap:wrap;cursor:pointer}.pag-rt .pc{flex:1 1 300px;min-width:240px}' +
-    '.pag-mini{flex:0 0 150px;width:150px;height:62px}.pag-nums{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--text-3)}' +
+    '.pag-go{display:flex;gap:8px;flex-wrap:wrap}.pag-nums{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--text-3)}' +
     '.pag-nums div b{display:block;font-size:13.5px;color:var(--text);font-variant-numeric:tabular-nums}' +
     '.pag-sum{font-size:12.5px;color:var(--text-2);margin:0 0 10px}.pag-sum b{color:var(--text)}' +
     '.pag-q{padding:8px 11px;border:1px solid var(--gold-line);border-radius:10px;background:var(--panel);color:var(--text);font:inherit;font-size:12.5px;min-width:230px}' +
@@ -51600,9 +51738,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     '.pag-age.on{border-color:var(--gold-a);background:rgba(233,169,60,.12)}.pag-age u{display:block;text-decoration:none;font-weight:800;color:var(--text);font-size:12.5px}.pag-age em{display:block;font-style:normal;font-size:10.5px;color:var(--text-3)}' +
     '.pag-age strong{display:block;font-size:22px;line-height:1.3;color:var(--text)}.pag-age span{display:block}.pag-age span b{color:var(--text)}.pag-born{font-size:11px;color:var(--text-3);font-weight:700;margin-top:4px}' +
     /* 1 Jan 2027: the ads map */
-    '.pgm{position:relative;border:1px solid var(--gold-line);border-radius:12px;background:var(--panel);padding:12px 14px;margin:0 0 12px}.pgm h3{margin:0 0 6px;font-size:14px;font-weight:800;color:var(--text)}' +
-    '.pgm svg{display:block;width:100%;touch-action:pan-y}.pgm svg text{font-family:inherit;font-size:11px;fill:var(--text-3)}.pgm svg text.q{font-size:12px;font-weight:800;fill:var(--text);paint-order:stroke;stroke:var(--bg0);stroke-width:4px;stroke-linejoin:round}' +
-    '.pgm-l{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:12px;color:var(--text-2);margin-bottom:4px}.pgm-l b{color:var(--text);font-variant-numeric:tabular-nums}.pgm-l svg{display:inline-block;width:12px;height:12px;vertical-align:-2px;margin-right:6px}' +
+    '.pgm-w{position:relative}.pgm-w svg{display:block;width:100%;touch-action:pan-y}.pgm-w svg text{font-family:inherit;font-size:11px;fill:var(--text-3);font-variant-numeric:tabular-nums}.pgm-w svg text.q{font-size:13.5px;font-weight:800;fill:var(--text);paint-order:stroke;stroke:var(--bg0);stroke-width:5px;stroke-linejoin:round}' +
+    '.pgm-l{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:12px;color:var(--text-2);margin:6px 0 4px}' +
     '.pgm-tip{position:absolute;z-index:5;pointer-events:none;display:none;max-width:270px;padding:7px 10px;border:1px solid var(--gold-line-hi,var(--gold-line));border-radius:9px;background:linear-gradient(var(--panel),var(--panel)),var(--bg0);color:var(--text);font-size:12px;line-height:1.45}'
   );
   var TTL = 240000, ERR_TTL = 45000, CACHE = {}, FLY = {}, ERR = {}, SPAN = { from: '', to: '', at: '' };
@@ -51718,18 +51855,6 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     return h;
   }
   /* the same line, small: a row's glance. No words; the line, £0, and the all-orders mark */
-  function mini(d) {
-    if (!d || d.p0 === null || d.p0 === undefined) { return '<svg class="pag-mini" viewBox="0 0 150 62" aria-hidden="true"><text x="75" y="35" text-anchor="middle" style="font-size:10.5px;fill:var(--text-3)">no cost on record</text></svg>'; }
-    var sc = scale(d), W = 150, H = 62, p = 5, p0 = sc.p0;
-    var X = function (v) { return p + (v / sc.xMax) * (W - 2 * p); }, Y = function (v) { return p + (sc.yMax - v) / (sc.yMax - sc.yMin) * (H - 2 * p); };
-    var f = function (v) { return (Math.round(v * 10) / 10).toFixed(1); }, xb = Math.max(0, Math.min(sc.xMax, p0)), m = (d.marks || {}).all, c = (d.marks || {}).cpc;
-    return '<svg class="pag-mini" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' +
-      '<line x1="' + p + '" x2="' + (W - p) + '" y1="' + f(Y(0)) + '" y2="' + f(Y(0)) + '" stroke="var(--text-3)" stroke-width="1" stroke-dasharray="4 3"/>' +
-      (p0 > 0 ? '<line x1="' + f(X(0)) + '" y1="' + f(Y(p0)) + '" x2="' + f(X(xb)) + '" y2="' + f(Y(p0 - xb)) + '" stroke="var(--text)" stroke-width="1.8" stroke-linecap="round"/>' : '') +
-      (xb < sc.xMax ? '<line x1="' + f(X(xb)) + '" y1="' + f(Y(p0 - xb)) + '" x2="' + f(X(sc.xMax)) + '" y2="' + f(Y(p0 - sc.xMax)) + '" stroke="var(--bad)" stroke-width="1.8" stroke-linecap="round"/>' : '') +
-      (c && c.x !== null && c.x !== undefined ? '<circle cx="' + f(X(c.x)) + '" cy="' + f(Y(c.y)) + '" r="3.2" fill="' + C_CPC + '"/>' : '') +
-      (m && m.x !== null ? '<circle cx="' + f(X(m.x)) + '" cy="' + f(Y(m.y)) + '" r="4.4" fill="var(--panel)" stroke="var(--text)" stroke-width="1.8"/>' : '') + '</svg>';
-  }
   function legend(d) {
     var m = d.marks || {}, n = d.nums || {}, h = '<div class="pag-leg">';
     h += '<span><svg class="pag-k" viewBox="0 0 10 10"><line x1="0" y1="2" x2="10" y2="8" stroke="var(--text)" stroke-width="2"/></svg>This listing: falls \u00a31 for each \u00a31 of ads</span>';
@@ -51878,7 +52003,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     var c = CACHE[id], d = c ? c.d : null, ov = document.createElement('div');
     ov.className = 'pag-ov';
     ov.innerHTML = '<div class="pag-ovin"><div class="pag-ovh"><b>' + esc(d && d.title ? d.title : 'Listing ' + id) + '</b><span class="pag-span mono">' + esc(id) + (d && d.account ? ' \u00b7 ' + esc(d.account) : '') + '</span>' +
-      '<a class="minibtn" href="#adtoolProduct/' + esc(id) + '" target="_blank" rel="noopener">Product history \u2197</a><button type="button" class="minibtn" data-pag-close="1">Close</button></div>' +
+      '<a class="minibtn" href="#adtoolProduct/' + esc(id) + '" >Product history <i class="ph-c">\u25be</i></a><button type="button" class="minibtn" data-pag-close="1">Close</button></div>' +
       '<div data-pag-box="' + esc(id) + '"></div></div>';
     document.body.appendChild(ov);
     later();
@@ -51889,7 +52014,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     box: function (id, mode) { id = String(id == null ? '' : id).trim(); return can() && okId(id) ? '<div data-pag-box="' + esc(id) + '"' + (mode ? ' data-pag-mode="' + esc(mode) + '"' : '') + '></div>' : ''; },
     /* one line beside a product; a click opens the full box */
     chip: function (id) { id = String(id == null ? '' : id).trim(); return can() && okId(id) ? '<button type="button" class="pag-chip" data-pag-chip="' + esc(id) + '"></button>' : ''; },
-    sync: later, open: openOver, mini: mini, svg: svg,
+    sync: later, open: openOver, svg: svg,
     seed: function (rows, span) { var now = Date.now(); if (span) { SPAN = span; } (rows || []).forEach(function (r) { if (r && r.item_id) { CACHE[String(r.item_id)] = { d: r, at: now }; } }); }
   };
   if (document.body) { start(); } else { document.addEventListener('DOMContentLoaded', start); }
@@ -51916,7 +52041,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
   var S = { group: 'loss', age: '', account: '', q: '', rows: [], total: 0, d: null, open: {}, busy: false, first: true };
   /* LOSSES, MONTH BY MONTH AND WEEK BY WEEK (owner, 2 Jan 2027: "I have no section here to judge month against month"). Every
      account comes in one answer, so an account box only redraws. */
-  var LOSS = { by: 'month', month: null, week: null, err: '', fly: {} };
+  var LOSS = { by: 'month', month: null, week: null, err: '', fly: {}, pick: '', all: false };
   var LK = ['lost_sold', 'lost_idle', 'kept', 'lose_n', 'idle_n', 'keep_n', 'wait', 'nocost', 'orders'];
   function lossLoad(by) {
     if (LOSS.fly[by]) { return; }
@@ -51944,51 +52069,85 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     if (Math.abs(t.diff) < 0.5) { return 'the same'; }
     return '<span class="' + (t.diff > 0 ? 'pag-neg' : 'pgl-ok') + '">' + (t.diff > 0 ? '\u25b2 ' : '\u25bc ') + pounds(t.diff) + (t.diff > 0 ? ' more' : ' less') + '</span>';
   }
+  function foldTitle(k, t) { var e = $(k); if (e) { e.textContent = t; } }
+  function unfolded(k) { var e = $(k); return !!(e && e.open); }
+  function pence(t) { return t.kept > 0.5 ? Math.round(t.lost / t.kept * 100) : null; }
+  function pw(n) { return n === null ? '\u2014' : n >= 100 ? '\u00a3' + (n / 100).toFixed(2) : n + 'p'; }
+  /* 2 Jan 2027, second word ("boring, annoying to the eye, third class; rebuild it and make it purposeful"): one column a period =
+     what the good listings made; the hatched part is what the losing ones ate out of it, the solid part is what stayed. A press
+     on a column names the listings that ate the most in it. */
   function lossPaint() {
-    var box = $('pagLoss'); if (!box) { return; }
     var by = LOSS.by, d = LOSS[by], word = by === 'week' ? 'week' : 'month';
-    var btn = function (on, attr, v, name) { return '<button type="button" class="pag-b' + (on ? ' on' : '') + '" ' + attr + '="' + esc(v) + '" aria-pressed="' + !!on + '">' + esc(name) + '</button>'; };
-    var names = {}; if (d) { d.periods.forEach(function (x) { Object.keys(x.accounts || {}).forEach(function (a) { names[a] = 1; }); }); }
-    var h = '<div class="pgm"><h3>Losses ' + word + ' by ' + word + (S.account ? ': ' + esc(S.account) : '') + '</h3><div class="pag-boxes">' + btn(by === 'month', 'data-pgl-by', 'month', 'Months') + btn(by === 'week', 'data-pgl-by', 'week', 'Weeks') + '</div>';
-    if (d) { h += '<div class="pag-boxes">' + [''].concat(Object.keys(names).sort()).map(function (a) { return btn(S.account === a, 'data-pgl-acct', a, a || 'Every account'); }).join('') + '</div>'; }
+    foldTitle('pagLossT', 'Losses ' + word + ' by ' + word + (S.account ? ': ' + S.account : ''));
+    var box = $('pagLoss'); if (!box || !unfolded('pagLossD')) { return; }
+    var btn = function (on, v, name) { return '<button type="button" class="pag-b' + (on ? ' on' : '') + '" data-pgl-by="' + v + '" aria-pressed="' + !!on + '">' + name + '</button>'; };
+    var h = '<div class="pag-boxes">' + btn(by === 'month', 'month', 'Months') + btn(by === 'week', 'week', 'Weeks') + '</div>', has = false;
+    if (d) { d.periods.forEach(function (x) { if (!S.account || (x.accounts || {})[S.account]) { has = true; } }); }
     if (!d) { h += LOSS.err ? '<div>The losses did not load: ' + esc(LOSS.err) + ' <button type="button" class="minibtn" id="pglAgain">Try again</button></div>' : '<div>Adding up every order and every ad, ' + word + ' by ' + word + '\u2026</div>'; }
-    else if (S.account && !names[S.account]) { h += '<div>' + esc(S.account) + ' is not counted here: what it pays AliExpress is not on record.</div>'; }
+    else if (!has) { h += '<div>' + esc(S.account) + ' is not counted here: what it pays AliExpress is not on record.</div>'; }
     else {
-      var R = lossRows(d), full = R.filter(function (t) { return t.x.done; }), last = full[full.length - 1], now = R[R.length - 1];
-      var fig = function (k, v, s) { return '<div><u>' + k + '</u><strong>' + v + '</strong><span>' + s + '</span></div>'; };
-      h += '<div class="pgl-f">' + (last ? fig('Lost, ' + esc(last.name), pounds(last.lost), last.diff === null ? last.n + ' listings' : lossDiff(last) + ' than the ' + word + ' before') : '') +
-        (now && !now.x.done ? fig('Lost so far, ' + esc(by === 'week' ? 'this week' : now.name), pounds(now.lost), esc(now.part) + (now.wait ? ' \u00b7 ' + now.wait + ' orders not bought yet' : '')) : '') + '</div>';
-      h += lossSvg(R, Math.max(300, Math.round(box.clientWidth || 1000) - 30), word);
-      h += '<div class="pgm-l"><span><i class="pgl-k"></i>Sold, but lost money</span><span><i class="pgl-k b"></i>Ads spent, nothing sold</span></div>';
-      h += '<div class="pgl-s"><table class="pgl-t"><thead><tr><th>' + (by === 'week' ? 'Week' : 'Month') + '</th><th>Lost</th><th>Against the ' + word + ' before</th><th>Listings that lost</th><th>Sold, but lost money</th><th>Ads spent, nothing sold</th><th>Kept by the others</th><th>Left after losses</th></tr></thead><tbody>' +
+      var R = lossRows(d), full = R.filter(function (t) { return t.x.done && !t.x.late; }), last = full[full.length - 1] || R[R.length - 1], i = R.indexOf(last), prev = R[i - 1];
+      var pick = R.filter(function (t) { return t.x.from === LOSS.pick; })[0] || last, a = pence(last), b = prev && prev.x.done && !prev.x.late ? pence(prev) : null;
+      h += '<div class="pgl-say"><strong class="' + (a === null || a >= 75 ? 'pag-neg' : a >= 50 ? 'pgl-mid' : 'pgl-ok') + '">' + pw(a) + '</strong><div><b>of every \u00a31 the good listings made was lost by the others</b><span>' + esc(last.name) +
+        (b !== null && a !== null ? ' \u00b7 ' + esc(prev.name) + ' ' + pw(b) + ' <i class="' + (a > b ? 'pag-neg' : 'pgl-ok') + '">' + (a > b ? '\u25b2 worse' : a < b ? '\u25bc better' : 'the same') + '</i>' : '') + '</span></div></div>';
+      h += '<div class="pgl-wrap">' + lossSvg(R, Math.max(R.length * (by === 'week' ? 66 : 84) + 60, Math.round(box.clientWidth || 1000) - 34), pick) + '</div>';
+      h += '<div class="pgm-l"><span><i class="pgl-k"></i>Left for you</span><span><i class="pgl-k r"></i>Lost by listings that sold</span><span><i class="pgl-k b"></i>Lost on ads with nothing sold</span></div>';
+      h += lossWho(pick);
+      h += '<details class="pgl-all"' + (LOSS.all ? ' open' : '') + '><summary>All the figures</summary><div class="pgl-s"><table class="pgl-t"><thead><tr><th>' + (by === 'week' ? 'Week' : 'Month') + '</th><th>Made by the good</th><th>Lost</th><th>Against the ' + word + ' before</th><th>Listings that lost</th><th>Sold, but lost money</th><th>Ads spent, nothing sold</th><th>Left for you</th></tr></thead><tbody>' +
         R.slice().reverse().map(function (t) {
-          return '<tr><td><b>' + esc(t.name) + '</b>' + (t.part && !(by === 'week' && t.x.done) ? '<em>' + esc(t.part) + (t.x.done ? '' : ', not finished') + '</em>' : '') + (t.wait ? '<em>' + t.wait + (t.wait === 1 ? ' order' : ' orders') + ' not bought</em>' : '') + (t.nocost ? '<em>' + t.nocost + ' with no cost</em>' : '') + '</td><td><b class="pag-neg">' + pounds(t.lost) + '</b></td><td>' + (lossDiff(t) || '\u2014') + '</td><td>' + t.n +
-            '</td><td>' + pounds(t.lost_sold) + '<em>' + t.lose_n + ' listings</em></td><td>' + pounds(t.lost_idle) + '<em>' + t.idle_n + ' listings</em></td><td>' + pounds(t.kept) + '<em>' + t.keep_n + ' listings</em></td><td><b' + (t.left < -0.004 ? ' class="pag-neg"' : '') + '>' + (t.left < -0.004 ? '\u2212' : '') + pounds(t.left) + '</b></td></tr>';
-        }).join('') + '</tbody></table></div>';
+          return '<tr><td><b>' + esc(t.name) + '</b>' + (t.part && !(by === 'week' && t.x.done) ? '<em>' + esc(t.part) + (t.x.done ? '' : ', not finished') + '</em>' : '') + (t.wait ? '<em>' + t.wait + (t.wait === 1 ? ' order' : ' orders') + ' not bought</em>' : '') + (t.nocost ? '<em>' + t.nocost + ' with no cost</em>' : '') + '</td><td>' + pounds(t.kept) + '<em>' + t.keep_n + ' listings</em></td><td><b class="pag-neg">' + pounds(t.lost) + '</b></td><td>' + (lossDiff(t) || '\u2014') + '</td><td>' + t.n +
+            '</td><td>' + pounds(t.lost_sold) + '<em>' + t.lose_n + ' listings</em></td><td>' + pounds(t.lost_idle) + '<em>' + t.idle_n + ' listings</em></td><td><b' + (t.left < -0.004 ? ' class="pag-neg"' : '') + '>' + (t.left < -0.004 ? '\u2212' : '') + pounds(t.left) + '</b></td></tr>';
+        }).join('') + '</tbody></table></div></details>';
     }
-    box.innerHTML = h + '</div>';
+    box.innerHTML = h;
     var ag = $('pglAgain'); if (ag) { ag.onclick = function () { lossLoad(LOSS.by); }; }
-    box.querySelectorAll('[data-pgl-by]').forEach(function (b) { b.onclick = function () { LOSS.by = b.getAttribute('data-pgl-by'); lossPaint(); if (!LOSS[LOSS.by]) { lossLoad(LOSS.by); } }; });
-    box.querySelectorAll('[data-pgl-acct]').forEach(function (b) { b.onclick = function () { S.account = b.getAttribute('data-pgl-acct'); S.open = {}; lossPaint(); mapPaint(); load(false); }; });
-  }
-  /* one bar a period: what sold at a loss below, ads with nothing sold above. A period that is not whole is drawn pale, with a dashed edge */
-  function lossSvg(R, W, word) {
-    var H = 250, L = 52, T = 44, B = 40, ph = H - T - B, step = (W - L - 8) / Math.max(1, R.length), bw = Math.min(64, step * 0.62), hi = 1, g = '', small = step < 74;
-    R.forEach(function (t) { hi = Math.max(hi, t.lost); });
-    var unit = Math.pow(10, Math.floor(Math.log(hi) / Math.LN10)), tick = hi / unit > 5 ? 2 * unit : hi / unit > 2 ? unit : unit / 2, Y = function (v) { return T + ph - v / hi * ph; };
-    for (var v = 0; v <= hi * 1.001; v += tick) { g += '<line x1="' + L + '" x2="' + (W - 4) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="var(--gold-line)"' + (v ? '' : ' stroke-width="1.5"') + '/><text x="' + (L - 7) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end">\u00a3' + Math.round(v).toLocaleString('en-GB') + '</text>'; }
-    R.forEach(function (t, i) {
-      var cx = L + step * (i + 0.5), x = cx - bw / 2, h1 = t.lost_sold / hi * ph, h2 = t.lost_idle / hi * ph, whole = t.x.done && !t.x.late, y1 = T + ph - h1, top = y1 - h2, two = h1 > 3 && h2 > 3 ? 2 : 0;
-      var said = t.name + (t.part ? ' (' + t.part + ')' : '') + ': lost ' + pounds(t.lost) + ', ' + t.n + ' listings. Sold at a loss ' + pounds(t.lost_sold) + ', ads with nothing sold ' + pounds(t.lost_idle) + '. Kept by the others ' + pounds(t.kept) + '.';
-      g += '<g' + (whole ? '' : ' opacity=".5"') + '><title>' + esc(said) + '</title><rect x="' + (cx - step / 2).toFixed(1) + '" y="' + T + '" width="' + step.toFixed(1) + '" height="' + ph + '" fill="transparent"/>' +
-        '<rect x="' + x.toFixed(1) + '" y="' + y1.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(0, h1).toFixed(1) + '" fill="var(--bad)"/>' +
-        '<rect x="' + x.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(0, h2 - two).toFixed(1) + '" rx="3" fill="var(--warn)"/>' +
-        (whole ? '' : '<rect x="' + x.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + (h1 + h2).toFixed(1) + '" fill="none" stroke="var(--text-2)" stroke-dasharray="4 3"/>') + '</g>';
-      g += '<text class="v" x="' + cx.toFixed(1) + '" y="' + (top - 7).toFixed(1) + '" text-anchor="middle">\u00a3' + Math.round(t.lost).toLocaleString('en-GB') + '</text>';
-      if (t.diff !== null && Math.abs(t.diff) >= 0.5) { g += '<text x="' + cx.toFixed(1) + '" y="' + (top - 22).toFixed(1) + '" text-anchor="middle" style="fill:var(--' + (t.diff > 0 ? 'bad' : 'ok') + ');font-weight:800">' + (t.diff > 0 ? '\u25b2' : '\u25bc') + ' ' + Math.round(Math.abs(t.diff)).toLocaleString('en-GB') + '</text>'; }
-      if (!small || i % 2 === (R.length - 1) % 2) { g += '<text class="m" x="' + cx.toFixed(1) + '" y="' + (H - B + 17) + '" text-anchor="middle">' + esc(t.short) + '</text>' + (t.part && word === 'month' ? '<text x="' + cx.toFixed(1) + '" y="' + (H - B + 32) + '" text-anchor="middle">' + esc(t.x.done ? t.part : 'so far') + '</text>' : !t.x.done ? '<text x="' + cx.toFixed(1) + '" y="' + (H - B + 32) + '" text-anchor="middle">so far</text>' : ''); }
+    var al = box.querySelector('.pgl-all'); if (al) { al.ontoggle = function () { LOSS.all = al.open; }; }
+    box.querySelectorAll('[data-pgl-by]').forEach(function (b) { b.onclick = function () { LOSS.by = b.getAttribute('data-pgl-by'); LOSS.pick = ''; lossPaint(); if (!LOSS[LOSS.by]) { lossLoad(LOSS.by); } }; });
+    box.querySelectorAll('[data-pgl-col]').forEach(function (g) {
+      var go = function () { LOSS.pick = g.getAttribute('data-pgl-col'); lossPaint(); var n = $('pagLoss').querySelector('[data-pgl-col="' + LOSS.pick + '"]'); if (n && n.focus) { n.focus({ preventScroll: true }); } };
+      g.onclick = go; g.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
     });
-    return '<svg class="pgl-g" viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '" role="img" aria-label="Money lost ' + word + ' by ' + word + ', in pounds; the table below holds the same figures">' + g + '</svg>';
+    var sc = box.querySelector('.pgl-wrap'); if (sc && LOSS.sx === undefined) { sc.scrollLeft = sc.scrollWidth; }
+  }
+  /* the ten listings that lost most in the period picked */
+  function lossWho(t) {
+    var L = []; Object.keys(t.x.accounts || {}).forEach(function (a) { if (!S.account || a === S.account) { (t.x.accounts[a].top || []).forEach(function (r) { L.push(Object.assign({ account: a }, r)); }); } });
+    L.sort(function (a, b) { return b.lost - a.lost; }); L = L.slice(0, 10);
+    if (!L.length) { return ''; }
+    var sum = L.reduce(function (s, r) { return s + num(r.lost); }, 0);
+    return '<h4 class="pgl-h">Who lost the most, ' + esc(t.name) + (t.part ? ' (' + esc(t.part) + ')' : '') + '<span>these ' + L.length + ' lost ' + pounds(sum) + ' of ' + pounds(t.lost) + '</span></h4>' + whoList(L.map(function (r) { return { r: { item_id: r.id, account: r.account, title: r.title, image: r.image }, v: -r.lost, t: (r.units ? 'sold ' + r.units : 'sold nothing') + ' \u00b7 ads ' + pounds(r.ads) }; }));
+  }
+  /* a short ranked list of listings with a bar each: {r: product, v: money, t: a few words} */
+  function whoList(L) {
+    var hi = L.reduce(function (m, x) { return Math.max(m, Math.abs(x.v)); }, 0.01);
+    return '<div class="pgw">' + L.map(function (x, i) {
+      return '<div class="pgw-i" data-pgw="' + esc(x.r.item_id) + '"><u>' + (i + 1) + '</u><div class="pgw-p">' + adtProductCell(x.r, { pag: false }) + '</div><div class="pgw-b"><i class="' + (x.v < 0 ? 'bad' : '') + '" style="width:' + Math.max(2, Math.abs(x.v) / hi * 100).toFixed(1) + '%"></i></div><div class="pgw-v"><b' + (x.v < 0 ? ' class="pag-neg"' : '') + '>' + (x.v < 0 ? '\u2212' : '') + pounds(x.v) + '</b><span>' + esc(x.t) + '</span></div></div>';
+    }).join('') + '</div>';
+  }
+  function hatch(id, c) { return '<pattern id="' + id + '" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="' + c + '" fill-opacity=".16"/><rect width="2.6" height="7" fill="' + c + '" fill-opacity=".62"/></pattern>'; }
+  function lossSvg(R, W, pick) {
+    var H = 322, L = 50, T = 40, step = (W - L - 6) / Math.max(1, R.length), bw = Math.min(104, step * 0.66), hi = 1, lo = 0, g = '', tight = bw < 74;
+    R.forEach(function (t) { hi = Math.max(hi, t.kept); lo = Math.min(lo, t.left); });
+    var B = lo < 0 ? 62 : 46, ph = H - T - B;   /* room under the lowest column for its own figure */
+    var span = hi - lo, Y = function (v) { return T + (hi - v) / span * ph; }, mag = Math.pow(10, Math.floor(Math.log(hi) / Math.LN10)), tick = hi / mag > 5 ? 2 * mag : hi / mag > 2 ? mag : mag / 2;
+    var whole = function (v) { return (v < 0 ? '\u2212' : '') + '\u00a3' + Math.round(Math.abs(v)).toLocaleString('en-GB'); }, n1 = function (v) { return v.toFixed(1); };
+    for (var v = Math.ceil(lo / tick) * tick; v <= hi * 1.001; v += tick) { g += '<line x1="' + L + '" x2="' + (W - 2) + '" y1="' + n1(Y(v)) + '" y2="' + n1(Y(v)) + '" stroke="' + (v ? 'var(--gold-line)' : 'var(--text-3)') + '"' + (v ? ' stroke-dasharray="2 5"' : '') + '/><text x="' + (L - 7) + '" y="' + n1(Y(v) + 4) + '" text-anchor="end">' + whole(v) + '</text>'; }
+    R.forEach(function (t, i) {
+      var cx = L + step * (i + 0.5), x = cx - bw / 2, ok = t.x.done && !t.x.late, on = t === pick, y0 = Y(0), yk = Y(t.kept), yl = Y(t.left), ys = Y(t.kept - t.lost_sold), p = pence(t);
+      var said = t.name + (t.part ? ' (' + t.part + ')' : '') + ': the good listings made ' + pounds(t.kept) + ', the others lost ' + pounds(t.lost) + ', ' + (t.left < 0 ? 'minus ' : '') + pounds(t.left) + ' left.';
+      g += '<g class="pgl-c' + (on ? ' on' : '') + '" data-pgl-col="' + esc(t.x.from) + '" tabindex="0" role="button" aria-pressed="' + on + '" aria-label="' + esc(said) + '"><title>' + esc(said) + '</title>' +
+        '<rect class="bg" x="' + n1(cx - step / 2 + 2) + '" y="4" width="' + n1(step - 4) + '" height="' + (H - 8) + '" rx="10"/><g' + (ok ? '' : ' opacity=".55"') + '>' +
+        (ys - yk > 0.5 ? '<rect x="' + n1(x) + '" y="' + n1(yk) + '" width="' + n1(bw) + '" height="' + n1(ys - yk) + '" rx="4" fill="url(#pglR)" stroke="var(--bad)" stroke-opacity=".7"/>' : '') +
+        (yl - ys > 2.5 ? '<rect x="' + n1(x) + '" y="' + n1(ys + 2) + '" width="' + n1(bw) + '" height="' + n1(yl - ys - 2) + '" rx="4" fill="url(#pglA)" stroke="var(--warn)" stroke-opacity=".7"/>' : '') +
+        (t.left > 0 && y0 - yl > 2 ? '<rect x="' + n1(x) + '" y="' + n1(yl + 2) + '" width="' + n1(bw) + '" height="' + n1(Math.max(1, y0 - yl - 2)) + '" rx="4" fill="url(#pglG)"/>' : '') + '</g>' +
+        '<text class="s" x="' + n1(cx) + '" y="' + n1(yk - 8) + '" text-anchor="middle">' + whole(t.kept) + '</text>';
+      if (p !== null && yl - yk > 34) { g += '<text class="k" x="' + n1(cx) + '" y="' + n1((yk + Math.min(yl, y0)) / 2 + (tight ? 4 : 2)) + '" text-anchor="middle">' + pw(p) + '</text>' + (tight || yl - yk < 56 ? '' : '<text class="s o" x="' + n1(cx) + '" y="' + n1((yk + Math.min(yl, y0)) / 2 + 17) + '" text-anchor="middle">lost of \u00a31</text>'); }
+      if (t.left >= 0 && y0 - yl > 24) { g += '<text class="l" x="' + n1(cx) + '" y="' + n1((yl + y0) / 2 + 6) + '" text-anchor="middle">' + whole(t.left) + '</text>'; }
+      else if (t.left < 0) { g += '<text class="v" x="' + n1(cx) + '" y="' + n1(Math.max(yl, y0) + 13) + '" text-anchor="middle" style="fill:var(--bad)">' + whole(t.left) + '</text>'; }
+      g += '<text class="m" x="' + n1(cx) + '" y="' + (H - 24) + '" text-anchor="middle">' + esc(t.short) + '</text>' + (!t.x.done || t.x.late ? '<text x="' + n1(cx) + '" y="' + (H - 11) + '" text-anchor="middle">' + (t.x.done ? esc(t.part) : 'so far') + '</text>' : '') + '</g>';
+    });
+    return '<svg class="pgl-g" width="' + W + '" viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '" role="group" aria-label="What the good listings made and how much of it the others lost"><defs>' + hatch('pglR', 'var(--bad)') + hatch('pglA', 'var(--warn)') +
+      '<linearGradient id="pglG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--ok)"/><stop offset="1" stop-color="var(--ok)" stop-opacity=".72"/></linearGradient></defs>' + g + '</svg>';
   }
   /* THE ADS MAP (owner, 1 Jan 2027): one mark per live listing with ad spend. Across: what its ads cost in the 30 days. Up: what it
      kept after them. Both axes are square-root scales, so many small listings and a few big ones are readable together. It follows
@@ -51999,62 +52158,82 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ['catch'](function (e) { MAPERR = (e && e.message) || 'no answer'; mapPaint(); });
   }
   function ageKey(n) { return n < 0 ? 'none' : n <= 7 ? 'w1' : n <= 14 ? 'w2' : n <= 21 ? 'w3' : n <= 30 ? 'm1' : n <= 60 ? 'm2' : n <= 90 ? 'm3' : 'old'; }
+  /* 2 Jan 2027, second word ("the second graph gives a feel and adds nothing to the understanding"): the cloud of marks is gone.
+     Every listing stands in one line, the best earner first, and the curve adds their money up: it climbs while listings keep
+     money, and comes down through the ones that lose it. Top of the hill = what the good ones made; the right end = what is left.
+     A box picks a stretch of the hill and lists it, so the picture ends in names to act on. */
+  var HILL = { pick: 'w10', show: 10, img: {} };
+  function hillSets(P) {
+    var W = P.filter(function (p) { return p[4] >= 0; }), L = P.filter(function (p) { return p[4] < 0; }).reverse(), idle = L.filter(function (p) { return Math.abs(p[3] + p[4]) < 0.02; }).sort(function (a, b) { return a[4] - b[4]; });
+    return { w10: ['10 that lose most', L.slice(0, 10)], w50: ['50 that lose most', L.slice(0, 50)], idle: ['Ads spent, nothing sold', idle], all: ['All that lose', L], b10: ['10 best', W.slice(0, 10)], b50: ['50 best', W.slice(0, 50)] };
+  }
   function mapPaint() {
-    var box = $('pagMap'); if (!box) { return; }
+    var where = S.age ? nameIn(GROUPS, S.group) + ', ' + nameIn(AGES, S.age).toLowerCase() : '';
+    foldTitle('pagMapT', 'Who makes the ad money, who loses it' + (where || S.account ? ': ' + [S.account, where].filter(Boolean).join(', ') : ''));
+    var box = $('pagMap'); if (!box || !unfolded('pagMapD')) { return; }
     if (!MAP || !MAP.map) {
-      box.innerHTML = MAPERR ? '<div class="pgm">The ads map did not load: ' + esc(MAPERR) + ' <button type="button" class="minibtn" id="pgmAgain">Try again</button></div>' : '';
+      box.innerHTML = MAPERR ? '<div>The graph did not load: ' + esc(MAPERR) + ' <button type="button" class="minibtn" id="pgmAgain">Try again</button></div>' : '<div>Reading every listing with ads\u2026</div>';
       var ag = $('pgmAgain'); if (ag) { ag.onclick = function () { MAPERR = ''; mapPaint(); mapLoad(); }; }
       return;
     }
-    var M = MAP.map, pts = (M.pts || []).filter(function (p) { return (!S.account || p[1] === S.account) && (!S.age || (p[5] === S.group || S.group === 'all') && ageKey(p[6]) === S.age); }), un = { nocost: 0, nocost_spend: 0, noads: 0 };
+    var M = MAP.map, pts = (M.pts || []).filter(function (p) { return (!S.account || p[1] === S.account) && (!S.age || (p[5] === S.group || S.group === 'all') && ageKey(p[6]) === S.age); }).sort(function (a, b) { return b[4] - a[4]; }), un = { nocost: 0, nocost_spend: 0 };
     Object.keys(M.left || {}).forEach(function (a) { if (!S.account || a === S.account) { Object.keys(un).forEach(function (k) { un[k] += num(M.left[a][k]); }); } });
-    var W = Math.max(320, Math.round(box.clientWidth || 1000) - 30), H = W < 620 ? 340 : 430, L = 54, R = 16, T = 20, B = 42, pw = W - L - R, ph = H - T - B;
-    var rt = function (v) { return v < 0 ? -Math.sqrt(-v) : Math.sqrt(v); }, hi = 1, lo = -1, xm = 1;
-    pts.forEach(function (p) { xm = Math.max(xm, p[3]); hi = Math.max(hi, p[4]); lo = Math.min(lo, p[4]); });
-    var x1 = rt(xm) * 1.03, y1 = rt(hi) * 1.05, y0 = rt(lo) * 1.05;
-    var X = function (v) { return L + rt(v) / x1 * pw; }, Y = function (v) { return T + (y1 - rt(v)) / (y1 - y0) * ph; };
-    var ST = [1, 5, 10, 25, 50, 100, 200, 400, 800, 1600, 3200], loss = 0, win = 0, lossSum = 0, winSum = 0, ring = 0, marks = '', rings = '', g = '', lastPx = -99;
-    pts.forEach(function (p) {
-      var x = X(p[3]), y = Y(p[4]);
-      if (p[4] < 0) { loss++; lossSum += p[4]; marks += '<path d="M' + x.toFixed(1) + ' ' + (y - 4.6).toFixed(1) + 'l4.6 8h-9.2z" fill="var(--bad)" fill-opacity=".72"/>'; }
-      else { win++; winSum += p[4]; marks += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.7" fill="var(--ok)" fill-opacity=".62"/>'; }
-      if (p[8]) { ring++; rings += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="8" fill="none" stroke="var(--warn)" stroke-width="2"/>'; }
-    });
-    var big = function (v) { return '\u00a3' + Math.abs(v).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
-    var wrd = function (v) { return (v < 0 ? '\u2212' : '') + '\u00a3' + Math.abs(v); };
-    [0].concat(ST).forEach(function (v) { if (v <= xm * 1.06 && X(v) - lastPx > 34) { lastPx = X(v); g += '<text x="' + X(v).toFixed(1) + '" y="' + (H - B + 16) + '" text-anchor="middle">' + wrd(v) + '</text>'; } });
-    [1, -1].forEach(function (sg) {
-      var last = Y(0);
-      ST.forEach(function (v) { v = v * sg; if (v > hi * 1.06 || v < lo * 1.06) { return; } var y = Y(v); if (Math.abs(y - last) < 22) { return; } last = y; g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="var(--gold-line)"/><text x="' + (L - 7) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end">' + wrd(v) + '</text>'; });
-    });
-    g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" stroke="var(--text-2)" stroke-width="1.5"/><text x="' + (L - 7) + '" y="' + (Y(0) + 4).toFixed(1) + '" text-anchor="end" style="fill:var(--text);font-weight:800">\u00a30</text>' +
-      '<text x="' + (L + pw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">Ad spend in the 30 days</text><text x="' + L + '" y="' + (T - 7) + '">Left after ads</text>';
-    var key = function (s) { return '<svg viewBox="0 0 12 12" aria-hidden="true">' + s + '</svg>'; };
-    box.innerHTML = '<div class="pgm"><h3>Ads map' + (S.age ? ': ' + nameIn(GROUPS, S.group) + ', ' + nameIn(AGES, S.age).toLowerCase() : '') + '</h3><div class="pgm-l"><span>' + key('<path d="M6 1l5 9H1z" fill="var(--bad)"/>') + '<b>' + loss + '</b> lose <b>' + big(lossSum) + '</b></span><span>' + key('<circle cx="6" cy="6" r="4.5" fill="var(--ok)"/>') + '<b>' + win + '</b> keep <b>' + big(winSum) + '</b></span>' +
-      (M.refunds_read ? '<span>' + key('<circle cx="6" cy="6" r="4.6" fill="none" stroke="var(--warn)" stroke-width="2"/>') + '<b>' + ring + '</b> with high refunds</span>' : '<span>Refund marks could not be read just now</span>') +
-      (S.age ? '' : '<span>Not on the map, cost missing: <b>' + un.nocost + '</b>' + (un.nocost_spend > 0.004 ? ' (' + big(un.nocost_spend) + ' of ads)' : '') +'</span>') + '</div>' +
-      (pts.length ? '<svg id="pgmSvg" viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '" role="img" aria-label="Ad spend against money left after ads: ' + loss + ' listings lose, ' + win + ' keep">' + g + marks + rings + '<text class="q" x="' + (W - R - 4) + '" y="' + (T + 10) + '" text-anchor="end">Spends and keeps money</text><text class="q" x="' + (W - R - 4) + '" y="' + (H - B - 8) + '" text-anchor="end">Spends and loses money</text>' + '<circle id="pgmOn" r="7" fill="none" stroke="var(--text)" stroke-width="2" visibility="hidden"/></svg>' : '<div class="empty">No listing with ad spend and a known cost here.</div>') + '<div class="pgm-tip" id="pgmTip"></div></div>';
-    var s = $('pgmSvg'), tip = $('pgmTip'), on = $('pgmOn'); if (!s) { return; }
-    var near = function (e) {
-      var r = s.getBoundingClientRect(), mx = (e.clientX - r.left) / r.width * W, my = (e.clientY - r.top) / r.height * H, best = null, bd = 18 * 18;
-      pts.forEach(function (p) { var dx = X(p[3]) - mx, dy = Y(p[4]) - my, q = dx * dx + dy * dy; if (q < bd) { bd = q; best = p; } });
-      return best;
-    };
-    var hide = function () { tip.style.display = 'none'; on.setAttribute('visibility', 'hidden'); s.style.cursor = ''; };
+    if (!pts.length) { box.innerHTML = '<div class="empty">No listing with ad spend and a known cost here.</div>'; return; }
+    var add = function (A, k) { return A.reduce(function (s, p) { return s + p[k]; }, 0); }, big = function (v) { return (v < -0.004 ? '\u2212' : '') + '\u00a3' + Math.round(Math.abs(v)).toLocaleString('en-GB'); };
+    var win = pts.filter(function (p) { return p[4] >= 0; }), lose = pts.filter(function (p) { return p[4] < 0; }), made = add(win, 4), lost = -add(lose, 4), sw = add(win, 3), sl = add(lose, 3), sp = sw + sl;
+    var W = Math.max(290, Math.round(box.clientWidth || 1000) - 32), H = W < 620 ? 300 : 360, L = 54, Rt = 14, T = 34, B = 34, pw = W - L - Rt, ph = H - T - B, n = pts.length;
+    var run = 0, C = [0], lo = 0, top = 0; pts.forEach(function (p) { run += p[4]; C.push(run); lo = Math.min(lo, run); top = Math.max(top, run); });
+    if (top - lo < 1) { top = lo + 1; }
+    var X = function (k) { return L + k / n * pw; }, Y = function (v) { return T + (top - v) / (top - lo) * ph; }, f = function (v) { return v.toFixed(1); }, k0 = win.length;
+    var line = function (a, b) { var s = '', every = Math.max(1, Math.floor((b - a) / 900)); for (var k = a; k <= b; k += every) { s += (s ? 'L' : 'M') + f(X(k)) + ' ' + f(Y(C[k])); } if ((b - a) % every) { s += 'L' + f(X(b)) + ' ' + f(Y(C[b])); } return s; };
+    var area = function (a, b) { return line(a, b) + 'L' + f(X(b)) + ' ' + f(Y(0)) + 'L' + f(X(a)) + ' ' + f(Y(0)) + 'Z'; };
+    var g = '', rng = top - lo, mag = Math.pow(10, Math.floor(Math.log(rng) / Math.LN10)), tick = rng / mag > 5 ? 2 * mag : rng / mag > 2 ? mag : mag / 2;
+    for (var v = Math.ceil(lo / tick) * tick; v <= top * 1.001; v += tick) { g += '<line x1="' + L + '" x2="' + (W - Rt) + '" y1="' + f(Y(v)) + '" y2="' + f(Y(v)) + '" stroke="' + (Math.abs(v) < 1e-6 ? 'var(--text-3)' : 'var(--gold-line)') + '"' + (Math.abs(v) < 1e-6 ? '' : ' stroke-dasharray="2 5"') + '/><text x="' + (L - 7) + '" y="' + f(Y(v) + 4) + '" text-anchor="end">' + big(v) + '</text>'; }
+    var sets = hillSets(pts); if (!sets[HILL.pick][1].length) { HILL.pick = lose.length ? 'all' : 'b10'; }
+    var set = sets[HILL.pick], at = {}, mark = ''; pts.forEach(function (p, k) { at[p[0]] = k; });
+    set[1].forEach(function (p) { var k = at[p[0]]; mark += 'M' + f(X(k)) + ' ' + f(Y(C[k])) + 'L' + f(X(k + 1)) + ' ' + f(Y(C[k + 1])); });
+    if (k0 > 0) { g += '<path d="' + area(0, k0) + '" fill="url(#pgmG)"/>'; }
+    if (k0 < n) { g += '<path d="' + area(k0, n) + '" fill="url(#pgmR)"/>'; }
+    if (k0 > 0) { g += '<path d="' + line(0, k0) + '" fill="none" stroke="var(--ok)" stroke-width="2.5" stroke-linejoin="round"/>'; }
+    if (k0 < n) { g += '<path d="' + line(k0, n) + '" fill="none" stroke="var(--bad)" stroke-width="2.5" stroke-linejoin="round"/>'; }
+    g += '<path d="' + mark + '" fill="none" stroke="var(--gold-a)" stroke-width="7" stroke-linecap="round" stroke-opacity=".85"/>';
+    if (k0 > 0) { var far = X(k0) > W - 190, near0 = X(k0) < 190; g += '<circle cx="' + f(X(k0)) + '" cy="' + f(Y(C[k0])) + '" r="5" fill="var(--ok)" stroke="var(--bg0)" stroke-width="2"/><text class="q" x="' + f(X(k0)) + '" y="' + f(Y(C[k0]) - 13) + '" text-anchor="' + (far ? 'end' : near0 ? 'start' : 'middle') + '">' + big(made) + ' made by ' + k0 + '</text>'; }
+    if (k0 < n) { g += '<circle cx="' + f(X(n)) + '" cy="' + f(Y(C[n])) + '" r="5" fill="var(--bad)" stroke="var(--bg0)" stroke-width="2"/><text class="q" x="' + f(X(n) - 10) + '" y="' + f(Math.min(H - B - 6, Y(C[n]) + 24)) + '" text-anchor="end">' + big(C[n]) + ' left</text>'; }
+    g += '<text x="' + L + '" y="' + (H - 10) + '">Best listing</text><text x="' + (W - Rt) + '" y="' + (H - 10) + '" text-anchor="end">Worst listing</text>';
+    var pct = sp > 0.005 ? Math.round(sl / sp * 100) : 0, worst = sets.w50[1], wl = -add(worst, 4);
+    var h = '<div class="pgl-say"><strong class="pag-neg">' + big(lost) + '</strong><div><b>lost by ' + lose.length + ' listings, out of the ' + big(made) + ' the other ' + win.length + ' made</b><span>30 days' + (worst.length && lose.length > worst.length ? ' \u00b7 just ' + worst.length + ' of them lose ' + big(wl) + ', ' + Math.round(wl / lost * 100) + '% of it' : '') + '</span></div></div>';
+    h += '<div class="pgm-sp"><div class="t"><span>Ads on listings that keep money <b>' + big(sw) + '</b></span><span>Ads on listings that lose <b>' + big(sl) + '</b>, ' + pct + 'p of every \u00a31 of ads</span></div><div class="b"><i style="flex:' + Math.max(0.5, sw).toFixed(1) + '"></i><i class="r" style="flex:' + Math.max(0.5, sl).toFixed(1) + '"></i></div></div>';
+    h += '<div class="pgm-w"><svg id="pgmSvg" viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '" role="img" aria-label="Money added up from the best listing to the worst: ' + big(made) + ' made by ' + win.length + ', ' + big(lost) + ' lost by ' + lose.length + '"><defs><linearGradient id="pgmG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--ok)" stop-opacity=".42"/><stop offset="1" stop-color="var(--ok)" stop-opacity=".04"/></linearGradient><linearGradient id="pgmR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--bad)" stop-opacity=".4"/><stop offset="1" stop-color="var(--bad)" stop-opacity=".05"/></linearGradient></defs>' + g +
+      '<g id="pgmOn" visibility="hidden"><line y1="' + T + '" y2="' + (H - B) + '" stroke="var(--text-2)"/><circle r="5.5" fill="var(--bg0)" stroke="var(--text)" stroke-width="2"/></g></svg><div class="pgm-tip" id="pgmTip"></div></div>';
+    h += '<div class="pag-boxes" style="margin-top:10px">' + Object.keys(sets).filter(function (k) { return sets[k][1].length; }).map(function (k) { return '<button type="button" class="pag-b' + (HILL.pick === k ? ' on' : '') + '" data-pgh="' + k + '" aria-pressed="' + (HILL.pick === k) + '">' + sets[k][0] + ' <b>' + big(add(sets[k][1], 4)) + '</b></button>'; }).join('') + '</div>';
+    var list = set[1].slice(0, HILL.show);
+    h += '<h4 class="pgl-h">' + set[0] + '<span>' + set[1].length + (set[1].length === 1 ? ' listing' : ' listings') + ', ads ' + big(add(set[1], 3)) + '</span></h4>' + whoList(list.map(function (p) { return { r: { item_id: p[0], account: p[1], title: p[2], image: HILL.img[p[0]] || '' }, v: p[4], t: 'ads ' + pounds(p[3]) + (Math.abs(p[3] + p[4]) < 0.02 ? ', sold nothing' : '') + (p[8] ? ' \u00b7 refunds ' + p[7] + ' of ' + p[8] + ' orders' : '') }; }));
+    if (set[1].length > list.length) { h += '<button type="button" class="pag-b" id="pghMore">Show 20 more of ' + set[1].length + '</button>'; }
+    if (un.nocost && !S.age) { h += '<div class="pgm-x">' + un.nocost + ' listings are not here because their cost is missing' + (un.nocost_spend > 0.004 ? ' (ads ' + pounds(un.nocost_spend) + ')' : '') + '.</div>'; }
+    box.innerHTML = h;
+    hillImages(list);
+    box.querySelectorAll('[data-pgh]').forEach(function (b) { b.onclick = function () { HILL.pick = b.getAttribute('data-pgh'); HILL.show = 10; mapPaint(); }; });
+    var mb = $('pghMore'); if (mb) { mb.onclick = function () { HILL.show += 20; mapPaint(); }; }
+    var s = $('pgmSvg'), tip = $('pgmTip'), on = $('pgmOn'), hit = function (e) { var r = s.getBoundingClientRect(), k = Math.floor(((e.clientX - r.left) / r.width * W - L) / pw * n); return k >= 0 && k < n ? k : -1; };
+    var hide = function () { tip.style.display = 'none'; on.setAttribute('visibility', 'hidden'); };
     s.onpointermove = function (e) {
-      var p = near(e); if (!p) { hide(); return; }
-      var x = X(p[3]), y = Y(p[4]);
-      on.setAttribute('cx', x); on.setAttribute('cy', y); on.setAttribute('visibility', 'visible'); s.style.cursor = 'pointer';
-      tip.innerHTML = '<b>' + esc(p[2] || p[0]) + '</b><br>' + esc(p[1]) + '<br>Ads ' + gbp(p[3]) + ', ' + keeps(p[4]) + (p[6] >= 0 ? '<br>Launched ' + (p[6] === 0 ? 'today' : p[6] + (p[6] === 1 ? ' day ago' : ' days ago')) : '') + (p[8] ? '<br>Refunds: ' + p[7] + ' of ' + p[8] + ' orders' : '');
-      tip.style.display = 'block';
-      var k = s.getBoundingClientRect().width / W, px = 14 + x * k, top = s.getBoundingClientRect().top - s.parentNode.getBoundingClientRect().top + y * k;
-      tip.style.left = Math.max(6, x > W / 2 ? px - tip.offsetWidth - 14 : px + 14) + 'px'; tip.style.top = Math.max(6, top - tip.offsetHeight / 2) + 'px';
+      var k = hit(e); if (k < 0) { hide(); return; }
+      var p = pts[k], x = X(k + 0.5), y = Y(C[k + 1]), sc = s.getBoundingClientRect().width / W;
+      on.querySelector('line').setAttribute('x1', x); on.querySelector('line').setAttribute('x2', x); on.querySelector('circle').setAttribute('cx', x); on.querySelector('circle').setAttribute('cy', y); on.setAttribute('visibility', 'visible');
+      tip.innerHTML = '<b>' + esc(p[2] || p[0]) + '</b><br>' + esc(p[1]) + '<br>Ads ' + gbp(p[3]) + ', ' + keeps(p[4]) + '<br>Number ' + (k + 1) + ' of ' + n + (p[6] >= 0 ? ' \u00b7 launched ' + (p[6] === 0 ? 'today' : p[6] + (p[6] === 1 ? ' day ago' : ' days ago')) : '');
+      tip.style.display = 'block'; tip.style.left = Math.max(4, x > W / 2 ? x * sc - tip.offsetWidth - 14 : x * sc + 14) + 'px'; tip.style.top = Math.max(4, Math.min(H - tip.offsetHeight - 6, y * sc - tip.offsetHeight / 2)) + 'px';
     };
-    s.onpointerleave = hide;
-    s.onclick = function (e) { var p = near(e); if (p) { hide(); openOver(p[0]); } };
+    s.onpointerleave = hide; s.style.cursor = 'pointer';
+    s.onclick = function (e) { var k = hit(e); if (k >= 0) { hide(); openOver(pts[k][0]); } };
   }
-  var mapTimer = null;
-  window.addEventListener('resize', function () { if (!$('pagMap')) { return; } clearTimeout(mapTimer); mapTimer = setTimeout(function () { lossPaint(); mapPaint(); }, 200); });
+  /* the graph's answer carries no pictures (2,400 listings): the few on the list ask for theirs */
+  function hillImages(list) {
+    var need = list.map(function (p) { return p[0]; }).filter(function (id) { return HILL.img[id] === undefined; }); if (!need.length) { return; }
+    need.forEach(function (id) { HILL.img[id] = ''; });
+    api('profitAdsItems', { ids: need }).then(function (r) { var any = false; need.forEach(function (id) { var d = ((r && r.items) || {})[id]; if (d && d.image) { HILL.img[id] = d.image; any = true; } }); if (any) { mapPaint(); } }, function () { need.forEach(function (id) { delete HILL.img[id]; }); });
+  }
+  var mapTimer = null, W0 = window.innerWidth;
+  window.addEventListener('resize', function () { if (!$('pagMap') || W0 === window.innerWidth) { return; } W0 = window.innerWidth; clearTimeout(mapTimer); mapTimer = setTimeout(function () { lossPaint(); mapPaint(); }, 200); });
 
   function load(more) {
     if (S.busy) { S.again = !more || S.again; return; }   /* asked while a read is out: read once more after it */
@@ -52067,7 +52246,6 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       S.rows = more ? S.rows.concat(d.rows || []) : (d.rows || []);
       /* the first look opens on the loss-makers; a desk with none opens on everything */
       if (S.first && !more && S.group === 'loss' && !S.age && !S.rows.length && d.counts && d.counts.all) { S.first = false; S.group = 'all'; load(false); return; }
-      if (S.first && S.rows.length) { S.open[String(S.rows[0].item_id)] = true; }
       S.first = false;
       paint();
     })['catch'](function (e) {
@@ -52077,29 +52255,33 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
   }
   function rowHtml(r) {
     var id = String(r.item_id), n = r.nums || {}, a = (r.marks || {}).all, open = !!S.open[id];
-    var cell = typeof adtProductCell === 'function' ? adtProductCell(r, { pag: false }) : esc(r.title || id);
+    var cell = typeof adtProductCell === 'function' ? adtProductCell(r, { pag: false }) : esc(r.title || id), hist = typeof canSee !== 'function' || canSee(VIEWS.adtoolProduct);
     var numBox = function (l, v) { return '<div>' + l + '<b>' + v + '</b></div>'; };
-    return '<div class="pag-row"><div class="pag-rt" data-pag-row="' + esc(id) + '"><div class="pc">' + cell + bornLine(r) + '</div>' + mini(r) +
+    return '<div class="pag-row"><div class="pag-rt" data-pag-row="' + esc(id) + '"><div class="pc">' + cell + bornLine(r) + '</div>' +
       '<div class="pag-nums">' + numBox('Before ads', money(r.p0)) + numBox('Ads an order', a && a.x !== null ? gbp(a.x) : '\u2014') + numBox('After ads', a && a.y !== null && a.y !== undefined ? money(a.y) : '\u2014') +
       numBox('Sold 30d', String(num(n.units))) + numBox('After ads, 30d', r.p0 === null || r.p0 === undefined ? '\u2014' : money(n.month)) + '</div>' +
-      '<span class="pag-pill' + toneCls(r.tone) + '"><i></i>' + esc(r.head || '') + '</span></div>' +
+      '<span class="pag-pill' + toneCls(r.tone) + '"><i></i>' + esc(r.head || '') + '</span>' +
+      '<div class="pag-go"><button type="button" class="pag-b' + (open ? ' on' : '') + '" data-pag-graph="' + esc(id) + '" aria-expanded="' + open + '">Graph <i class="ph-c"' + (open ? ' style="transform:rotate(180deg)"' : '') + '>\u25be</i></button>' + (hist ? '<button type="button" class="pag-b" data-ph="' + esc(id) + '">Product history <i class="ph-c">\u25be</i></button>' : '') + '</div></div>' +
       (open ? '<div data-pag-box="' + esc(id) + '"></div>' : '') + '</div>';
   }
+  function flip(k) { S.open[k] = !S.open[k]; paint(); }
   function paint() {
-    var box = $('pagBody'), d = S.d; if (!box || !d) { return; }
+    var box = $('pagBody'), head = $('pagTop'), d = S.d; if (!box || !head || !d) { return; }
     var c = d.counts || {}, h = '';
     h += '<div class="pag-boxes">' + GROUPS.map(function (g) { return '<button type="button" class="pag-b' + (S.group === g[0] ? ' on' : '') + '" data-pag-group="' + g[0] + '">' + g[1] + ' <b>' + num(c[g[0]]) + '</b></button>'; }).join('') + '</div>' + ageBoxes(d);
     h += '<div class="pag-boxes">' + [''].concat(d.accounts || []).map(function (a) { return '<button type="button" class="pag-b' + (S.account === a ? ' on' : '') + '" data-pag-acct="' + esc(a) + '">' + esc(a || 'Every account') + '</button>'; }).join('') +
       '<input class="pag-q" id="pagQ" type="search" placeholder="Item id or part of a title, then Enter" value="' + esc(S.q) + '"></div>';
-    h += '<div class="pag-sum">The ' + num(c.loss) + ' listings losing money after ads lose <b class="pag-neg">' + gbp(Math.abs(num(d.loss_month))) + '</b> between them over the 30 days to ' + esc(dayWords(d.to)) + '. Showing ' + S.rows.length + ' of ' + S.total + (S.age ? ' launched in the box picked' : '') + ', the biggest loss first.</div>';
+    head.innerHTML = h;
+    h = '<div class="pag-sum">The ' + num(c.loss) + ' listings losing money after ads lose <b class="pag-neg">' + gbp(Math.abs(num(d.loss_month))) + '</b> between them over the 30 days to ' + esc(dayWords(d.to)) + '. Showing ' + S.rows.length + ' of ' + S.total + (S.age ? ' launched in the box picked' : '') + ', the biggest loss first.</div>';
     h += S.rows.length ? S.rows.map(rowHtml).join('') : '<div class="card"><div class="bd">No listing is in this group.</div></div>';
     if (S.rows.length < S.total) { h += '<button type="button" class="pag-b" id="pagMore">Show 30 more</button>'; }
     box.innerHTML = h;
     var st = $('pagStamp'); if (st) { st.textContent = 'every live listing \u00b7 the 30 days to ' + dayWords(d.to) + ' \u00b7 read ' + (d.at ? new Date(d.at).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' }) + ' UK' : ''); }
-    box.querySelectorAll('[data-pag-group]').forEach(function (b) { b.onclick = function () { if (S.busy) { return; } S.group = b.getAttribute('data-pag-group'); S.age = ''; S.open = {}; load(false); mapPaint(); }; });
-    box.querySelectorAll('[data-pag-age]').forEach(function (b) { b.onclick = function () { if (S.busy) { return; } S.age = b.getAttribute('data-pag-age'); S.open = {}; load(false); mapPaint(); }; });
-    box.querySelectorAll('[data-pag-acct]').forEach(function (b) { b.onclick = function () { S.account = b.getAttribute('data-pag-acct'); S.open = {}; load(false); lossPaint(); mapPaint(); }; });
-    box.querySelectorAll('[data-pag-row]').forEach(function (b) { b.onclick = function (e) { if (e.target.closest('a,button')) { return; } var k = b.getAttribute('data-pag-row'); S.open[k] = !S.open[k]; paint(); }; });
+    head.querySelectorAll('[data-pag-group]').forEach(function (b) { b.onclick = function () { if (S.busy) { return; } S.group = b.getAttribute('data-pag-group'); S.age = ''; S.open = {}; load(false); mapPaint(); }; });
+    head.querySelectorAll('[data-pag-age]').forEach(function (b) { b.onclick = function () { if (S.busy) { return; } S.age = b.getAttribute('data-pag-age'); S.open = {}; load(false); mapPaint(); }; });
+    head.querySelectorAll('[data-pag-acct]').forEach(function (b) { b.onclick = function () { S.account = b.getAttribute('data-pag-acct'); S.open = {}; load(false); lossPaint(); mapPaint(); }; });
+    box.querySelectorAll('[data-pag-row]').forEach(function (b) { b.onclick = function (e) { if (e.target.closest('a,button')) { return; } flip(b.getAttribute('data-pag-row')); }; });
+    box.querySelectorAll('[data-pag-graph]').forEach(function (b) { b.onclick = function () { flip(b.getAttribute('data-pag-graph')); }; });
     var q = $('pagQ'); if (q) { q.onkeydown = function (e) { if (e.key === 'Enter') { S.q = q.value.trim(); S.open = {}; load(false); } }; q.onsearch = function () { if (q.value.trim() !== S.q) { S.q = q.value.trim(); load(false); } }; }
     var m = $('pagMore'); if (m) { m.onclick = function () { load(true); }; }
     later();
@@ -52118,18 +52300,23 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         '<li>The marks are 30 finished days ending on the last day eBay\u2019s ad report has published: click ads (CPC) by the orders eBay credits to them, General ads by their fee, and all orders together.</li>' +
         '<li>Losing money after ads comes first, the biggest loss over the 30 days leading. Then click ads that are not paying, listings under the calculator\u2019s target, those worth running, those with no sale, and those with no cost.</li>' +
         '<li>Beside the graph is one ROAS box and nothing else: break-even ROAS, target ROAS, current ROAS (the 30 days), all time, the last 7 days and the last 3. Red is under break-even, amber is between break-even and target, green is at or above target.</li>' +
-        '<li><b>Losses month by month</b> adds up what every losing listing lost in that month, each judged on the whole month: the ones that sold and still lost money, and the ones that spent on ads and sold nothing. It is the orders\u2019 own money: what the buyer paid, eBay\u2019s fee, the AliExpress cost paid, refunds, and every ad <b>with its 20% VAT</b>, as on Sold listings ROAS. \u201cKept by the others\u201d less \u201cLost\u201d is the true profit left.</li>' +
+        '<li><b>Losses month by month</b>: the height of a column is what the good listings made in that month; the hatched part is what the losing ones lost out of it, the solid green part is what stayed. Each listing is judged on the whole month: those that sold and still lost money, and those that spent on ads and sold nothing. It is the orders\u2019 own money: what the buyer paid, eBay\u2019s fee, the AliExpress cost paid, refunds, and every ad <b>with its 20% VAT</b>, as on Sold listings ROAS. A press on a column names the ten listings that lost the most in it.</li>' +
         '<li>A month runs from the 1st to its last day, a week Monday to Sunday, by UK day. The running one stops at yesterday, is drawn pale and is never compared. Ad spend is on record from 13 August 2026, so August starts there. Weeks do not add up to their month: a listing that lost in one week can win it back in the next.</li>' +
         '<li>The boxes and the list further down use the calculator\u2019s profit over the last 30 days with ads before VAT, so their loss is a different, lower-ad-cost reading of the same listings. Yaseen Bhai and Rabia Masood are not in the losses by month or week: what they pay AliExpress is not on record. A late refund can still move a finished month.</li>' +
-        '<li>The ads map shows every live listing that spent on ads: ad spend across, what it kept or lost after ads up. The axes are stretched at the small end. An amber ring is a product with 20 or more orders and 10% or more of them refunded over 90 days, as on Product Returns. Listings with no cost on record are counted beside the map, never drawn at \u00a30.</li>' +
-        '<li>The launch boxes split the group picked by days since launch: 0 to 7, 8 to 14, 15 to 21, 22 to 30, 31 to 60, 61 to 90, and 91 or more. They add up to the group. The launch date is eBay\u2019s start date, or the day the portal first saw the listing when eBay gave none (\u201cFirst seen\u201d). The money is always the same 30 days, so a listing under 30 days old shows its whole life so far. A box also narrows the list and the ads map.</li>' +
+        '<li><b>Who makes the ad money, who loses it</b>: every live listing with ad spend and a known cost stands in one line, the best earner first, and the curve adds up what each kept or lost after ads. It climbs to what the good ones made and comes down to what is left. The boxes under it pick a stretch and list it; the gold part of the curve is that stretch. Listings with no cost on record are counted under it, never drawn at \u00a30.</li>' +
+        '<li>The launch boxes split the group picked by days since launch: 0 to 7, 8 to 14, 15 to 21, 22 to 30, 31 to 60, 61 to 90, and 91 or more. They add up to the group. The launch date is eBay\u2019s start date, or the day the portal first saw the listing when eBay gave none (\u201cFirst seen\u201d). The money is always the same 30 days, so a listing under 30 days old shows its whole life so far. A box also narrows the list and the second graph.</li>' +
         '<li>The sentence on each listing is advice. Nothing on this page pauses, moves or prices anything; the ad rules and the people who run them do that.</li>' +
         '<li>The same box opens by itself on Product history, the Ads command centre, the Peak pages and the Price revision card, and as a small line beside products on the other advertising pages.</li></ul></details>' +
-        '<div id="pagLoss" class="enter d2"></div>' +
-        '<div id="pagMap" class="enter d2"></div>' +
+        '<div id="pagTop" class="enter d2"></div>' +
+        '<details class="pgf enter d2" id="pagLossD"><summary><i class="ph-c">\u25be</i><span id="pagLossT">Losses month by month</span></summary><div class="in" id="pagLoss"></div></details>' +
+        '<details class="pgf enter d2" id="pagMapD"><summary><i class="ph-c">\u25be</i><span id="pagMapT">Who makes the ad money, who loses it</span></summary><div class="in" id="pagMap"></div></details>' +
         '<div id="pagBody" class="enter d2"><div class="spinner"></div></div>';
     },
-    init: function () { S.first = true; S.age = ''; S.open = {}; S.rows = []; LOSS.month = LOSS.week = null; lossLoad(LOSS.by); mapPaint(); load(false); mapLoad(); }
+    init: function () { S.first = true; S.age = ''; S.open = {}; S.rows = []; LOSS.month = LOSS.week = null; LOSS.pick = ''; MAP = null; MAPERR = '';
+      /* both graphs are read when they are first opened, not before */
+      $('pagLossD').ontoggle = function () { if (!unfolded('pagLossD')) { return; } lossPaint(); if (!LOSS[LOSS.by]) { lossLoad(LOSS.by); } };
+      $('pagMapD').ontoggle = function () { if (!unfolded('pagMapD')) { return; } mapPaint(); if (!MAP) { mapLoad(); } };
+      load(false); }
   };
 })();
 
@@ -54936,7 +55123,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     var d = p.did, can = S.d.can.decide, who = tone(p.why), rec = p.rec[0], ch = d ? d.choice : '';
     var paid = p.m ? p.m.r[1] + p.m.l[1] + p.m.o[1] : p.f, few = p.st === 'few';
     return '<div class="rb-hd">' + pic(p.img) + '<div><h2>' + esc(p.t) + '</h2><p class="rb-sub" style="margin:0">' + (V ? V.line(p, S.d, H) : pc(p.r, p.n) + ' come back, normal is ' + pc(S.d.R, S.d.N) + '. ' + p.r + ' of ' + num(p.n) + ' orders, ' + gbp(paid) + ' refunded. ') +
-      p.ids.slice(0, 4).map(function (id, i) { return '<a href="https://www.ebay.co.uk/itm/' + q(id) + '" target="_blank" rel="noopener noreferrer">eBay' + (p.ids.length > 1 ? ' ' + (i + 1) : '') + '</a>'; }).join(' ') + (p.ids.length > 4 ? ' and ' + (p.ids.length - 4) + ' more' : '') + ' <a href="#adtoolProduct/' + q(p.ids[0]) + '" target="_blank" rel="noopener">Product history</a></p></div></div>' +
+      p.ids.slice(0, 4).map(function (id, i) { return '<a href="https://www.ebay.co.uk/itm/' + q(id) + '" target="_blank" rel="noopener noreferrer">eBay' + (p.ids.length > 1 ? ' ' + (i + 1) : '') + '</a>'; }).join(' ') + (p.ids.length > 4 ? ' and ' + (p.ids.length - 4) + ' more' : '') + ' <a href="#adtoolProduct/' + q(p.ids[0]) + '">Product history <i class="ph-c">\u25be</i></a></p></div></div>' +
       '<div class="rb-say"><b>' + esc(p.rec[1]) + '</b><p>' + esc(p.rec[2]) + '</p>' + (p.study ? '<p class="rb-note">Studied by ' + esc(p.study.by) + ', ' + day(p.study.at) + '</p>' : '') +
       (ACT[rec] || d ? (can ? '<div class="rb-bx" style="margin-top:12px">' + Object.keys(ACT).map(function (k) { return btn('data-rb-do="' + k + '" data-rec="' + (rec === k ? 1 : 0) + '"' + (S.busy.act ? ' disabled' : ''), ACT[k], ch === k); }).join('') + '</div>' +
         (d ? '' : '<input class="rb-in" id="rbNote" maxlength="400" placeholder="A note for the team, if you want one" aria-label="A note for the team">') : '') +
@@ -69058,7 +69245,7 @@ function adtProductCell(r, opts){
   h += '<div class="adt-pc-m">' + (id ? '<span class="adt-pc-id">' + esc(id) + '</span>' : '') +
        (r.account ? '<span class="adt-pc-a">' + esc(r.account) + '</span>' : '') +
        (/^\d{9,13}$/.test(id) ? '<a class="adt-pc-e" href="https://www.ebay.co.uk/itm/' + esc(id) + '" target="_blank" rel="noopener" title="open on eBay">eBay ↗</a>' : '') +
-       (open ? '<a class="adt-pc-e" href="#adtoolProduct/' + esc(id) + '" target="_blank" rel="noopener" title="open this listing\'s Product history in a new tab">History ↗</a>' : '') +
+       (open ? '<a class="adt-pc-e" href="#adtoolProduct/' + esc(id) + '" title="open this listing\'s Product history here">History <i class="ph-c">▾</i></a>' : '') +
        /* 30 Dec 2026 (owner): the profit-per-order-after-ads line beside every product, Management only (PAG draws nothing for anyone else) */
        (opts.pag !== false && window.PAG ? window.PAG.chip(id) : '') +
        '</div></div></div>';

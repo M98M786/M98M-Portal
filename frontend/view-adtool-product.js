@@ -14,6 +14,14 @@
  * No forecast anywhere: the spec removes sales forecasting from the whole portal, this page's
  * forecast band included. */
 (function () {
+  var DAILY_LIVE = [], LOADING = null;   /* every chart drawn, so a window resize lays its rows again; the chart library, asked for once */
+  /* 2 Jan 2027: THE PAGE IS DRAWN ANY NUMBER OF TIMES. The owner: "when I click a product's history, open it right there, in a
+     drop-down, with all its details; do not send me to another page, it breaks the rhythm". One copy of this function is one
+     drawn history with its own state: the Product history page is one (BODY 'atBody'), every drop-down is another.
+     ROOT() = the element it lives in; nothing in here may look anything up outside it. */
+  function page(ROOT, BODY) {
+  var MAIN = BODY === 'atBody';
+  var $ = function (id) { var r = ROOT(); return r ? r.querySelector('#' + (id === 'atBody' ? BODY : id)) : null; };
   /* `pattern` is THE WINDOW THE READER CHOSE for the four pattern blocks (owner, 9 Nov: "I need time
      slots of all time; weekly profile of all time; hour x weekday of all time; need best dates of the
      month with proper dates, and date selection option of month and week"). All time is the default
@@ -32,7 +40,7 @@
   var DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   var SLOTS = ['Night 00–06', 'Morning 06–12', 'Afternoon 12–17', 'Evening 17–24'];
 
-  VIEW_CSS.push(
+  if (MAIN) VIEW_CSS.push(
     '.at-wrap{max-width:1240px}' +
     '.at-search{display:flex;gap:8px;align-items:center;margin:8px 0 14px;flex-wrap:wrap}' +
     '.at-search input{flex:1 1 320px;min-width:200px;background:var(--panel);border:1px solid var(--gold-line);color:var(--text);border-radius:10px;padding:10px 12px;font:inherit;font-size:14px}' +
@@ -290,13 +298,13 @@
 
   function loadECharts() {
     if (window.echarts) return Promise.resolve(window.echarts);
-    if (AT.loading) return AT.loading;
-    AT.loading = new Promise(function (resolve, reject) {
+    if (LOADING) return LOADING;
+    LOADING = new Promise(function (resolve, reject) {
       var s = document.createElement('script'); s.src = 'assets/echarts.min.js'; s.async = true;
-      s.onload = function () { resolve(window.echarts); }; s.onerror = function () { reject(new Error('The chart library did not load.')); };
+      s.onload = function () { resolve(window.echarts); }; s.onerror = function () { LOADING = null; reject(new Error('The chart library did not load.')); };
       document.head.appendChild(s);
     });
-    return AT.loading;
+    return LOADING;
   }
   /* Every other graph in the portal shows its figures on the chart; these showed a shape and hid the
      number in a tooltip. ECharts drops any label that would collide with its neighbour, so a dense
@@ -313,16 +321,16 @@
       yAxis: { type: 'value', splitLine: { lineStyle: { color: GRID } }, axisLabel: { color: '#66707c', fontSize: 10 } } }, extra || {});
   }
   function mount(id, option) {
-    var el = document.getElementById(id); if (!el || !window.echarts) return;
+    var el = $(id); if (!el || !window.echarts) return;
     var c = window.echarts.getInstanceByDom(el) || window.echarts.init(el, null, { renderer: 'canvas' });
     c.setOption(option, true); AT.charts.push(c);
   }
 
-  VIEWS.adtoolProduct = {
+  if (MAIN) VIEWS.adtoolProduct = {
     label: 'Product history', hidden: true, order: 95, roles: ROLES,
     icon: '<path d="M4 19V5"/><path d="M4 19h16"/><path d="M7 15l4-5 3 3 5-7"/>',
     render: function () {
-      return '<div class="at-wrap">' +
+      return '<div class="at-wrap at-main">' +
         adtHgroup('Product history', 'One listing\'s spend, sales and profit, day by day since our figures begin', 'atFresh') +
         /* data-nodraft: the shell's draft keeper holds unsaved typing and puts it back when a page
            re-opens. A search box is not unsaved work — without this, opening a bare #adtoolProduct
@@ -371,7 +379,7 @@
       if (!rows.length) { $('atBody').innerHTML = '<div class="at-empty">No listing matches “' + esc(q) + '”.</div>'; return; }
       $('atBody').innerHTML = '<div class="at-panel"><h3>Matches</h3><table class="at-tbl"><thead><tr><th>Listing</th><th class="r">Price</th><th>Last ad day</th></tr></thead><tbody>' +
         rows.map(function (r) { return '<tr><td>' + adtProductCell(r) + '</td><td class="r">' + gbp(r.price) + '</td><td>' + esc(r.last_ad_day || '—') + '</td></tr>'; }).join('') + '</tbody></table></div>';
-    }).catch(function (e) { $('atBody').innerHTML = '<div class="at-empty">' + esc(e.message || 'The search could not run.') + '</div>'; });
+    }).catch(function (e) { if ($('atBody')) $('atBody').innerHTML = '<div class="at-empty">' + esc(e.message || 'The search could not run.') + '</div>'; });
   }
 
   /* 10 Nov (owner: every advertising figure up to date every five minutes). A quiet reload re-reads the
@@ -385,12 +393,12 @@
     if (!quiet) $('atBody').innerHTML = '<div class="at-empty">Loading ' + esc(id) + '…</div>';
     var t0 = Date.now();
     return Promise.all([api('adtoolListing', { item_id: id, pattern: AT.pattern }), loadECharts().catch(function () { return null; })]).then(function (res) {
-      if (quiet && AT.item !== id) return;                  /* the reader moved to another listing meanwhile */
+      if (AT.item !== id || !$('atBody')) return;                  /* the reader moved to another listing meanwhile */
       AT.data = res[0]; AT.ms = Date.now() - t0;
       draw();
       ebayFollowUp(id, 0);
-      if (!quiet) adtPoll('atBody', 300000, function () { return load(AT.item, true); });
-    }).catch(function (e) { if (!quiet) $('atBody').innerHTML = '<div class="at-panel"><h3>Not available</h3><div class="at-sub">' + esc(e.message || 'This listing could not load.') + '</div></div>'; if (quiet) throw e; });
+      if (!quiet) adtPoll(BODY, 300000, function () { return load(AT.item, true); });
+    }).catch(function (e) { if (!quiet && AT.item === id && $('atBody')) $('atBody').innerHTML = '<div class="at-panel"><h3>Not available</h3><div class="at-sub">' + esc(e.message || 'This listing could not load.') + '</div></div>'; if (quiet) throw e; });
   }
 
   /* 22 Nov: THE FOLLOW-UP. The engine answers the page from what it holds and asks eBay behind it; while its
@@ -791,9 +799,9 @@
     h += '<div class="at-note" style="margin-top:4px">Computed ' + esc(String(D.computed_at).slice(11, 19)) + ' UTC · ' + esc(D.source) + ' · ' + D.sample_size + ' listing-days of data · answered in ' + AT.ms + ' ms' + workedOut(D) + '</div>';
     $('atBody').innerHTML = h;
     if (window.MKT_BOX) { window.MKT_BOX.sync($('atBody')); }
-    var dtabs = document.querySelectorAll('.at-dtabs button');
+    var dtabs = ROOT().querySelectorAll('.at-dtabs button');
     for (var di = 0; di < dtabs.length; di++) dtabs[di].onclick = function () { AT.dmode = this.getAttribute('data-dmode') || 'day'; for (var dj = 0; dj < dtabs.length; dj++) dtabs[dj].classList.toggle('on', dtabs[dj] === this); drawDaily(); };
-    var tabs = document.querySelectorAll('.at-tabs:not(.at-dtabs) button');
+    var tabs = ROOT().querySelectorAll('.at-tabs:not(.at-dtabs) button');
     for (var i = 0; i < tabs.length; i++) tabs[i].onclick = function () { AT.tab = this.getAttribute('data-tab'); for (var j = 0; j < tabs.length; j++) tabs[j].classList.toggle('on', tabs[j] === this); drawWM(); };
     $('atNoteBtn').onclick = function () {
       var n = $('atNote').value.trim(); if (!n) return;
@@ -946,7 +954,6 @@
      chart into ANY element from a listing's day rows; this page calls it for its own panel and the
      command centre calls it for every red row's box, through window.ADT_DAILY. One function, so the
      two can never drift apart. */
-  var DAILY_LIVE = [];   /* every chart drawn, so a window resize lays its rows again */
   function drawDailyInto(el, days, mode) {
     if (!el || !window.echarts) return;
     mode = mode || 'day';
@@ -1003,7 +1010,7 @@
     DAILY_LIVE.push({ el: el, redraw: function () { drawDailyInto(el, days, mode); } });
     return inst;
   }
-  (function () {
+  if (MAIN) (function () {
     var tmr = null;
     window.addEventListener('resize', function () {
       clearTimeout(tmr);
@@ -1014,7 +1021,7 @@
   function dailyTabsHtml(mode, extraClass) {
     return '<div class="at-tabs at-dtabs' + (extraClass ? ' ' + extraClass : '') + '">' + [['day', 'Day by day'], ['week7', 'One week'], ['lastweek', 'Last week'], ['week', 'Week by week'], ['month', 'Month by month']].map(function (t) { return '<button data-dmode="' + t[0] + '" class="' + ((mode || 'day') === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>';
   }
-  window.ADT_DAILY = { draw: drawDailyInto, tabs: dailyTabsHtml, rows: dailyRows, ensure: loadECharts, withToday: daysWithToday,
+  if (MAIN) window.ADT_DAILY = { draw: drawDailyInto, tabs: dailyTabsHtml, rows: dailyRows, ensure: loadECharts, withToday: daysWithToday,
     sub: 'Units sold (green), ad spend (red) and the average ad spend (white): day by day with a 7-day average \u2014 all days, the last seven (One week) or the previous Monday-to-Sunday week (Last week) \u2014 or summed by week or by month with the average per day.' };
   /* 28 Nov (owner): "why are the graphs for all listings not updated?" — the day rows are finished days
      only, so the chart stopped at yesterday all day. Today's bar is the By period table's own Today so
@@ -1032,7 +1039,7 @@
     days.push({ day: today, spend: isFinite(sp) ? sp : 0, units: isFinite(un) ? un : 0, live: true });
     return days;
   }
-  function drawDaily() { drawDailyInto(document.getElementById('atDaily'), daysWithToday(AT.data), AT.dmode || 'day'); }
+  function drawDaily() { drawDailyInto($('atDaily'), daysWithToday(AT.data), AT.dmode || 'day'); }
   /* 20 Nov (owner: "rather than a line showing profit, show it as a bar graph in green"): profit is the
      third bar of each week or month, green, on its own £ scale on the right, with the figure on the
      bar. A week that lost money is a bar below the line, drawn red so a loss never reads as a gain;
@@ -1058,7 +1065,7 @@
     var longest = Math.max.apply(null, [0].concat(profit.map(function (v) { return moneyS(v).length; })));
     var rowH = upright ? (longest >= 8 ? 50 : 40) : 16, legendH = 26;
     var top = legendH + rowH + 16 * 2 + 10;
-    var el = document.getElementById('atWM');
+    var el = $('atWM');
     if (el) { el.style.height = (top + 200) + 'px'; }
     var FONT = '700 9px Instrument Sans, system-ui, sans-serif';
     mount('atWM', chartBase({ grid: { left: 70, right: 54, top: top, bottom: 28 }, xAxis: { type: 'category', data: rows.map(function (r) { return r[key]; }), axisLine: { lineStyle: { color: ZERO } }, axisTick: { show: false }, axisLabel: { color: '#66707c', fontSize: 10, interval: 0 } }, legend: BAR_LEGEND,
@@ -1088,4 +1095,120 @@
     DAILY_LIVE = DAILY_LIVE.filter(function (d) { return d.el !== el && document.body.contains(d.el); });
     DAILY_LIVE.push({ el: el, redraw: drawWM });
   }
+  return { load: load, end: function () { AT.item = ''; adtPollStop(BODY); } };
+  }
+  page(function () { return document.querySelector('.at-main'); }, 'atBody');
+
+  /* ═══ PRODUCT HISTORY IN PLACE (owner, 2 Jan 2027: "wherever there is a history button, show it in a drop-down box there and
+     then, in every part of the portal"). ONE listener for the whole portal: a press on any link to #adtoolProduct/<item id>, or
+     on anything carrying data-ph="<item id>", opens the full Product history under its own row or card; a second press closes
+     it. A page needs no code for it, it only prints the link. Ctrl/Cmd/Shift and the middle button still open a tab of their
+     own, and a link marked data-ph-full goes to the page itself. The Engine decides who may read, exactly as on the page.
+     A page that redraws itself (a live board, a changed sort) throws the box out with its old rows: it is put back under the
+     same listing in the same moment, with its state, charts and scroll as they were. CSS prefix ph-. */
+  VIEW_CSS.push(
+    '.ph{box-sizing:border-box;margin:8px 0 12px;padding:12px 14px;border:1px solid var(--gold-a);border-radius:13px;background:linear-gradient(rgba(233,169,60,.05),rgba(233,169,60,.05)),var(--bg0);color:var(--text);font-size:13.5px;font-weight:400;line-height:1.5;text-align:left;white-space:normal;text-transform:none;letter-spacing:normal;cursor:default;min-width:0;overflow:hidden}' +
+    '.ph-tr>td{padding:0 12px!important;background:transparent!important;border-top:0!important;text-align:left}.ph-tr>td>.ph{position:sticky;left:12px}' +
+    '.ph-h{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-bottom:10px}.ph-h>b{font-size:14.5px;font-weight:800}.ph-h .ph-id{font-size:11.5px;color:var(--text-3)}.ph-h .ph-r{margin-left:auto;display:flex;gap:10px;align-items:center}.ph-h a{font-size:11.5px;color:var(--text-3);text-decoration:none}.ph-h a:hover{color:var(--gold-a)}' +
+    '.ph .at-panel:last-child{margin-bottom:0}.ph-c{display:inline-block;font-style:normal;font-size:1.35em;line-height:.7;transition:transform .18s ease}.ph-on .ph-c{transform:rotate(180deg)}a.ph-on,button.ph-on{color:var(--gold-a)!important}');
+  var OPEN = [], SEQ = 0, LAST_TOP = 0, SEL = 'a[href^="#adtoolProduct/"],[data-ph]';
+  function idOf(a) { var m = /^#adtoolProduct\/(\d{9,13})$/.exec(a.getAttribute('href') || ''); return m ? m[1] : /^\d{9,13}$/.test(a.getAttribute('data-ph') || '') ? a.getAttribute('data-ph') : ''; }
+  function links(id) { return Array.prototype.filter.call(document.querySelectorAll('a[href="#adtoolProduct/' + id + '"],[data-ph="' + id + '"]'), function (a) { return !a.hasAttribute('data-ph-full') && !a.closest('.ph'); }); }
+  function pane() { return document.getElementById('mainView') || document.body; }
+  /* how many different listings stand in this element's children: two or more = a list of cards, else it is one card's own layout */
+  function isList(p) { var seen = {}, n = 0; for (var i = 0; i < p.children.length && n < 2; i++) { var c = p.children[i], a = c.classList.contains('ph') ? null : c.matches(SEL) ? c : c.querySelector(SEL), id = a ? idOf(a) : ''; if (id && !seen[id]) { seen[id] = 1; n++; } } return n > 1; }
+  /* WHERE THE BOX GOES: under the table row, or under the card, the first place wide enough to read it in */
+  function place(a) {
+    var need = Math.min(620, pane().clientWidth * 0.7), el = a.closest('[data-ph-after]');
+    if (el) { return { after: el }; }
+    el = a;
+    for (var hop = 0; hop < 40; hop++) {
+      var cell = el.closest('td,th'), tr = cell && cell.parentElement, tb = tr && tr.closest('table');
+      if (tb && !el.contains(tb)) {
+        var wrap = tb.parentElement;
+        if (Math.max(tb.offsetWidth, wrap ? wrap.clientWidth : 0) >= need || !wrap) { return { after: tr, row: tr, table: tb }; }
+        el = tb;
+      }
+      var p = el.parentElement; if (!p || p === document.body || p === pane()) { return { after: el }; }
+      var d = getComputedStyle(p).display, self = getComputedStyle(el).display, wide = p.clientWidth >= need;
+      if (wide && /^(block|flow-root|list-item)$/.test(d) && !/^inline/.test(self) && !/^(P|H[1-6]|SUMMARY|A|BUTTON|SPAN|LABEL|UL|OL)$/.test(p.tagName)) { return { after: el }; }
+      if (wide && /grid|flex/.test(d) && isList(p)) { return { after: el, full: true }; }
+      el = p;
+    }
+    return { after: el };
+  }
+  function fit(h) {
+    var box = h.box; if (!h.row) { return; }
+    var tb = h.el.closest('table'); if (!tb) { return; }
+    box.style.width = '0px';
+    var w = tb.offsetWidth, n = tb.parentElement;
+    while (n && n !== document.body) { if (/auto|scroll|hidden|clip/.test(getComputedStyle(n).overflowX)) { w = Math.min(w, n.clientWidth); break; } n = n.parentElement; }
+    box.style.width = Math.max(280, w - 26) + 'px';
+  }
+  function put(h, a) {
+    var at = place(a), box = h.box, el = box;
+    if (at.row) {
+      var span = 0; Array.prototype.forEach.call(at.row.children, function (c) { span += Number(c.colSpan) || 1; });
+      el = document.createElement('tr'); el.className = 'ph-tr'; var td = document.createElement('td'); td.colSpan = Math.max(2, span); td.appendChild(box); el.appendChild(td);
+    }
+    if (h.el && h.el !== el && h.el.parentNode) { h.el.parentNode.removeChild(h.el); }
+    box.style.width = ''; box.style.gridColumn = at.full ? '1 / -1' : ''; box.style.flex = at.full ? '0 0 100%' : '';
+    h.el = el; h.row = !!at.row; h.a = a; links(h.id).forEach(function (x) { if (x === a || at.after.contains(x)) { x.classList.add('ph-on'); x.setAttribute('aria-expanded', 'true'); } });
+    at.after.parentNode.insertBefore(el, at.after.nextSibling);
+    fit(h);
+  }
+  function redraw(h) {
+    DAILY_LIVE.slice().forEach(function (d) { if (h.box.contains(d.el)) { d.redraw(); } });
+    var c = h.box.querySelector('#atHour'), i = c && window.echarts && window.echarts.getInstanceByDom(c); if (i) { i.resize(); }
+  }
+  function shut(h) {
+    OPEN = OPEN.filter(function (x) { return x !== h; });
+    h.page.end();
+    if (window.echarts) { h.box.querySelectorAll('.at-chart').forEach(function (c) { var i = window.echarts.getInstanceByDom(c); if (i) { i.dispose(); } }); }
+    DAILY_LIVE = DAILY_LIVE.filter(function (d) { return !h.box.contains(d.el); });
+    if (h.el && h.el.parentNode) { h.el.parentNode.removeChild(h.el); }
+    links(h.id).forEach(function (a) { a.classList.remove('ph-on'); a.removeAttribute('aria-expanded'); });
+    OPEN.forEach(function (x) { if (x.id === h.id && x.a) { x.a.classList.add('ph-on'); } });
+    if (!OPEN.length) { MO.disconnect(); }
+  }
+  function toggle(a, id) {
+    var at = place(a), next = at.after.nextElementSibling;
+    while (next && (next.classList.contains('ph') || next.classList.contains('ph-tr'))) {
+      var hit = OPEN.filter(function (h) { return h.el === next && h.id === id; })[0];
+      if (hit) { shut(hit); return; }
+      next = next.nextElementSibling;
+    }
+    var n = ++SEQ, box = document.createElement('div'); box.className = 'ph'; box.setAttribute('role', 'region'); box.setAttribute('aria-label', 'Product history of listing ' + id);
+    box.innerHTML = '<div class="ph-h"><b>Product history</b><span class="ph-id mono">' + id + '</span><span id="atFresh"></span><span class="ph-r"><a href="#adtoolProduct/' + id + '" target="_blank" rel="noopener" data-ph-full>Own page \u2197</a><button type="button" class="minibtn" data-ph-close>Close</button></span></div><div id="phb' + n + '"></div>';
+    var h = { id: id, box: box, el: null, n: links(id).indexOf(a), route: adtRoute().key, page: page(function () { return box; }, 'phb' + n), gone: 0 };
+    box.querySelector('[data-ph-close]').onclick = function () { shut(h); };
+    if (!OPEN.length) { MO.observe(document.body, { childList: true, subtree: true }); }
+    OPEN.push(h); put(h, a); h.page.load(id);
+  }
+  function check() {
+    var moved = false;
+    OPEN.slice().forEach(function (h) {
+      if (h.route !== adtRoute().key) { shut(h); return; }
+      if (h.el.isConnected && h.a.isConnected) { return; }
+      var L = h.n < 0 ? [] : links(h.id), a = L[h.n] || L[0];
+      if (!a) {
+        if (h.el.parentNode) { h.el.parentNode.removeChild(h.el); }
+        if (!h.gone) { h.gone = Date.now(); } else if (Date.now() - h.gone > 90000) { shut(h); }
+        return;
+      }
+      put(h, a); moved = true;
+      if (h.gone) { h.gone = 0; redraw(h); }
+    });
+    if (moved && Math.abs(pane().scrollTop - LAST_TOP) > 2) { pane().scrollTop = LAST_TOP; }
+  }
+  var MO = new MutationObserver(check);
+  document.addEventListener('scroll', function (e) { if (e.target === pane()) { LAST_TOP = e.target.scrollTop; } }, { capture: true, passive: true });
+  window.addEventListener('resize', function () { OPEN.forEach(function (h) { if (h.el.isConnected) { fit(h); } }); });
+  document.addEventListener('click', function (ev) {
+    if (ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || !ev.target || !ev.target.closest) { return; }
+    var a = ev.target.closest(SEL); if (!a || a.hasAttribute('data-ph-full') || a.closest('.at-main,#nav,.nav')) { return; }
+    var id = idOf(a); if (!id || !canSee(VIEWS.adtoolProduct)) { return; }
+    ev.preventDefault(); ev.stopPropagation(); LAST_TOP = pane().scrollTop; toggle(a, id);
+  }, true);
+  window.PH = { toggle: toggle, place: place, open: function () { return OPEN.length; } };
 })();
