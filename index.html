@@ -762,7 +762,7 @@ function apiRetrySingly(batch){
    When CONFIG serves an engine_url, the actions on this list go to the Engine (50–150ms edge
    reads) with a hard 2.5s abort; any failure falls straight back to Apps Script, so pulling the
    Engine's plug can never break a screen. Everything not listed keeps its old path untouched. */
-var ENGINE_ACTIONS = ['supplierLookup','huntListings','ordersProcessing','refundLedger','staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csRefundProbe', 'csRefundSheetDecide', 'csCaseRefundRetry', 'csReplacementRepaint', 'csReplacementVariation', 'csCancelRepaint', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct', 'csPostOrderDone','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingListingSpeed', 'supplierProblems', 'supplierLinkCheck', 'supplierEyesQueue', 'supplierEyesReport', 'supplierAltPick','supFillRun','supSwap', 'supplierReaderKeySet','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','profitAdsBoard','profitAdsLosses','profitAdsItems','soldRoasBoard','soldRoasRefresh','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adtoolPpcDayReport','adtoolRevisionBoard','adtoolListingRevisions','adtoolApprovalBoard','adtoolApprovalDecide','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','returnsBoard','returnsSpares','returnsDecide','returnsNote','returnsFind','returnsSearch','returnsAdd','returnsUse','returnsListing','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve',
+var ENGINE_ACTIONS = ['salesBoard','salesDecide','supplierLookup','huntListings','ordersProcessing','refundLedger','staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csRefundProbe', 'csRefundSheetDecide', 'csCaseRefundRetry', 'csReplacementRepaint', 'csReplacementVariation', 'csCancelRepaint', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct', 'csPostOrderDone','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingListingSpeed', 'supplierProblems', 'supplierLinkCheck', 'supplierEyesQueue', 'supplierEyesReport', 'supplierAltPick','supFillRun','supSwap', 'supplierReaderKeySet','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','profitAdsBoard','profitAdsLosses','profitAdsItems','soldRoasBoard','soldRoasRefresh','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adtoolPpcDayReport','adtoolRevisionBoard','adtoolListingRevisions','adtoolApprovalBoard','adtoolApprovalDecide','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','returnsBoard','returnsSpares','returnsDecide','returnsNote','returnsFind','returnsSearch','returnsAdd','returnsUse','returnsListing','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve',
   /* 19 Dec 2026: Hunting intelligence */
   'hiBoard','hiDone','hiOwnLink','hiPicks','hiPickSet','hiDoneSet','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','hiApiPace','huntAutofill','huntAutofillJob','huntSuppliers','huntLanes','huntTpCheck','huntBrief','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote','hiMarket','hiSupNow','hiNightSet','hiWideGet','hiWideSet','hiTeamDesk',
   /* 26 Dec 2026: Local Hunting (UK suppliers) */
@@ -795,7 +795,7 @@ var ENGINE_MISSING = {};
 /* Writes never fall back and get a patient timeout: a 2.5s abort on a write could report
    failure while the Engine finishes the change — the read path's resilience trick becomes a
    lie on a mutation. The Engine is the ONLY server that knows these actions. */
-var ENGINE_WRITE_ACTIONS = ['returnsDecide','returnsNote','returnsFind','returnsAdd','returnsUse','soldRoasRefresh','aeOrdPlan','aeOrdPlace','aeOrdCheck','aeOrdSettle','staffEvalSave','staffDaySave','staffDocUpload','staffNoteSave','priceDecide','campaignRemoveItem','autoMsgSet','ackViolation','csReply','csRefund','csPostOrderAct', 'csPostOrderDone','returnsBridgeSet','returnsSheetRun','csCaseReplacement','csCaseRefund','csAutoRun','csAutoSwitch','csRefundBox','csRefundBoxSend', 'csRefundProbe','csRefundSheetDecide','csCaseRefundRetry','csReplacementRepaint','csReplacementVariation','csCancelRepaint','csCancelAct','csStepIn','csStepInSend','csStepInSet','ebaySubmitConsent','orderAddAliLink','orderPushTracking','listingCorrectionRaise','listingCorrectionResolve','trackingNotifySend','csShadowExecute','heldMsgDone',
+var ENGINE_WRITE_ACTIONS = ['salesDecide','returnsDecide','returnsNote','returnsFind','returnsAdd','returnsUse','soldRoasRefresh','aeOrdPlan','aeOrdPlace','aeOrdCheck','aeOrdSettle','staffEvalSave','staffDaySave','staffDocUpload','staffNoteSave','priceDecide','campaignRemoveItem','autoMsgSet','ackViolation','csReply','csRefund','csPostOrderAct', 'csPostOrderDone','returnsBridgeSet','returnsSheetRun','csCaseReplacement','csCaseRefund','csAutoRun','csAutoSwitch','csRefundBox','csRefundBoxSend', 'csRefundProbe','csRefundSheetDecide','csCaseRefundRetry','csReplacementRepaint','csReplacementVariation','csCancelRepaint','csCancelAct','csStepIn','csStepInSend','csStepInSet','ebaySubmitConsent','orderAddAliLink','orderPushTracking','listingCorrectionRaise','listingCorrectionResolve','trackingNotifySend','csShadowExecute','heldMsgDone',
   'hiOwnLink','hiPickSet','hiDoneSet','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiTimeMark','hiRunNow','hiApiPace','hiSupNow','hiNightSet','hiWideSet','supFillRun','supSwap','huntAutofill','hiResearch',
   'lhDecide','lhSupplierSave','mkApply','mkHold',
   'lsAdd','lsRead','lsSave','lsAsk','lsDecide','lsPicPut','lsPicGone','lsMake','lsSwitch','lsLibPut','lsLibSet','lsSheetSet','lsSheetRun','lsQRun','lsTake','lsTeamSet','lsPicsAuto',   /* 30 Dec: the listing studio's writes are never sent twice */
@@ -803,7 +803,7 @@ var ENGINE_WRITE_ACTIONS = ['returnsDecide','returnsNote','returnsFind','returns
   'abbKeysSave','abbConnectUrl','abbConnectFinish','abbForget'];
 /* 20 Dec 2026: writes that do eBay work take longer than 15 s — "Scan now" (20 keywords + 28 sold counts) and
    instant keyword research gave up early and the button looked dead. */
-var ENGINE_SLOW_WRITES = { returnsAdd: 90000, returnsFind: 90000 /* searches AliExpress by two photos */, returnsUse: 40000, returnsDecide: 25000, soldRoasRefresh: 75000, aeOrdPlan: 120000, aeOrdPlace: 150000, aeOrdCheck: 60000, aeOrdSettle: 30000, huntAutofill: 45000, hiResearch: 45000, hiRunNow: 90000, hiOwnLink: 60000, hiPickSet: 40000, hiSupNow: 60000 /* 28 Dec: one listing's picture search, started by opening its row */, supFillRun: 120000, supSwap: 120000, mkApply: 60000, aeKeysSave: 30000, aeConnectFinish: 30000, abbKeysSave: 30000, abbConnectFinish: 30000, lsAdd: 30000, lsRead: 120000, lsSave: 30000, lsDecide: 30000, lsPicPut: 60000, lsLibPut: 60000, lsSheetRun: 120000, lsQRun: 60000 };   /* 27 Dec 2026: a Marketing play reads eBay's promotions afresh before it writes anything */
+var ENGINE_SLOW_WRITES = { returnsAdd: 90000, returnsFind: 90000 /* searches AliExpress by two photos */, returnsUse: 40000, returnsDecide: 25000, salesDecide: 25000, soldRoasRefresh: 75000, aeOrdPlan: 120000, aeOrdPlace: 150000, aeOrdCheck: 60000, aeOrdSettle: 30000, huntAutofill: 45000, hiResearch: 45000, hiRunNow: 90000, hiOwnLink: 60000, hiPickSet: 40000, hiSupNow: 60000 /* 28 Dec: one listing's picture search, started by opening its row */, supFillRun: 120000, supSwap: 120000, mkApply: 60000, aeKeysSave: 30000, aeConnectFinish: 30000, abbKeysSave: 30000, abbConnectFinish: 30000, lsAdd: 30000, lsRead: 120000, lsSave: 30000, lsDecide: 30000, lsPicPut: 60000, lsLibPut: 60000, lsSheetRun: 120000, lsQRun: 60000 };   /* 27 Dec 2026: a Marketing play reads eBay's promotions afresh before it writes anything */
 /* The Engine's address is stable infrastructure — baked as the fallback so sign-in and config
    can reach it BEFORE any config exists (the AS front door proved it can vanish under everyone). */
 var ENGINE_URL_DEFAULT = 'https://m98m-engine.m98m786.workers.dev/';
@@ -1007,7 +1007,7 @@ function engineCall(action, payload, timeoutMs){
    list for its first try; none of the three older names is Engine-only, so nothing else changes. */
 /* 27 Dec 2026: mkBoard reads every running promotion of an account from eBay on its first call (KV keeps it 15 minutes);
    mkMarket finds a listing's best competitor on its first call (about ten eBay reads). Both are reads and wait here. */
-var ENGINE_PATIENT = { returnsSearch: 40000, myCheckpointsEngine: 12000, mySignalsEngine: 8000, myTasksEngine: 8000, lhBrief: 25000, mkBoard: 90000, mkMarket: 30000, hiMarket: 20000, aeTest: 60000, abbTest: 60000, huntSuppliers: 30000, aeLive: 30000, lsOpen: 30000, lsDesk: 20000, lsLive: 20000, lsLib: 20000, soldRoasBoard: 25000, profitAdsBoard: 25000, profitAdsLosses: 60000, profitAdsItems: 25000, returnsSpares: 25000, returnsBoard: 25000, returnsListing: 20000 };   /* 28 Dec: aeTest asks AliExpress up to four things in turn */
+var ENGINE_PATIENT = { salesBoard: 45000, returnsSearch: 40000, myCheckpointsEngine: 12000, mySignalsEngine: 8000, myTasksEngine: 8000, lhBrief: 25000, mkBoard: 90000, mkMarket: 30000, hiMarket: 20000, aeTest: 60000, abbTest: 60000, huntSuppliers: 30000, aeLive: 30000, lsOpen: 30000, lsDesk: 20000, lsLive: 20000, lsLib: 20000, soldRoasBoard: 25000, profitAdsBoard: 25000, profitAdsLosses: 60000, profitAdsItems: 25000, returnsSpares: 25000, returnsBoard: 25000, returnsListing: 20000 };   /* 28 Dec: aeTest asks AliExpress up to four things in turn */
 function engineApi(action, payload, engineOnly){
   var isWrite = ENGINE_WRITE_ACTIONS.indexOf(action) >= 0;
   /* Engine-ONLY actions (the ENGINE_ACTIONS list) get a patient first try and NEVER detour
@@ -1140,7 +1140,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270102-0303';
+var BUILD = '20270102-0305';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -36483,46 +36483,43 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'The last block always tells you how up to date the rest is.' ] }
       ] },
 
-    { key: 'dashboard', label: 'Sales analysis', checked: '22 Dec 2026',
+    { key: 'dashboard', label: 'Sales analysis', checked: '2 Jan 2027',
       detail: [
-        { h: 'Judging a month on this page', rows: [
-          ['Margin', 'Actual profit over sold. Under 10% is the line the fleet has been fighting; 15%+ is a good month.'],
-          ['Ad waste', 'Spend that bought no order. It is <b>inside</b> All Ads incl VAT, so profit already carries it.'],
-          ['Ratio N/T', 'The sheet\u2019s own ad-to-profit line \u2014 the quickest read of whether advertising is paying.'],
-          ['Returns', 'Taken off at period level, so a bad return month moves actual profit without touching raw.'],
-          ['If a day looks impossible', 'It is the sheet\u2019s own number \u2014 fix it in the sheet; this screen computes nothing.'] ] },
-        { h: 'The workbook\u2019s own columns \u2014 never re-worded', rows: [
-          ['Sold', 'What the sheet recorded as sold.'],
-          ['ACTUAL PROFIT', 'After old returns.'],
-          ['AliExpress Cost', 'What was paid to the supplier.'],
-          ['All Ads incl VAT', 'Waste is inside this figure, not beside it.'],
-          ['RETURNS \u00b7 Margin', 'As the sheet computes them.'],
-          ['Raw Profit (T)', '0.8 \u00d7 (order earning \u2212 cost) per account per day.'],
-          ['Ratio N/T', 'The sheet\u2019s own ratio line, drawn against ad spend.'] ] },
-        { h: 'Why it can differ from the Business overview', items: [
-          'This page is <b>the sheets</b>; the Business overview is <b>the live Engine</b>.',
-          'On a closed day they match to the penny; on an open day some eBay fees have not landed.',
-          'The screen computes nothing of its own \u2014 if a figure is wrong here, it is wrong in the sheet.',
-          'A renamed figure would be a wrong figure, so the workbook\u2019s labels are printed exactly.'] },
-        { h: 'Before you decide', items: [
-          '<b>N/T is ad pounds for each pound of profit.</b> Under 1.00 profit outran the ads; over 1.00 the ads took more than the business kept.',
-          'Where a workbook\u2019s own report tile differs from its Monthly Sheet by more than \u00a35 or 1%, both figures are shown with a note; this page uses the Monthly Sheet.'] }
+        { h: 'The days and the accounts', rows: [
+          ['Yesterday, 3, 4, 5, 6, 7 and 30 days', 'End yesterday, and are set against the same number of days just before.'],
+          ['This week \u00b7 This month', 'From Monday, or from the 1st, to yesterday, against the same days of last week or last month. On a Monday and on the 1st the box rests until the first whole day is over.'],
+          ['Last week \u00b7 Last month', 'Whole, against the whole one before.'],
+          ['Own dates', 'Up to 124 days, against as many days before.'],
+          ['Accounts', 'The boxes move the whole page, the graph at the top too. Rabia Masood and Yaseen Bhai have no order book: their rows are estimates and stay out of the total.'] ] },
+        { h: 'How the money is counted', rows: [
+          ['Kept', 'The order book\u2019s own profit after the supplier, every advert, eBay\u2019s fees, VAT and refunds.'],
+          ['A day not in the book yet', 'Estimated from eBay\u2019s sales and that account\u2019s usual shares. The line under the boxes says how many account days are estimated.'],
+          ['A product', 'Its orders, less <b>all</b> its ads of the period, also on days it sold nothing. Each account is then fitted to its order book, by 0.8 to 1.25 at most; what is left over is said in words above the three figures.'],
+          ['Refunds still to come', 'The usual rate is read from sales 35 to 150 days old. What this period is short of it is shown as \u201cmay still come\u201d.'],
+          ['Ads on days with no sale', 'The day\u2019s advert total less what sits on the day\u2019s item rows. Only days whose book is written are counted.'] ] },
+        { h: 'The lists and the suggestion', rows: [
+          ['Losing money', 'Sold in the period and kept less than nothing.'],
+          ['Fell most \u00b7 Grew most \u00b7 Earning most', 'Start at \u00a310 for four weeks or more, \u00a35 for a week or more, \u00a32 for fewer days.'],
+          ['The gold outline', 'Raise the price when a rise of 5% or less stops the loss. Find a cheaper supplier when a sale earns under \u00a31.50 before ads. Else lower the ads. Under 3 sales: watch.'],
+          ['Raise the price by', 'The loss on a sale divided by 0.66, because about a third of a rise goes to eBay and VAT.'] ] }
       ],
-      what: 'The company ledger, account by account, built to the same standard as the Running Score sheet.',
-      who: 'Management, Ops Head, Advertising Manager, CS', source: 'The Sales Analysis sheets, mirrored every 15 minutes',
+      what: 'What the business kept, why it changed, and which products to act on, for any days and any account.',
+      who: 'Management; Ops Head without the product part', source: 'The order books (Sales Analysis sheets), mirrored every 15 minutes, and the advertising Engine for each product\u2019s ads',
       flow: [
-        { k: 'auto', t: 'Every 15 minutes the sheets are mirrored', d: 'The trigger fills the cache this screen reads.' },
-        { k: 'stop', t: 'The screen computes nothing of its own', d: 'What it shows is what the sheets say. If a figure looks wrong here, it is wrong in the sheet.' },
-        { k: 'auto', t: 'The workbook\u2019s own labels are used, never re-worded', d: 'Sold \u00b7 ACTUAL PROFIT (after old returns) \u00b7 AliExpress Cost \u00b7 All Ads incl VAT (waste inside) \u00b7 RETURNS \u00b7 Margin. A renamed figure would be a wrong figure.' },
-        { k: 'person', t: 'You read the KPI strip, then the ledger', d: 'Profit is drawn against ad spend with the N/T ratio line. The chips on the tiles narrow everything to one account.' }
+        { k: 'auto', t: 'The earnings graph stays at the top', d: 'Order earning, AliExpress cost and actual profit: one month of days, 52 weeks or 12 months. The owner\u2019s word, 2 January 2027.' },
+        { k: 'person', t: 'You press the days and the account', d: 'The profit kept, the change against the days before, and the steps between the two. Press a step to see which account caused it.' },
+        { k: 'person', t: 'You open a product that lost money', d: 'One sale is broken into price, costs, ads and refunds, with what would stop the loss, and its Product history opens under it.' },
+        { k: 'person', t: 'You press a choice', d: 'Raise the price, find a cheaper supplier, lower the ads, stop selling, or watch. <b>It is saved and nothing else: nothing on eBay changes.</b> Press it again to take it off.' },
+        { k: 'auto', t: 'The choice is measured', d: 'Profit of the 30 days before against the days since, up to 30. No verdict before a week has passed. My decisions keeps them all.' }
       ],
       bullets: [
-        { h: 'The columns', items: [
-          '<b>Orders \u00b7 Units \u00b7 Raw Profit (T) \u00b7 Ratio N/T \u00b7 Actual Profit (V) \u00b7 Ad Waste</b> \u2014 the sheet\u2019s own names.',
-          '<b>Daily books (T)</b> = 0.8 \u00d7 (order earning \u2212 cost) per account per day. Ads sit in their own column and are taken off at period level, exactly as the sheet does it.' ] },
-        { h: 'Why it can differ from the Business overview', items: [
-          'This page is the <b>sheets</b>; the Business overview is the <b>live Engine</b>. On a closed day they match to the penny.',
-          'On a day still open, some eBay fees have not landed, so a small gap is honest, not a bug.' ] }
+        { h: 'Lower on the page', items: [
+          '<b>Day by day, week by week, month by month</b>: gold is a loss.',
+          '<b>Pace of the month</b>: this month beside the two before it, on the same day of the month.',
+          '<b>Accounts</b>: press a name to see the whole page for that account.' ] },
+        { h: 'When two pages differ', items: [
+          'A closed day is the order book\u2019s own figure. If it looks wrong, it is put right in the book.',
+          '<b>Profit after ads</b> and <b>Sold listings ROAS</b> count order by order and are not fitted to the books, so a product can differ by a few pence a sale.' ] }
       ] },
 
     { key: 'adsCentre', label: 'Ads command centre', checked: '2 Jan 2027',
@@ -67941,16 +67938,278 @@ function saveSchedule() {
   })();
 })();
 
+/* ---------- view-zz-salesBoard.js ---------- */
+/* view-zz-salesBoard.js — Sales analysis, the decision page (owner, 2 Jan 2027: "build it like Product Returns; add Yesterday, 3, 4, 5, 6 and 7 days;
+ * keep the earnings graph and show it at the top, then the whole new theme under it"). It replaces the page of 2 Sept in view-zz-sheetTruth.js.
+ * Figures: salesBoard. part days = every account-day of the months, added up here, so a period or an account box needs no new reading; part items = the
+ * listings of a period with every advert counted (Management only). Choices: salesDecide, which changes nothing on eBay.
+ * No red below the graph: gold = a loss or a decision. The graph keeps the owner's own colours. */
+(function () {
+  'use strict';
+  VIEW_CSS.push(
+    '.sb{--card:#0d1119;--in:#151b26;--ln:rgba(255,255,255,.11);--t:#fff;--t2:#b3bcc8;--t3:#8f9aa8;--gd:#ffd27a;--g2:#f2b035;--onG:#241a06;--s:#3987e5;--a:#c98500;--f:#9085e9;--r:#8b96a5;--k:#199e70;--up:#4fd3a0;--rf:#dfe4ea;--on:#0b0f19;--mute:#2b3443;--gr:rgba(255,255,255,.09);container-type:inline-size;color:var(--t);font-size:15px;line-height:1.5;font-variant-numeric:tabular-nums}' +
+    '[data-theme="ivory"] .sb{--card:#fff;--in:#f7f4ea;--ln:rgba(26,33,48,.15);--t:#1a2130;--t2:#4c5568;--t3:#667085;--gd:#8a5d08;--g2:#c08a24;--s:#1f6fc0;--a:#b9821f;--f:#7a6bd0;--r:#7d8797;--k:#188a5c;--up:#12714a;--rf:#3f4859;--on:#fff;--mute:#dcd8cb;--gr:rgba(26,33,48,.1)}' +
+    '.sb *{box-sizing:border-box;min-width:0}.sb p{margin:0}.sb [hidden]{display:none!important}.sb h2{font-size:20px;line-height:1.25;margin:0;font-weight:700;color:var(--t)}.sb h3{font-size:15px;margin:0 0 8px;font-weight:700;color:var(--t)}' +
+    '.sb-ctl{display:flex;flex-direction:column;gap:9px;margin:20px 0 10px}.sb-bx{display:flex;gap:7px;flex-wrap:wrap}.sb-b{font:600 14px/1.2 inherit;font-family:inherit;color:var(--t2);background:var(--card);border:1px solid var(--ln);border-radius:9px;padding:0 13px;min-height:42px;cursor:pointer}.sb-b:hover{border-color:var(--g2);color:var(--t)}.sb-b[aria-pressed=true]{background:var(--g2);color:var(--onG);border-color:transparent}.sb-b:disabled{opacity:.45;cursor:default}' +
+    '.sb button:focus-visible,.sb a:focus-visible,.sb input:focus-visible,.sb summary:focus-visible{outline:2px solid var(--g2);outline-offset:2px}' +
+    '.sb-own{display:flex;gap:8px;flex-wrap:wrap;align-items:center;color:var(--t2);font-size:14px}.sb-in{font:16px inherit;font-family:inherit;color:var(--t);background:var(--in);border:1px solid var(--ln);border-radius:9px;min-height:42px;padding:0 12px}.sb-in::placeholder{color:var(--t3)}' +
+    '.sb-st{color:var(--t3);font-size:14px;margin:0 0 16px!important}.sb-c{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:20px;margin-bottom:20px}.sb-sub{color:var(--t2);font-size:14px;margin:5px 0 14px!important}' +
+    '.sb-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);padding:0}.sb-hero>div{padding:24px}.sb-hero>div+div{border-left:1px solid var(--ln)}.sb-big{font-size:clamp(46px,7cqw,80px);font-weight:700;line-height:1;letter-spacing:-.03em;margin:14px 0 8px}.sb-ch{font-size:18px;font-weight:600}.sb-up{color:var(--up)}.sb-dn{color:var(--gd)}' +
+    '.sb-say{color:var(--t2);font-size:16px;margin-top:14px!important;max-width:46ch}.sb-say b,.sb-late b{color:var(--t)}.sb-late{margin-top:18px;border-top:1px solid var(--ln);padding-top:14px;color:var(--t2)}' +
+    '.sb-kp{display:grid;grid-template-columns:1fr 1fr;gap:14px 20px;margin-top:20px;border-top:1px solid var(--ln);padding-top:16px}.sb-kp b{font-size:24px;line-height:1.2;display:block}.sb-kp span{color:var(--t2);font-size:14px}.sb-kp small{display:block;font-size:14px}' +
+    '.sb-br{display:grid;grid-template-columns:150px minmax(0,1fr) 78px;gap:0 12px;align-items:center;background:none;border:0;border-radius:8px;color:var(--t);font:15px/1.3 inherit;font-family:inherit;text-align:left;padding:0 8px;margin:0 -8px;width:calc(100% + 16px);min-height:44px}button.sb-br{cursor:pointer}button.sb-br:hover,button.sb-br[aria-expanded=true]{background:var(--in)}.sb-br b{text-align:right}.sb-tk{position:relative;height:22px}.sb-tk i{position:absolute;top:0;height:100%;border-radius:3px;min-width:3px}.sb-tot{font-weight:700}.sb-tot .sb-tk i{border-radius:0 4px 4px 0}' +
+    '.sb-sp{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 18px;padding:6px 0 12px;font-size:14px;color:var(--t2)}.sb-sp span{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--ln);padding-bottom:3px}.sb-sp b{color:var(--t)}' +
+    '.sb-stk{display:flex;gap:2px;height:38px}.sb-stk i{display:block;height:100%;font-weight:600;font-size:13px;line-height:38px;font-style:normal;color:var(--on);text-align:center;overflow:hidden;white-space:nowrap}.sb-stk i:first-child{border-radius:7px 0 0 7px}.sb-stk i:last-child{border-radius:0 7px 7px 0}.sb-ten{display:grid;grid-template-columns:124px minmax(0,1fr);gap:8px 14px;align-items:center;color:var(--t2);font-size:14px}' +
+    '.sb-lg{display:flex;gap:6px 20px;flex-wrap:wrap;margin-top:12px;font-size:14px;color:var(--t2)}.sb-lg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:7px}.sb-lg b{color:var(--t)}' +
+    '.sb-pn{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:4px 0 16px}.sb-pn div{border-top:3px solid var(--k);padding-top:8px;color:var(--t2);font-size:14px}.sb-pn b{display:block;font-size:24px;line-height:1.2;color:var(--t)}.sb-fi{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.sb-fi .sb-in{flex:1 1 200px;max-width:320px}' +
+    '.sb-work{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:20px}.sb-list{display:flex;flex-direction:column;gap:7px;max-height:760px;overflow:auto;padding:2px 4px 2px 2px;scrollbar-width:thin}' +
+    '.sb-it{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;font:inherit;color:inherit;background:var(--in);border:1px solid transparent;border-radius:10px;padding:8px 12px 8px 8px;cursor:pointer;flex:none}.sb-it:hover{border-color:var(--ln)}.sb-it[aria-pressed=true]{border-color:var(--g2)}.sb-ph{width:52px;height:52px;border-radius:8px;background:#fff;object-fit:cover;display:block;flex:none}.sb-ph.no{background:var(--mute)}' +
+    '.sb-n{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:600;font-size:14px;line-height:1.3}.sb-it small{color:var(--t3);font-size:13px}.sb-v{text-align:right;font-weight:700;font-size:18px;line-height:1.15}.sb-v small{display:block;font-weight:400}' +
+    '.sb-hd{display:flex;gap:14px}.sb-hd .sb-ph{width:72px;height:72px}.sb-hd h3{font-size:19px;line-height:1.3;margin:0 0 3px}.sb a{color:var(--gd)}.sb-box{background:var(--in);border:1px solid var(--ln);border-radius:12px;padding:16px;margin-top:16px}.sb-box>b{display:block;font-size:18px;line-height:1.35}.sb-box p{color:var(--t2);margin-top:5px}.sb-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.sb-act .sb-b[data-rec="1"]:not([aria-pressed=true]){border-color:var(--g2);color:var(--gd)}' +
+    '.sb-note{color:var(--t3)!important;font-size:13px;margin-top:8px!important}.sb-duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin-top:20px}.sb-ln{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;font-size:15px;color:var(--t2)}.sb-ln b{color:var(--t);text-align:right}.sb-ln .e{border-top:1px solid var(--ln);padding-top:6px;margin-top:4px;color:var(--t);font-weight:600}.sb-ln .e.sb-dn{color:var(--gd)}.sb-rv{display:grid;gap:8px}.sb-rv div{background:var(--in);border-radius:9px;padding:10px 13px;color:var(--t2)}.sb-rv b{color:var(--t)}' +
+    '.sb-cols{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);max-width:460px}.sb-cols div{display:flex;flex-direction:column;font-size:14px;color:var(--t2);text-align:center}.sb-cols em{font-style:normal;display:flex;flex-direction:column;align-items:center}.sb-cols em+em{border-top:1px solid var(--t3);margin-bottom:6px}.sb-cols b{color:var(--t);font-size:16px}.sb-cols b.sb-dn{color:var(--gd)}.sb-cols i{display:block;width:64%;min-height:3px;border-radius:4px 4px 0 0;background:var(--k)}.sb-cols em+em i{background:var(--g2);border-radius:0 0 4px 4px}' +
+    '.sb-row{display:flex;justify-content:space-between;gap:10px 18px;flex-wrap:wrap;align-items:flex-start}.sb-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-bottom:20px}.sb-two .sb-c{margin:0}.sb svg{display:block;width:100%;overflow:visible}.sb svg text{fill:var(--t3);font-size:13px;font-family:inherit}.sb svg .k{fill:var(--t);font-weight:600}' +
+    '.sb table{border-collapse:collapse;width:100%;font-size:15px}.sb th{font-weight:600;color:var(--t3);text-align:right;font-size:13px;padding:6px 12px 8px 0;vertical-align:bottom}.sb td{border-top:1px solid var(--ln);padding:11px 12px 11px 0;text-align:right;white-space:nowrap;color:var(--t)}.sb td.sb-dn{color:var(--gd)}.sb td.sb-up{color:var(--up)}.sb th:first-child,.sb td:first-child{text-align:left}.sb th:nth-child(3),.sb td:nth-child(3){text-align:left;width:32%}.sb td:last-child,.sb th:last-child{padding-right:0}.sb tr.tt td{font-weight:700}.sb td .sb-stk{height:14px;min-width:140px}.sb td button{font:600 15px inherit;font-family:inherit;color:var(--t);background:none;border:0;padding:8px 0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--ln);text-underline-offset:4px}.sb td button:hover{text-decoration-color:var(--g2)}.sb td small{display:block;color:var(--t3);font-size:13px}' +
+    '.sb-ns{display:grid;grid-template-columns:110px minmax(0,1fr) 118px;gap:12px;align-items:center;font-size:14px;color:var(--t2);padding:6px 0}.sb-ns .g{display:grid;gap:3px}.sb-ns .g i{display:block;height:9px;border-radius:0 4px 4px 0}.sb-ns b{color:var(--t);font-size:15px;text-align:right}.sb-ns b small{display:block;font-weight:400;color:var(--t3);font-size:13px}' +
+    '.sb details{margin-bottom:20px;color:var(--t2);font-size:14px}.sb summary{cursor:pointer;color:var(--t3);min-height:32px;padding-top:6px}.sb details ul{margin:6px 0 0;padding-left:18px}.sb-wait{color:var(--t2);padding:26px 0}' +
+    '#sbTip{position:fixed;left:0;top:0;pointer-events:none;background:#05070c;border:1px solid #f2b035;color:#fff;border-radius:8px;padding:8px 11px;font-size:13px;line-height:1.45;max-width:260px;opacity:0;z-index:9999}' +
+    '@container (max-width:900px){.sb-hero,.sb-two,.sb-work{grid-template-columns:minmax(0,1fr)}.sb-hero>div+div{border-left:0;border-top:1px solid var(--ln)}.sb-list{max-height:420px}}' +
+    '@container (max-width:620px){.sb-c{padding:15px}.sb-hero{padding:0}.sb-hero>div{padding:17px 15px}.sb-br{grid-template-columns:104px minmax(0,1fr) 64px;font-size:14px}.sb-duo,.sb-ten{grid-template-columns:minmax(0,1fr)}.sb-ten .sb-stk{margin-bottom:6px}.sb-pn{gap:10px}.sb-pn b{font-size:19px}.sb-pn div{font-size:13px}.sb-ns{grid-template-columns:84px minmax(0,1fr) 92px}' +
+      '.sb thead{display:none}.sb tr{display:grid;grid-template-columns:1fr auto;gap:2px 12px;border-top:1px solid var(--ln);padding:10px 0}.sb td{border:0;padding:0;font-size:14px;white-space:normal}.sb td:nth-child(3){grid-column:1/-1;width:auto;order:5;padding:6px 0}.sb td:nth-child(2)::before{content:"sold "}.sb td:nth-child(4)::before{content:"kept "}.sb td:nth-child(5)::before{content:"change "}.sb td:nth-child(6)::after{content:" of sales";color:var(--t3);font-weight:400}.sb td:nth-child(4),.sb td:nth-child(6){text-align:left}.sb td::before{color:var(--t3);font-weight:400}}'
+  );
+
+  const M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], ML = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const el = i => document.getElementById('sb_' + i), put = (i, h) => { const e = el(i); if (e) { e.innerHTML = h; } }, dt = s => +s.slice(8) + ' ' + M[+s.slice(5, 7) - 1], ml = s => ML[+s.slice(5, 7) - 1], cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
+  const gb = (v, d = 0) => (+(+v).toFixed(d) < 0 ? '\u2212' : '') + '\u00a3' + Math.abs(v).toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d }), sg = v => (Math.round(v) > 0 ? '+' : '') + gb(Math.round(v) || 0);
+  const add = (s, n) => { const d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }, mon = s => add(s, -((new Date(s + 'T12:00:00Z').getUTCDay() + 6) % 7)), span = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5) + 1;
+  const an = a => String(a || '').replace(/\b[A-Z]{2,}\b/g, w => w === 'ABRT' ? w : w[0] + w.slice(1).toLowerCase());
+  const ORDER = ['Azhar Bhai', 'Sir Hasib', 'Saif Bhai', 'Amna Baji', 'HAFIZA BHAJI', 'AZHAR ABRT'];
+  const S = { p: 'lm', a: '', f: 'lose', id: '', q: '', g: 'd', n: 25, br: '', own: null, D: null, I: {}, seq: 0, busy: '' };
+
+  /* ---- the periods: every one ends yesterday at the latest, the newest day a book can hold ---- */
+  const BOX = [['yd', 'Yesterday'], ['d3', '3 days'], ['d4', '4 days'], ['d5', '5 days'], ['d6', '6 days'], ['d7', '7 days'], ['d30', '30 days'], ['tw', 'This week'], ['lw', 'Last week'], ['tm', 'This month'], ['lm', 'Last month'], ['own', 'Own dates']];
+  function period(k, today, own) {
+    const y = add(today, -1), m1 = today.slice(0, 8) + '01', w1 = mon(today);
+    const o = (f, t, pf, pt, n, b) => ({ f, t, pf, pt, n, b, days: span(f, t) });
+    if (k === 'yd') { return o(y, y, add(y, -1), add(y, -1), 'yesterday', 'the day before'); }
+    if (/^d\d+$/.test(k)) { const n = +k.slice(1); return o(add(y, 1 - n), y, add(y, 1 - 2 * n), add(y, -n), 'the last ' + n + ' days', 'the ' + n + ' days before'); }
+    if (k === 'tw') { return w1 > y ? null : o(w1, y, add(w1, -7), add(y, -7), 'this week', 'the same days last week'); }
+    if (k === 'lw') { return o(add(w1, -7), add(w1, -1), add(w1, -14), add(w1, -8), 'last week', 'the week before'); }
+    if (k === 'lm') { const e = add(m1, -1), f = e.slice(0, 8) + '01', pe = add(f, -1); return o(f, e, pe.slice(0, 8) + '01', pe, ml(f), ml(pe)); }
+    if (k === 'tm') { if (m1 > y) { return null; } const pe = add(m1, -1), pf = pe.slice(0, 8) + '01', same = pf.slice(0, 8) + y.slice(8); return o(m1, y, pf, same < pe ? same : pe, ml(m1) + ' so far', 'the same days of ' + ml(pf)); }
+    if (k === 'own' && own) { const n = span(own[0], own[1]), one = own[0] === own[1]; return o(own[0], own[1], add(own[0], -n), add(own[0], -1), one ? dt(own[0]) : dt(own[0]) + ' to ' + dt(own[1]), one ? 'the day before' : 'the ' + n + ' days before'); }
+    return null;
+  }
+  const P = () => period(S.p, S.D.today, S.own), tag = s => cap(s).replace(/^The /, '').replace(/^./, c => c.toUpperCase());
+
+  /* ---- money: an account-day is [account, day, sold, supplier, ads, VAT, refunds, kept, estimated, ads on no-sale days] ---- */
+  const inA = d => S.a ? d[0] === S.a : S.A.indexOf(d[0]) >= 0, accs = () => S.a ? [S.a] : S.A;
+  function sum(f, t, hit) { const o = [0, 0, 0, 0, 0, 0]; let est = 0, n = 0, es = 0; for (const d of S.D.days) { if (d[1] >= f && d[1] <= t && hit(d)) { for (let i = 0; i < 6; i++) { o[i] += d[i + 2]; } n++; if (d[8]) { est++; es += d[2]; } } } const r = { sold: o[0], ali: o[1], ads: o[2], vat: o[3], ret: o[4], kept: o[5], est, n, es }; r.fee = r.sold - r.ali - r.ads - r.vat - r.ret - r.kept; return r; }
+  const of = a => d => d[0] === a, now = h => { const p = P(); return sum(p.f, p.t, h || inA); }, was = h => { const p = P(); return sum(p.pf, p.pt, h || inA); };
+  const CS = [['ali', 'Supplier', 'var(--s)'], ['ads', 'Ads', 'var(--a)'], ['fee', 'eBay fees', 'var(--f)'], ['vat', 'VAT', 'var(--r)'], ['ret', 'Refunds', 'var(--rf)'], ['kept', 'Kept', 'var(--k)']], KS = ['ali', 'ads', 'fee', 'vat', 'ret'];
+  function bridge(n, p) { const o = { vol: 0, ali: 0, ads: 0, fee: 0, vat: 0, ret: 0 }; if (!p.sold) { o.vol = n.kept - p.kept; return o; } if (!n.sold) { o.vol = n.kept - p.kept; return o; } o.vol = (n.sold - p.sold) * p.kept / p.sold; for (const k of KS) { o[k] = -(n[k] / n.sold - p[k] / p.sold) * n.sold; } return o; }
+  function bars(o, lab) { const t = KS.reduce((s, k) => s + Math.max(0, o[k]), 0) + Math.max(0, o.kept) || 1; return '<div class="sb-stk">' + CS.filter(c => o[c[0]] / t > .0015).map(c => { const x = o[c[0]] / t * 100; return '<i style="width:' + x + '%;background:' + c[2] + '" data-sbt="' + c[1] + ': ' + gb(o[c[0]]) + '<br>' + gb(o[c[0]] / o.sold * 10, 2) + ' of every \u00a310">' + (lab && x > 9 ? c[1] : '') + '</i>'; }).join('') + '</div>'; }
+  const btn = (at, l, on) => '<button type="button" class="sb-b" ' + at + (on === undefined ? '' : ' aria-pressed="' + !!on + '"') + '>' + l + '</button>';
+
+  function boxes() {
+    put('pe', BOX.map(b => { const off = b[0] !== 'own' && !period(b[0], S.D ? S.D.today : ukToday()); return btn('data-p="' + b[0] + '"' + (off ? ' disabled title="Its first whole day shows tomorrow"' : ''), b[1], S.p === b[0]); }).join(''));
+    put('ac', S.D ? [''].concat(S.A).map(a => btn('data-a="' + esc(a) + '"', a ? esc(an(a)) : 'All accounts', S.a === a)).join('') : '');
+    const o = el('own'); if (o) { o.hidden = S.p !== 'own'; }
+  }
+  function top() {
+    const p = P(), n = now(), b = was(), d = n.kept - b.kept, K = S.I[key()], t10 = (o, k) => o.sold ? o[k] / o.sold * 10 : 0;
+    put('st', (p.f === p.t ? dt(p.f) : dt(p.f) + ' to ' + dt(p.t)) + ', against ' + (p.pf === p.pt ? dt(p.pf) : dt(p.pf) + ' to ' + dt(p.pt)) + '. ' + (n.est ? n.est + ' of ' + n.n + ' account days ' + (n.est === 1 ? 'is' : 'are') + ' not in the order books yet and ' + (n.est === 1 ? 'is' : 'are') + ' estimated.' : n.n ? 'Every day is in the order books.' : 'No sales in these days.'));
+    put('h1t', esc(cap((S.a ? an(S.a) + ', ' : '') + 'profit kept, ' + p.n))); put('big', gb(n.kept));
+    put('chg', '<span class="' + (d < 0 ? 'sb-dn' : 'sb-up') + '">' + (d < 0 ? '\u25bc' : '\u25b2') + ' ' + gb(Math.abs(d)) + ' ' + (d < 0 ? 'less' : 'more') + '</span> than ' + p.b + ' (' + gb(b.kept) + ')');
+    const B = { vol: 0, ali: 0, ads: 0, fee: 0, vat: 0, ret: 0 }, by = {}; for (const a of accs()) { by[a] = bridge(now(of(a)), was(of(a))); for (const k in B) { B[k] += by[a][k]; } }
+    const nm = { vol: B.vol < 0 ? 'lower sales' : 'higher sales', ali: B.ali < 0 ? 'dearer suppliers' : 'cheaper suppliers', ads: B.ads < 0 ? 'ads' : 'cheaper ads', fee: B.fee < 0 ? 'eBay fees' : 'lower eBay fees', ret: B.ret < 0 ? 'refunds' : 'fewer refunds so far' }, ks = Object.keys(nm).sort((x, y) => B[x] - B[y]), lo0 = ks[0], hi0 = ks[ks.length - 1], A1 = t10(n, 'ads'), A0 = t10(b, 'ads');
+    const adl = !b.sold ? 'Ads take <b>' + gb(A1, 2) + '</b> of every \u00a310 sold.' : Math.abs(A1 - A0) < .05 ? 'Ads take <b>' + gb(A1, 2) + '</b> of every \u00a310 sold, as before.' : 'Ads take <b>' + gb(A1, 2) + '</b> of every \u00a310 sold, ' + (A1 > A0 ? 'up' : 'down') + ' from ' + gb(A0, 2) + '.';
+    put('why', !n.sold ? 'No sales in this period.' : (Math.abs(d) < 1 ? '' : d < 0 ? (B[lo0] < 0 ? 'The biggest reason is <b>' + nm[lo0] + '</b>, which took ' + gb(-B[lo0]) + '. ' : '') : (B[hi0] > 0 ? 'The biggest help is <b>' + nm[hi0] + '</b>, worth ' + gb(B[hi0]) + '. ' : '')) + adl);
+    /* refunds come about three weeks after the sale: the usual rate is read from days old enough to have had theirs */
+    const u = sum(add(S.D.yday, -150), add(S.D.yday, -35), inA), rt = u.sold ? u.ret / u.sold : .0226, more = Math.max(0, rt * n.sold - n.ret);
+    put('late', !n.sold ? '' : more > n.sold * .002 ? '<b>About ' + gb(Math.round(more / 10) * 10 || more) + ' of refunds may still come.</b> Refunds take about three weeks to arrive. At the usual ' + (rt * 100).toFixed(1) + '% this period would settle near <b>' + gb(more < 10 ? n.kept - more : Math.round((n.kept - more) / 10) * 10) + '</b>.' : '<b>Refunds are close to the usual level,</b> so this figure should hold.');
+    const sh = n.sold && n.ret / n.sold < rt * .7, steps = [['vol', B.vol < 0 ? 'Lower sales' : 'Higher sales'], ['ali', 'Supplier cost'], ['ads', 'Ads'], ['fee', 'eBay fees'], ['vat', 'VAT'], ['ret', sh ? 'Refunds so far' : 'Refunds']], pts = [0, b.kept, n.kept]; let c = b.kept; steps.forEach(s => { c += B[s[0]]; pts.push(c); });
+    const lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts), x = v => (v - lo) / (hi - lo || 1) * 100, tr = (l, v, cl) => '<div class="sb-br sb-tot"><span>' + esc(l) + '</span><span class="sb-tk"><i style="left:' + x(Math.min(0, v)) + '%;width:' + Math.abs(x(v) - x(0)) + '%;background:' + cl + '"></i></span><b>' + gb(v) + '</b></div>'; c = b.kept;
+    put('brs', n.es > n.sold / 2 ? 'Most of these days are still estimated, so for now only the sales line is measured.' : 'Press a line to see which account caused it.');
+    put('bri', tr(tag(p.b), b.kept, 'var(--mute)') + steps.map(s => { const v = B[s[0]], a = c, op = S.br === s[0]; c += v; return '<button type="button" class="sb-br" data-b="' + s[0] + '" aria-expanded="' + op + '"><span>' + s[1] + '</span><span class="sb-tk"><i style="left:' + x(Math.min(a, c)) + '%;width:' + Math.abs(x(c) - x(a)) + '%;background:' + (v < 0 ? 'var(--g2)' : 'var(--k)') + '"></i></span><b class="' + (v < 0 ? 'sb-dn' : 'sb-up') + '">' + sg(v) + '</b></button>' + (op ? '<div class="sb-sp">' + (accs().map(i => [i, by[i][s[0]]]).sort((q, r) => q[1] - r[1]).filter(q => Math.abs(q[1]) >= .5).map(q => '<span>' + esc(an(q[0])) + '<b>' + sg(q[1]) + '</b></span>').join('') || 'No change') + '</div>' : ''); }).join('') + tr(tag(p.n), n.kept, 'var(--s)'));
+    const un = i => accs().reduce((s, a) => s + ((K && K.units[a] || [0, 0])[i]), 0), U = K ? un(0) : 0, V = K ? un(1) : 0, mg = n.sold ? n.kept / n.sold * 100 : 0, mp = b.sold ? b.kept / b.sold * 100 : 0, pc = (q, w) => w ? '<small class="' + (q < w ? 'sb-dn' : 'sb-up') + '">' + (q < w ? '\u25bc' : '\u25b2') + ' ' + Math.abs((q / w - 1) * 100).toFixed(0) + '%</small>' : '<small>no sales before</small>';
+    put('kp', '<div><span>Sold</span><b>' + gb(n.sold) + '</b>' + pc(n.sold, b.sold) + '</div><div><span>Items sold</span><b>' + (K ? U.toLocaleString('en-GB') + '</b>' + pc(U, V) : '\u2026</b>') + '</div><div><span>Kept from each item</span><b>' + (K ? gb(U ? n.kept / U : 0, 2) + '</b>' + (V ? '<small class="' + (n.kept / (U || 1) < b.kept / V ? 'sb-dn' : 'sb-up') + '">was ' + gb(b.kept / V, 2) + '</small>' : '') : '\u2026</b>') + '</div><div><span>Kept from \u00a3100 sold</span><b>' + gb(mg, 2) + '</b><small class="' + (mg < mp ? 'sb-dn' : 'sb-up') + '">was ' + gb(mp, 2) + '</small></div>');
+    put('tes', 'After every cost, ' + gb(t10(n, 'kept'), 2) + ' of each \u00a310 stays with you. It was ' + gb(t10(b, 'kept'), 2) + '.');
+    put('ten', '<div class="sb-ten"><span>' + esc(tag(p.b)) + '</span>' + (b.sold ? bars(b, 1) : '<span>No sales</span>') + '<span><b style="color:var(--t)">' + esc(tag(p.n)) + '</b></span>' + (n.sold ? bars(n, 1) : '<span>No sales</span>') + '</div><div class="sb-lg">' + CS.map(q => '<span><i style="background:' + q[2] + '"></i>' + q[1] + ' <b>' + gb(t10(n, q[0]), 2) + '</b> was ' + gb(t10(b, q[0]), 2) + '</span>').join('') + '</div>');
+  }
+
+  /* ---- products: a side is [units, before ads, ads, refunds, selling price, supplier price, ads on no-sale days, not bought yet] ---- */
+  const ACT = { price: 'Raise the price', sup: 'Find a cheaper supplier', ads: 'Lower the ads', stop: 'Stop selling', watch: 'Watch for 30 days' };
+  const kept = v => v ? v[1] - v[2] - v[3] : 0, least = () => { const d = P().days; return d >= 28 ? 10 : d >= 7 ? 5 : 2; };
+  const FL = { lose: ['Losing money', r => r.n && r.k < 0, (a, b) => a.k - b.k], fell: ['Fell most', (r, m) => r.o - r.k >= m, (a, b) => (a.k - a.o) - (b.k - b.o)], grew: ['Grew most', (r, m) => r.k - r.o >= m, (a, b) => (b.k - b.o) - (a.k - a.o)], best: ['Earning most', (r, m) => r.n && r.k >= m, (a, b) => b.k - a.k], all: ['All sold', r => r.n, (a, b) => b.n[0] - a.n[0]], dec: ['My decisions', r => r.dec, (a, b) => a.dec.at < b.dec.at ? 1 : -1] };
+  const pic = (u, c) => { const s = u ? safeUrl(u) : ''; return s ? '<img class="sb-ph" alt="" loading="lazy" src="' + esc(s) + '">' : '<span class="sb-ph no"></span>'; };
+  function rows() { const K = S.I[key()]; return K.rows.filter(q => S.a ? q[1] === S.a : S.A.indexOf(q[1]) >= 0).map(q => ({ q, id: q[0], n: q[4] || null, p: q[5] || null, k: kept(q[4]), o: kept(q[5]), dec: K.dec[q[0]] || null })); }
+  function advise(r) {
+    const n = r.n; if (!n) { return { k: 'watch', h: 'It did not sell in this period', t: r.p ? 'It kept ' + gb(r.o, 2) + ' in the period before.' : '' }; }
+    const u = n[0], m = (n[1] - n[3]) / u, ad = n[2] / u, sell = n[4] || 0, g = -r.k / u, up = g / .66;
+    if (r.k < 0) {
+      if (u < 3) { return { k: 'watch', h: 'Too few sales to judge yet', t: 'Only ' + u + ' sold. It is ' + gb(-r.k, 2) + ' down' + (n[2] > 0 ? ', and its ads cost ' + gb(n[2], 2) : '') + '.', g, up, m, ad }; }
+      const c = sell && up / sell <= .05 ? 'price' : m < 1.5 ? 'sup' : 'ads';
+      return { k: c, h: { price: 'A small price rise puts it right', sup: 'It earns too little before ads', ads: 'The ads cost more than the product earns' }[c], t: 'Each sale ' + (m < 0 ? 'loses ' + gb(-m, 2) : 'earns ' + gb(m, 2)) + ' before ads, and the ads cost ' + gb(ad, 2) + ' a sale.', g, up, m, ad };
+    }
+    if (r.p && r.p[0] && r.k < r.o) {
+      const pu = r.p[0], pa = r.p[2] / pu, vol = (u - pu) * r.o / pu, rest = (r.k - r.o) - vol;
+      if (Math.abs(vol) > Math.abs(rest)) { return { k: 'watch', h: 'Fewer buyers, not a worse sale', t: u + ' sold against ' + pu + ' before. Each sale kept ' + gb(r.k / u, 2) + ', against ' + gb(r.o / pu, 2) + '.' }; }
+      return { k: ad > pa * 1.15 ? 'ads' : 'watch', h: ad > pa * 1.15 ? 'The ads per sale went up' : 'Each sale keeps less than before', t: 'Ads cost ' + gb(ad, 2) + ' a sale, against ' + gb(pa, 2) + '. Each sale kept ' + gb(r.k / u, 2) + ', against ' + gb(r.o / pu, 2) + '.' };
+    }
+    return { k: '', h: 'This product is earning', t: 'It keeps ' + gb(r.k / u, 2) + ' a sale after ads and refunds.' };
+  }
+  function colz(c) {
+    const v = c.map(x => x[1]), mx = Math.max.apply(null, v.map(Math.abs).concat(1)), u = Math.max.apply(null, v.concat(0)) / mx * 60, d = -Math.min.apply(null, v.concat(0)) / mx * 60;
+    return '<div class="sb-cols">' + c.map(x => { const t = '<b class="' + (x[1] < 0 ? 'sb-dn' : '') + '">' + gb(x[1], Math.abs(x[1]) < 10 ? 2 : 0) + '</b>', b = '<i style="height:' + Math.abs(x[1]) / mx * 60 + 'px"></i>'; return '<div><em style="height:' + (u + 26) + 'px;justify-content:flex-end">' + (x[1] >= 0 ? t + b : '') + '</em><em style="height:' + (d ? d + 28 : 0) + 'px">' + (x[1] < 0 ? b + t : '') + '</em><span>' + esc(tag(x[0])) + '<br>' + x[2] + ' sold</span></div>'; }).join('') + '</div>';
+  }
+  /* did the decision work: the same number of days' pace on both sides, and no verdict before a week has passed */
+  function proof(d) {
+    const a = d.after, b = d.before, pd = b.kept / 30, ad = a && d.days ? a.kept / d.days : 0, df = ad - pd;
+    return '<div style="margin-top:20px"><h3>Did it work?</h3><p class="sb-sub" style="margin-top:0!important">' + (!a || d.days < 7 ? 'Too early to say. ' + (d.days || 0) + ' of 30 days have passed.' : (Math.abs(df) * 30 < 1 ? 'No real change' : df > 0 ? '<b class="sb-up">Better</b>: ' + gb(df * 30, 2) + ' more in 30 days' : '<b class="sb-dn">Worse</b>: ' + gb(-df * 30, 2) + ' less in 30 days') + (d.done ? '.' : ' at this pace, after ' + d.days + ' of 30 days.')) + '</p>' + colz([['30 days before', b.kept, b.units]].concat(a ? [[d.done ? '30 days after' : d.days + (d.days === 1 ? ' day' : ' days') + ' since', a.kept, a.units]] : [])) + '</div>';
+  }
+  function prods() {
+    const sec = el('prod'); if (!sec) { return; } sec.hidden = !S.D.can.products; if (sec.hidden) { return; }
+    const K = S.I[key()], p = P();
+    if (!K) { put('pt', 'Products'); put('ps', ''); put('pn', ''); put('fl', ''); put('li', ''); put('de', S.err ? '<p class="sb-wait">' + esc(S.err) + '</p>' + btn('data-again="1"', 'Try again') : '<p class="sb-wait">Adding up every product and its ads\u2026</p>'); el('find').hidden = true; return; }
+    el('find').hidden = false;
+    const A = rows(), m = least(), ls = A.filter(r => r.n && r.k < 0), ps = A.filter(r => r.n && r.k >= 0), t = x => x.reduce((s, r) => s + r.k, 0), Z = accs().reduce((o, a) => { const x = K.accounts[a]; if (x) { o.i += x.idle; o.in += x.idle_n; o.o += x.open; o.on += x.open_n; } return o; }, { i: 0, in: 0, o: 0, on: 0 });
+    put('pt', ls.length + ' product' + (ls.length === 1 ? '' : 's') + ' lost money' + (/^(yesterday|this week|last week)$/.test(p.n) ? ' ' : ' in ') + p.n);
+    put('ps', 'Every pound of advertising is counted here, also on the days a product sold nothing.' + (Math.abs(Z.o) >= 1 ? ' ' + (Z.o > 0 ? gb(Z.o) + ' more of cost' : gb(-Z.o) + ' more of profit') + ' is not on a product yet: days still estimated' + (Z.on ? ', and ' + Z.on + ' product' + (Z.on === 1 ? '' : 's') + ' with orders still to buy or a cost still to type' : '') + '.' : ' The three figures add up to the profit at the top.'));
+    put('pn', '<div><b>' + gb(t(ps)) + '</b>earned by ' + ps.length + ' products</div><div style="border-color:var(--g2)"><b>' + gb(t(ls)) + '</b>lost by ' + ls.length + ' products</div><div style="border-color:var(--r)"><b>' + gb(-Z.i) + '</b>ads on ' + Z.in + ' products that sold nothing</div>');
+    put('fl', Object.keys(FL).map(k => btn('data-f="' + k + '"', FL[k][0] + ' (' + A.filter(r => FL[k][1](r, m)).length + ')', S.f === k && !S.q)).join(''));
+    const q = S.q.toLowerCase().trim(), X = (q ? A.filter(r => (r.q[2] + ' ' + r.id).toLowerCase().indexOf(q) >= 0) : A.filter(r => FL[S.f][1](r, m))).sort(q ? (a, b) => b.k - a.k : FL[S.f][2]);
+    if (!X.some(r => r.id === S.id)) { S.id = X[0] ? X[0].id : ''; }
+    put('li', (X.slice(0, S.n).map(r => '<button type="button" class="sb-it" data-id="' + r.id + '" aria-pressed="' + (r.id === S.id) + '">' + pic(r.q[3]) + '<span><span class="sb-n">' + esc(r.q[2] || r.id) + '</span><small>' + esc(an(r.q[1])) + ', ' + (r.n ? r.n[0] : 0) + ' sold' + (r.dec ? ', ' + ACT[r.dec.choice].toLowerCase() : '') + '</small></span><span class="sb-v"><span class="' + (r.k < 0 ? 'sb-dn' : '') + '">' + gb(r.k, Math.abs(r.k) < 10 ? 2 : 0) + '</span><small>' + (r.p ? 'was ' + gb(r.o, Math.abs(r.o) < 10 ? 2 : 0) : 'no sale before') + '</small></span></button>').join('') || '<p class="sb-sub">' + (S.f === 'dec' && !q ? 'Nothing decided yet. Press a choice on a product and it is kept here.' : 'Nothing here for this choice.') + '</p>') + (X.length > S.n ? btn('data-more="1"', 'Show more (' + (X.length - S.n) + ')') : ''));
+    const r = X.filter(z => z.id === S.id)[0]; if (!r) { put('de', ''); return; }
+    const a = advise(r), n = r.n, w = r.q[6], u = n ? n[0] : 0, cl = [[p.b, r.o, r.p ? r.p[0] : 0], [p.n, r.k, u]]; if (S.p !== 'd7') { cl.push(['the last 7 days', kept(w), w ? w[0] : 0]); }
+    const fix = a.g > 0 && u >= 3, ch = r.dec && r.dec.choice, bz = S.busy === r.id;
+    put('de', '<div class="sb-hd">' + pic(r.q[3]) + '<div><h3>' + esc(r.q[2] || r.id) + '</h3><p class="sb-sub" style="margin:0!important">' + esc(an(r.q[1])) + '. ' + u + ' sold' + (n && n[4] ? ' at about ' + gb(n[4], 2) : '') + '. ' + (r.q[7] ? '' : 'Not on sale now. ') + '<a href="https://www.ebay.co.uk/itm/' + r.id + '" target="_blank" rel="noopener noreferrer">Open on eBay</a> \u00b7 <a href="#adtoolProduct/' + r.id + '">Product history</a></p></div></div>' +
+      '<div class="sb-box"><b>' + a.h + '</b><p>' + a.t + (n && r.k < 0 && p.days >= 14 && w && kept(w) >= 0 ? ' <b class="sb-up">In the last 7 days it no longer lost money.</b>' : '') + '</p><div class="sb-act">' + Object.keys(ACT).map(k => btn('data-k="' + k + '" data-rec="' + (a.k === k ? 1 : 0) + '"' + (bz ? ' disabled' : ''), ACT[k], ch === k)).join('') + '</div><p class="sb-note">' + (bz ? 'Saving\u2026' : S.msg ? esc(S.msg) : ch ? 'Chosen on ' + dt(r.dec.at) + (r.dec.by ? ' by ' + esc(r.dec.by) : '') + '. Press it again to take it off. Nothing on eBay was changed by this.' : a.k ? 'The gold outline is the suggestion. Pressing a choice saves it and measures it for 30 days; it changes nothing on eBay.' : 'No change is suggested.') + '</p></div>' + (r.dec ? proof(r.dec) : '') +
+      '<div class="sb-duo"><div><h3>One sale, on average</h3>' + (n ? '<div class="sb-ln"><span>Price the buyer pays</span><b>' + gb(n[4] || 0, 2) + '</b><span>' + (n[5] ? 'Supplier ' + gb(n[5], 2) + ', fees and VAT' : 'Supplier, fees and VAT') + '</span><b>\u2212' + gb(Math.max(0, (n[4] || 0) - n[1] / u), 2) + '</b><span>Ads</span><b>\u2212' + gb(n[2] / u, 2) + '</b><span>Refunds</span><b>\u2212' + gb(n[3] / u, 2) + '</b><span class="e">' + (r.k < 0 ? 'Lost' : 'Kept') + '</span><b class="e ' + (r.k < 0 ? 'sb-dn' : '') + '">' + gb(r.k / u, 2) + '</b></div>' : '<p class="sb-sub">No sale in this period.</p>') +
+      (n && n[6] >= 1 ? '<p class="sb-note">' + gb(n[6], 2) + ' of its ads fell on days it sold nothing.</p>' : '') + (n && n[7] ? '<p class="sb-note">' + n[7] + ' of the ' + u + ' ' + (n[7] === 1 ? 'is' : 'are') + ' not bought yet and counted like the others.</p>' : '') + '</div>' +
+      (fix ? '<div><h3>Any one of these stops the loss</h3><div class="sb-rv"><div>Raise the price by about <b>' + gb(a.up, 2) + '</b>' + (n[4] ? ', to ' + gb(n[4] + a.up, 2) : '') + '</div>' + (a.m > 0 ? '<div>Bring ads down to <b>' + gb(a.m, 2) + '</b> a sale, from ' + gb(a.ad, 2) + '</div>' : '') + (a.g / .8 < (n[5] ? n[5] * .4 : n[4] * .15) ? '<div>Buy it about <b>' + gb(a.g / .8, 2) + '</b> cheaper' + (n[5] ? ', from ' + gb(n[5], 2) : '') + '</div>' : '') + '</div></div>' : '<div><h3>Profit kept</h3>' + colz(cl) + '</div>') + '</div>' + (fix ? '<div style="margin-top:20px"><h3>Profit kept</h3>' + colz(cl) + '</div>' : ''));
+  }
+
+  /* ---- charts ---- */
+  function axis(v, W, H, l, r, t, b) { const mx = Math.max.apply(null, v.concat(1)), mi = Math.min.apply(null, v.concat(0)), st = [5, 10, 25, 50, 100, 200, 250, 500, 1000, 2000].filter(s => (mx - mi) / s <= 6)[0] || 5000, hi = Math.ceil(mx / st) * st, lo = Math.floor(mi / st) * st, y = q => t + (hi - q) / (hi - lo) * (H - t - b), g = []; for (let q = lo; q <= hi; q += st) { g.push('<line x1="' + l + '" x2="' + (W - r) + '" y1="' + y(q) + '" y2="' + y(q) + '" stroke="' + (q ? 'var(--gr)' : 'var(--t3)') + '"/><text x="' + (l - 8) + '" y="' + (y(q) + 4) + '" text-anchor="end">' + gb(q) + '</text>'); } return { y, g: g.join('') }; }
+  function day() {
+    const box = el('day'), W = box ? box.clientWidth : 0; if (!W) { return; }
+    const by = {}, p = P(), yd = S.D.yday; for (const d of S.D.days) { if (inA(d)) { const k = S.g === 'd' ? d[1] : S.g === 'w' ? mon(d[1]) : d[1].slice(0, 7), o = by[k] = by[k] || [0, 0, 0]; o[0] += d[7]; o[1] += d[2]; o[2] += d[8]; } }
+    let ks = Object.keys(by).sort(); if (S.g === 'd') { const f = add(p.t, -59); ks = ks.filter(k => k <= p.t && k >= (p.f < f ? p.f : f)); } if (S.g === 'w' && ks.length && S.D.days[0] && ks[0] < S.D.days[0][1]) { ks = ks.slice(1); }
+    if (!ks.length) { put('day', '<p class="sb-wait">No sales in these days.</p>'); return; }
+    const v = ks.map(k => by[k][0]), H = 270, l = 52, b = 26, t = 14, X = axis(v, W, H, l, 0, t, b), y = X.y, bw = (W - l) / ks.length, wd = Math.max(1, Math.min(bw - Math.min(bw * .22, 14), 64)), part = k => S.g === 'w' ? add(k, 6) > yd : S.g === 'm' && k === yd.slice(0, 7) && add(yd, 1).slice(0, 7) === k, lab = k => S.g === 'm' ? ML[+k.slice(5) - 1] + (part(k) ? ' so far' : '') : dt(k), ev = Math.ceil(ks.length / Math.max(3, Math.floor((W - l) / (S.g === 'm' ? 92 : 74))));
+    const bs = ks.map((k, i) => { const q = v[i], x0 = l + i * bw + (bw - wd) / 2, inP = S.g !== 'd' || k >= p.f, h = Math.max(1.5, Math.abs(y(q) - y(0))); return '<g data-sbt="' + (S.g === 'w' ? 'Week of ' : '') + lab(k) + '<br><b>' + gb(q) + '</b> kept<br>' + gb(by[k][1]) + ' sold' + (by[k][2] ? '<br>Partly estimated' : '') + (S.g === 'w' && part(k) ? '<br>Not finished yet' : '') + '"><rect x="' + (l + i * bw) + '" y="' + t + '" width="' + bw + '" height="' + (H - t - b) + '" fill="transparent"/><rect x="' + x0 + '" y="' + (q < 0 ? y(0) : y(0) - h) + '" width="' + wd + '" height="' + h + '" rx="' + Math.min(3, wd / 3) + '" fill="' + (q < 0 ? 'var(--g2)' : 'var(--k)') + '" opacity="' + (inP ? 1 : .38) + '"/>' + (S.g === 'm' || (S.g === 'w' && bw > 44) ? '<text class="k" x="' + (x0 + wd / 2) + '" y="' + (q < 0 ? y(0) + h + 14 : y(0) - h - 6) + '" text-anchor="middle">' + gb(q) + '</text>' : '') + '</g>' + ((ks.length - 1 - i) % ev === 0 ? '<text x="' + Math.min(W - 24, x0 + wd / 2) + '" y="' + (H - 6) + '" text-anchor="middle">' + lab(k) + '</text>' : ''); }).join('');
+    let av = ''; if (S.g === 'd' && ks.length > 7) { const a = v.map((_, i) => i < 6 ? null : v.slice(i - 6, i + 1).reduce((q, z) => q + z, 0) / 7); av = '<path d="' + a.map((q, i) => q === null ? '' : (a[i - 1] === null || i === 0 ? 'M' : 'L') + (l + (i + .5) * bw).toFixed(1) + ' ' + y(q).toFixed(1)).join('') + '" fill="none" stroke="var(--t)" stroke-width="2" stroke-linejoin="round" pointer-events="none"/>'; }
+    put('day', '<svg height="' + H + '" role="img" aria-label="Profit kept">' + X.g + bs + av + '</svg>');
+    const Q = ks.map((k, i) => [k, v[i]]).filter(k => S.g !== 'd' || k[0] >= p.f), ne = Q.filter(q => q[1] < 0).length, bst = Q.reduce((a, q) => q[1] > a[1] ? q : a, Q[0] || [ks[0], v[0]]), un = { d: 'day', w: 'week', m: 'month' }[S.g];
+    put('dt', Q.length === 1 && S.g === 'd' ? 'Profit day by day' : ne ? ne + ' ' + un + (ne === 1 ? '' : 's') + ' ended in a loss' : 'Every ' + un + ' ended in profit'); put('ds', 'Best ' + un + ': ' + (S.g === 'w' ? 'week of ' : '') + lab(bst[0]) + ', ' + gb(bst[1]) + '.');
+    put('dlg', '<span><i style="background:var(--k)"></i>Profit</span><span><i style="background:var(--g2)"></i>Loss</span>' + (S.g === 'd' ? '<span><i style="background:var(--t);height:3px;vertical-align:middle"></i>7-day average</span><span>Pale days are before the chosen period</span>' : part(ks[ks.length - 1]) ? '<span>The last ' + un + ' is not finished yet</span>' : ''));
+  }
+  function pace() {
+    const box = el('pace'), W = box ? box.clientWidth : 0; if (!W) { return; }
+    const yd = S.D.yday, m1 = yd.slice(0, 7), m2 = add(m1 + '-01', -1).slice(0, 7), m3 = add(m2 + '-01', -1).slice(0, 7);
+    const ms = [[m3, 'var(--r)', 1.5], [m2, 'var(--s)', 2], [m1, 'var(--g2)', 3]].map(m => { const full = new Date(Date.UTC(+m[0].slice(0, 4), +m[0].slice(5), 0)).getUTCDate(), n = m[0] === m1 ? +yd.slice(8) : full, a = Array(n + 1).fill(0); let any = 0; for (const d of S.D.days) { if (inA(d) && d[1].slice(0, 7) === m[0]) { a[+d[1].slice(8)] += d[7]; any = 1; } } for (let i = 1; i <= n; i++) { a[i] += a[i - 1]; } return { nm: ML[+m[0].slice(5) - 1], c: m[1], w: m[2], a, n, any }; }).filter(m => m.any);
+    if (!ms.length) { put('pace', '<p class="sb-wait">No sales in these months.</p>'); put('mt', 'Pace of the month'); return; }
+    const H = 290, l = 52, r = 86, t = 14, b = 26, X = axis([].concat.apply([], ms.map(m => m.a)), W, H, l, r, t, b), y = X.y, x = i => l + i / 31 * (W - l - r), e = ms.map(m => [m, y(m.a[m.n])]).sort((q, z) => q[1] - z[1]); for (let i = 1; i < e.length; i++) { if (e[i][1] - e[i - 1][1] < 17) { e[i][1] = e[i - 1][1] + 17; } }
+    put('pace', '<svg height="' + H + '" role="img" aria-label="Profit through the month">' + X.g + [1, 10, 20, 30].map(i => '<text x="' + x(i) + '" y="' + (H - 6) + '" text-anchor="middle">' + (i === 1 ? 'Day 1' : i) + '</text>').join('') + ms.map(m => '<path d="' + m.a.map((q, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(q).toFixed(1)).join('') + '" fill="none" stroke="' + m.c + '" stroke-width="' + m.w + '" stroke-linejoin="round"/>').join('') + e.map(q => '<circle cx="' + x(q[0].n) + '" cy="' + y(q[0].a[q[0].n]) + '" r="4" fill="' + q[0].c + '"/><text class="k" x="' + ((q[0].n < 24 ? x(q[0].n) : x(31)) + 8) + '" y="' + ((q[0].n < 24 ? y(q[0].a[q[0].n]) - (q[0].n < 6 ? 20 : 8) : q[1]) + 4) + '">' + q[0].nm + '</text>').join('') + Array.from({ length: 31 }, (_, i) => i + 1).map(i => '<rect x="' + (x(i) - (W - l - r) / 62) + '" y="' + t + '" width="' + (W - l - r) / 31 + '" height="' + (H - t - b) + '" fill="transparent" data-sbt="By day ' + i + '<br>' + ms.slice().reverse().filter(m => i <= m.n).map(m => m.nm + ' <b>' + gb(m.a[i]) + '</b>').join('<br>') + '"/>').join('') + '</svg>');
+    const c = ms[ms.length - 1], q = ms[ms.length - 2]; if (!q) { put('mt', 'Pace of ' + c.nm); return; } const dn = Math.min(c.n, q.n), f = c.a[dn] - q.a[dn];
+    put('mt', c.nm + ' is ' + gb(Math.abs(f)) + (f < 0 ? ' behind ' : ' ahead of ') + q.nm + ' after ' + dn + (dn === 1 ? ' day' : ' days'));
+  }
+  function nos() {
+    const p = P(), g = (f, t, a) => { const o = [0, 0]; for (const d of S.D.days) { if (d[0] === a && d[1] >= f && d[1] <= t && d[9] >= 0) { o[0] += d[9]; o[1] += d[4]; } } return o; }, A = accs().map(a => [a, g(p.f, p.t, a), g(p.pf, p.pt, a)]), T = i => A.reduce((o, z) => [o[0] + z[i][0], o[1] + z[i][1]], [0, 0]), n = T(1), b = T(2), s = x => x[1] ? x[0] / x[1] * 100 : 0;
+    if (n[1] < 1) { put('nt', 'Ads on days with no sale'); put('nsb', 'These days are not in the order books yet.'); put('nos', ''); put('nlg', ''); return; }
+    put('nt', gb(n[0]) + ' of ads ran on days with no sale'); put('nsb', 'That is ' + s(n).toFixed(0) + '% of the ads' + (b[1] ? ', against ' + s(b).toFixed(0) + '% ' + (/^(the same|[A-Z])/.test(p.b) ? 'in ' : '') + p.b : '') + '. A click can still bring a sale later, so this is a place to look, not pure waste.');
+    put('nos', A.filter(z => z[1][1] > 5).map(z => '<div class="sb-ns"><span>' + esc(an(z[0])) + '</span><span class="g"><i style="width:' + s(z[1]) + '%;background:var(--a)"></i><i style="width:' + s(z[2]) + '%;background:var(--mute)"></i></span><b>' + s(z[1]).toFixed(0) + '%<small>' + (z[2][1] ? 'was ' + s(z[2]).toFixed(0) + '%' : 'no ads before') + '</small></b></div>').join(''));
+    put('nlg', '<span><i style="background:var(--a)"></i>' + esc(tag(p.n)) + '</span><span><i style="background:var(--mute)"></i>' + esc(tag(p.b)) + '</span>');
+  }
+  function acct() {
+    const R = S.A.map(a => [a, now(of(a)), was(of(a))]).filter(r => r[1].sold || r[2].sold).sort((a, b) => b[1].kept - a[1].kept), all = d => S.A.indexOf(d[0]) >= 0, X = S.X.map(a => [a, now(of(a)), was(of(a))]).filter(r => r[1].sold || r[2].sold);
+    const row = (l, n, p, c) => '<tr class="' + (c || '') + '"><td>' + l + '</td><td>' + gb(n.sold) + '</td><td>' + (n.sold > 20 ? bars(n) : '') + '</td><td class="' + (n.kept < 0 ? 'sb-dn' : '') + '">' + gb(n.kept) + '</td><td class="' + (n.kept < p.kept ? 'sb-dn' : 'sb-up') + '">' + sg(n.kept - p.kept) + '</td><td>' + (n.sold > 20 ? (n.kept / n.sold * 100).toFixed(1) + '%' : 'too few') + '</td></tr>';
+    put('at', '<table><thead><tr><th>Account</th><th>Sold</th><th>Where the money went</th><th>Kept</th><th>Change</th><th>Kept of sales</th></tr></thead><tbody>' + R.map(r => row('<button type="button" data-a="' + esc(r[0]) + '">' + esc(an(r[0])) + '</button>' + (r[1].est ? '<small>' + r[1].est + ' day' + (r[1].est === 1 ? '' : 's') + ' estimated</small>' : ''), r[1], r[2])).join('') + row(S.A.length + ' accounts', now(all), was(all), 'tt') + X.map(r => row(esc(an(r[0])) + '<small>no order book, estimated, not in the total</small>', r[1], r[2])).join('') + '</tbody></table>');
+    put('alg', CS.map(c => '<span><i style="background:' + c[2] + '"></i>' + c[1] + '</span>').join(''));
+  }
+
+  /* ---- load and paint ---- */
+  const key = () => { const p = P(); return p ? p.f + p.t + p.pf : ''; }, charts = () => { if (S.D && P()) { day(); pace(); } };
+  function all() { boxes(); if (!S.D) { return; } const p = P(), b = el('body'); if (!b) { return; } b.hidden = !p; if (!p) { put('st', 'Pick both dates, then press Show.'); return; } top(); prods(); nos(); acct(); charts(); }
+  function go() {
+    all(); const p = P(); if (!p) { return; }
+    if (p.pf < S.D.since && !S.D.full) { days({ since: p.pf }); return; }
+    const k = key(), c = S.I[k]; if (c && Date.now() - c.got < 600000) { return; }
+    S.err = ''; const n = ++S.seq;
+    api('salesBoard', { part: 'items', from: p.f, to: p.t, pfrom: p.pf, pto: p.pt, fresh: S.fresh ? 1 : undefined }).then(d => { d.got = Date.now(); d.rows = d.rows || []; d.dec = d.dec || {}; d.accounts = d.accounts || {}; S.I[k] = d; if (key() === k) { top(); prods(); } }).catch(e => { if (n === S.seq && key() === k && !S.I[k]) { S.err = 'The products did not load: ' + ((e && e.message) || 'no answer'); prods(); } }).then(() => { S.fresh = 0; });
+  }
+  function days(q) {
+    return api('salesBoard', Object.assign({ part: 'days' }, q)).then(d => {
+      if (!el('body')) { return; }
+      const bk = {}, any = {}; d.days.forEach(x => { any[x[0]] = 1; if (!x[8]) { bk[x[0]] = 1; } }); d.full = !!q.since;
+      S.D = d; S.A = ORDER.filter(a => bk[a]).concat(Object.keys(bk).filter(a => ORDER.indexOf(a) < 0 && d.left_out.indexOf(a) < 0).sort()); S.X = Object.keys(any).filter(a => S.A.indexOf(a) < 0).sort(); if (S.a && S.A.indexOf(S.a) < 0) { S.a = ''; }
+      const t = el('ot'), f = el('of'); if (t) { t.max = d.yday; f.max = d.yday; }
+      if (S.p !== 'own' && !P()) { S.p = 'yd'; } go();
+    }).catch(e => { put('st', 'The figures did not load: ' + esc((e && e.message) || 'no answer') + ' ' + btn('data-again="1"', 'Try again')); });
+  }
+  function graph() {
+    const h = el('earn'); if (!h || !window.M98M_BARS) { return; }
+    window.M98M_BARS.mount(h, { acct: S.a, series: [{ key: 'oe', name: 'Order earning', color: '#f2b035', label: '#f7c96a' }, { key: 'cost', name: 'AliExpress cost', color: '#e0563f', label: '#ff8a73' }, { key: 'actual', name: 'Actual profit', color: '#2fb170', label: '#5fd49a', signed: true }], note: 'order earning, AliExpress cost and actual profit are the Sales Analysis day tabs\u2019 own columns' });
+  }
+  function keep(fn) { const l = el('li'), y = l ? l.scrollTop : 0; fn(); const m = el('li'); if (m) { m.scrollTop = y; } }
+  function choose(k) {
+    const K = S.I[key()], r = K && rows().filter(x => x.id === S.id)[0]; if (!r || S.busy) { return; }
+    const id = r.id, ch = r.dec && r.dec.choice === k ? '' : k; S.busy = id; S.msg = ''; keep(prods);
+    api('salesDecide', { item_id: id, choice: ch, account: r.q[1], kept: r.k }).then(d => { Object.keys(S.I).forEach(x => { if (d.dec) { S.I[x].dec[id] = d.dec; } else { delete S.I[x].dec[id]; } }); }).catch(e => { S.msg = 'Not saved: ' + ((e && e.message) || 'no answer'); }).then(() => { S.busy = ''; if (el('li')) { keep(prods); } });
+  }
+  function click(e) {
+    const b = e.target.closest ? e.target.closest('button') : null; if (!b || b.disabled) { return; } const d = b.dataset, set = () => { S.n = 25; S.id = ''; S.br = ''; S.msg = ''; };
+    if (d.again) { if (S.D) { S.err = ''; go(); } else { days({}); } }
+    else if (!S.D) { return; }
+    else if (d.p) { S.p = d.p; set(); go(); }
+    else if (d.show) { const f = el('of').value, t = el('ot').value; if (!f || !t) { toast('Pick both dates first.'); return; } let x = f < t ? [f, t] : [t, f]; if (x[1] > S.D.yday) { x[1] = S.D.yday; } if (x[0] > x[1]) { toast('The newest whole day is ' + dt(S.D.yday) + '.'); return; } if (span(x[0], x[1]) > 124) { toast('At most 124 days at a time.'); return; } S.own = x; set(); go(); }
+    else if (d.a !== undefined) { const tb = b.closest('table'); S.a = d.a; set(); all(); graph(); if (tb) { el('ac').scrollIntoView({ block: 'start' }); } }
+    else if (d.b) { S.br = S.br === d.b ? '' : d.b; top(); }
+    else if (d.f) { S.f = d.f; S.q = ''; el('find').value = ''; set(); prods(); }
+    else if (d.id) { S.id = d.id; S.msg = ''; keep(prods); if (el('root').clientWidth < 900) { el('de').scrollIntoView(); } }
+    else if (d.more) { S.n += 25; keep(prods); }
+    else if (d.k) { choose(d.k); }
+    else if (d.g) { S.g = d.g; Array.prototype.forEach.call(el('gr').children, c => c.setAttribute('aria-pressed', c === b)); day(); }
+  }
+  function tips() {
+    if (document.getElementById('sbTip')) { return; } const t = document.createElement('div'); t.id = 'sbTip'; t.setAttribute('role', 'status'); document.body.appendChild(t);
+    document.addEventListener('pointermove', e => { const g = e.target.closest ? e.target.closest('[data-sbt]') : null; if (!g) { if (t.style.opacity !== '0') { t.style.opacity = 0; } return; } t.innerHTML = g.getAttribute('data-sbt'); t.style.opacity = 1; t.style.left = Math.max(4, Math.min(innerWidth - t.offsetWidth - 8, e.clientX + 14)) + 'px'; t.style.top = Math.max(8, e.clientY - t.offsetHeight - 12) + 'px'; });
+  }
+
+  window.M98M_SALES_PERIOD = period;   /* read by scripts/salesboard-test.js */
+  VIEWS.dashboard = {
+    label: 'Sales analysis', icon: '<path d="M3 3v18h18"/><path d="M7 14l4-5 4 3 5-7"/>', roles: ['Management', 'Ops Head'], order: 2.8,
+    render: function () {
+      const sec = (t, s, b) => '<section class="sb-c"><h2 id="sb_' + t + '">\u2026</h2><p class="sb-sub" id="sb_' + s + '"></p>' + b + '</section>';
+      return '<div class="hgroup enter d1"><h1>Sales <span class="goldtext">analysis</span></h1><button class="minibtn" id="sb_re" style="margin-left:auto">Refresh</button></div>' +
+        '<div class="card"><div class="hd">Earnings day by day \u2014 order earning \u00b7 AliExpress cost \u00b7 actual profit <span class="hint">the daily books\u2019 own columns \u00b7 one month of days, or a week or a month from the pickers</span></div><div class="bd" id="sb_earn"><div class="empty">Loading\u2026</div></div></div>' +
+        '<div class="sb" id="sb_root"><div class="sb-ctl"><div class="sb-bx" id="sb_pe"></div><div class="sb-own" id="sb_own" hidden><label>From <input class="sb-in" type="date" id="sb_of"></label><label>to <input class="sb-in" type="date" id="sb_ot"></label>' + btn('data-show="1"', 'Show') + '</div><div class="sb-bx" id="sb_ac"></div></div><p class="sb-st" id="sb_st">Adding up the order books\u2026</p>' +
+        '<div id="sb_body" hidden><section class="sb-c sb-hero"><div><h2 id="sb_h1t"></h2><div class="sb-big" id="sb_big"></div><p class="sb-ch" id="sb_chg"></p><p class="sb-say" id="sb_why"></p><div class="sb-kp" id="sb_kp"></div><div class="sb-late" id="sb_late"></div></div><div><h2>Why profit changed</h2><p class="sb-sub" id="sb_brs"></p><div id="sb_bri"></div></div></section>' +
+        '<section class="sb-c"><h2>Where every \u00a310 sold goes</h2><p class="sb-sub" id="sb_tes"></p><div id="sb_ten"></div></section>' +
+        '<section class="sb-c" id="sb_prod"><h2 id="sb_pt">Products</h2><p class="sb-sub" id="sb_ps"></p><div class="sb-pn" id="sb_pn"></div><div class="sb-fi"><div class="sb-bx" id="sb_fl"></div><input class="sb-in" id="sb_find" type="search" placeholder="Find a product" aria-label="Find a product"></div><div class="sb-work"><div><div class="sb-list" id="sb_li"></div></div><div id="sb_de"></div></div></section>' +
+        '<section class="sb-c"><div class="sb-row"><h2 id="sb_dt"></h2><div class="sb-bx" id="sb_gr">' + [['d', 'Days'], ['w', 'Weeks'], ['m', 'Months']].map(g => btn('data-g="' + g[0] + '"', g[1], S.g === g[0])).join('') + '</div></div><p class="sb-sub" id="sb_ds"></p><div id="sb_day"></div><div class="sb-lg" id="sb_dlg"></div></section>' +
+        '<div class="sb-two"><section class="sb-c"><h2 id="sb_mt"></h2><p class="sb-sub">Profit kept, added up day by day through the month.</p><div id="sb_pace"></div></section>' + sec('nt', 'nsb', '<div id="sb_nos"></div><div class="sb-lg" id="sb_nlg"></div>') + '</div>' +
+        '<section class="sb-c"><h2>Accounts</h2><p class="sb-sub">Press a name to see the whole page for that account.</p><div id="sb_at"></div><div class="sb-lg" id="sb_alg"></div></section>' +
+        '<details><summary>How these figures are made</summary><ul><li>Money comes from the order books. A day that is not written yet is estimated from eBay\u2019s sales and that account\u2019s usual shares, and the line under the boxes counts those days.</li><li>Kept means after the supplier, every advert, eBay\u2019s fees, VAT and refunds.</li><li>A product\u2019s profit takes off all its ads in the period, also on days it sold nothing. It is matched to the order books, account by account.</li><li>\u201cFell most\u201d and \u201cGrew most\u201d start at \u00a310 for a month, \u00a35 for a week and \u00a32 for fewer days.</li><li><a href="#overview">Refund history is on the Business overview.</a></li></ul></details></div></div>';
+    },
+    init: function () {
+      const r = el('root'); if (!r) { return; } r.onclick = click; tips();
+      el('find').oninput = function () { S.q = this.value; S.n = 25; S.id = ''; if (S.D && S.I[key()]) { prods(); } };
+      el('re').onclick = () => { S.I = {}; S.fresh = 1; put('st', 'Reading the order books again\u2026'); days({ fresh: 1 }); graph(); };
+      let lw = 0; const ro = new ResizeObserver(() => { const w = r.clientWidth; if (w && w !== lw) { lw = w; charts(); } }); ro.observe(r);
+      if (S.own) { el('of').value = S.own[0]; el('ot').value = S.own[1]; }
+      graph(); boxes(); if (S.D && S.D.at && Date.now() - Date.parse(S.D.at) < 300000) { go(); } else { days({}); }
+    }
+  };
+})();
+
 /* ---------- view-zz-sheetTruth.js ---------- */
 /* view-zz-sheetTruth.js — 2 Sept, the owner's law: EVERY money number follows the Sales
- * Analysis sheets' own columns. This file re-registers three pages on that law (it sorts last,
- * so these replace the older registrations):
- *   · Sales analysis  — full range control (today/yesterday/7/30/60/90, this/last week,
- *     this/last month, custom), the four profit strips, the sheet's charts, a per-account
- *     ledger, item-by-item P&L grouped from the day rows themselves.
- *   · VAT breakdown   — the sheet's five VAT columns per account, S = C − G − J − M − Q.
- *   · Daily report    — any single day, per account, the day tabs' own columns.
- * Sources: pageMetrics.MONEY_BY_ACCOUNT + sheetItems (both read the D1 mirror of the books). */
+ * Analysis sheets' own columns. VAT breakdown — the sheet's five VAT columns per account,
+ * S = C − G − J − M − Q. Source: pageMetrics.MONEY_BY_ACCOUNT (the D1 mirror of the books).
+ * Sales analysis left this file on 2 Jan 2027: view-zz-salesBoard.js. */
 (function () {
   'use strict';
 
@@ -67958,75 +68217,16 @@ function saveSchedule() {
     '.sx-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:14px;background:var(--panel);border:1px solid var(--gold-line);border-radius:12px;padding:9px 11px}' +
     '.sx-bar .minibtn.on{border-color:var(--gold);color:var(--gold)}' +
     '.sx-bar input[type=date]{padding:6px 9px;border-radius:8px;border:1px solid var(--gold-line);background:var(--panel-2);color:var(--text);font:inherit;font-size:11.5px}' +
-    '.sx-strip{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:14px}' +
-    '.sx-mini{border:1px solid var(--gold-line);border-radius:11px;padding:10px 13px;background:var(--panel-2)}' +
-    '.sx-mini .l{font-size:9.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);font-weight:800}' +
-    '.sx-mini b{display:block;font-size:18px;font-weight:800;margin-top:3px;font-variant-numeric:tabular-nums}' +
-    '.sx-mini .s{font-size:10px;color:var(--text-3);font-weight:600;margin-top:2px}' +
-    '.sx-tiles{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));margin-bottom:14px}' +
-    '.sx-tile{border:1px solid var(--gold-line);border-radius:12px;padding:12px 14px;background:var(--panel-2)}' +
-    '.sx-tile .l{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);font-weight:800}' +
-    '.sx-tile .v{font-size:20px;font-weight:800;margin-top:4px;font-variant-numeric:tabular-nums}' +
-    '.sx-tile .s{font-size:10.5px;color:var(--text-3);font-weight:600;margin-top:3px}' +
     '.sx-tbl{width:100%;border-collapse:collapse;font-size:12.5px;min-width:720px}' +
     '.sx-tbl th{font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:var(--text-3);text-align:right;padding:8px 10px;border-bottom:1px solid var(--gold-line);font-weight:800;white-space:nowrap}' +
     '.sx-tbl th:first-child{text-align:left}' +
     '.sx-tbl td{padding:7px 10px;border-bottom:1px solid var(--gold-line);text-align:right;font-variant-numeric:tabular-nums}' +
-    '.sx-unres{font-size:10px;color:var(--text-3);font-weight:600;white-space:nowrap}' +
     '.sx-tbl td:first-child{text-align:left;font-weight:700}' +
     '.sx-tbl tr.tot td{font-weight:800;border-top:2px solid var(--gold-line-hi)}' +
-    '.sx-note{font-size:11px;color:var(--text-3);font-weight:600;margin-top:8px}' +
-    '.sx-arow{display:grid;grid-template-columns:130px 1fr 92px 92px 84px;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--gold-line)}' +
-    '.sx-arow:last-child{border-bottom:0}' +
-    '.sx-ahdr span{font-size:9.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--text-3);font-weight:800}' +
-    '.sx-arow.sx-ahdr{padding-bottom:6px}' +
-    '.sx-aname{font-weight:700;font-size:12.5px;display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-    '.sx-dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto}' +
-    '.sx-track{position:relative;height:22px;border-radius:6px;background:var(--panel-2)}' +
-    '.sx-fill{position:absolute;left:0;top:0;bottom:0;border-radius:6px;min-width:3px;opacity:.55}' +
-    '.sx-pl{position:absolute;top:-3px;bottom:-3px;width:2.5px;border-radius:2px;background:var(--ok);box-shadow:0 0 6px rgba(79,192,141,.5)}' +
-    '.sx-asold{text-align:right;font-weight:800;font-size:13px;font-variant-numeric:tabular-nums}' +
-    '.sx-aprof{text-align:right;font-weight:700;font-size:12.5px;font-variant-numeric:tabular-nums}' +
-    '.sx-avs{text-align:right}' +
-    '.sx-delta{font-size:11px;font-weight:800;padding:2px 7px;border-radius:999px}' +
-    '.sx-delta.up{background:rgba(79,192,141,.14);color:#78d3a6}.sx-delta.dn{background:rgba(229,89,92,.14);color:#f08d8f}' +
-    '.sx-vsmut{color:var(--text-3);font-size:11px;font-weight:700}' +
-    '.sx-alegend{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;font-weight:700;color:var(--text-3);margin-top:12px}' +
-    '.sx-alegend i{display:inline-block;width:12px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}.sx-alegend i.d{width:9px;height:9px;border-radius:50%}' +
-    '.sx-gtabs{display:flex;gap:4px;margin-left:auto}' +
-    '.sx-gtabs button{border:1px solid var(--gold-line);background:var(--panel-2);color:var(--text-2);font:inherit;font-weight:700;font-size:11px;padding:5px 10px;border-radius:8px;cursor:pointer}' +
-    '.sx-gtabs button.on{border-color:var(--gold);color:var(--gold)}'
+    '.sx-note{font-size:11px;color:var(--text-3);font-weight:600;margin-top:8px}'
   );
 
   function sxGBP(v) { var n = Number(v) || 0; return (n < 0 ? '−£' + Math.abs(n).toFixed(2) : '£' + n.toFixed(2)); }
-
-  /* 1 Nov (owner): the P&L rows carry the portal's standard listing cell — image, title → Product
-     history, item number, account, eBay ↗, History ↗ — and the listing's own sold history beside
-     the book's money. The day tabs have no item number, so the engine resolves the title; a row it
-     could not resolve keeps its plain title and says so rather than linking to the wrong listing. */
-  function sxItemCell(it) {
-    var id = String(it.item_id || '');
-    if (id && typeof adtProductCell === 'function') {
-      return adtProductCell({ item_id: id, account: it.account || it.accounts, title: it.title, image: it.image }, { open: true }) +
-        (it.match === 'near' ? '<div class="sx-unres">matched on a near-identical title — the listing has been renamed since</div>' : '') +
-        (it.listing_status && it.listing_status !== 'ACTIVE' ? '<div class="sx-unres">listing ' + esc(String(it.listing_status).toLowerCase()) + '</div>' : '');
-    }
-    return '<div style="max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(it.title) + ' · ' + esc(it.accounts) + '">' + esc(it.title) + '</div>' +
-      '<div class="sx-unres">' + esc(it.accounts) + ' · no live listing matches this title</div>';
-  }
-  function sxSold(v, it) {
-    if (!it.item_id) { return '<span class="sx-unres">—</span>'; }
-    var n = Number(v) || 0;
-    return n ? String(n) : '<span class="sx-unres">0</span>';
-  }
-  function sxAvgWeek(it) {
-    if (!it.item_id || it.avg_week === null || it.avg_week === undefined) { return '<span class="sx-unres">—</span>'; }
-    var v = Number(it.avg_week), wk = Number(it.weeks_covered) || 0, tot = Number(it.sold_all) || 0;
-    return '<span' + (v > 0 ? '' : ' style="color:var(--text-3)"') + '>' + (v >= 10 ? String(Math.round(v)) : v.toFixed(1)) + '</span>' +
-      '<div class="sx-unres">' + tot + ' sold · ' + (wk >= 1.05 ? Math.round(wk) + ' wks' : '1 wk') +
-      (it.last_sold ? ' · last ' + esc(String(it.last_sold).slice(5)) : '') + '</div>';
-  }
-  function sxK(v) { var n = Number(v) || 0; var a = Math.abs(n); var s = a >= 10000 ? '£' + (a / 1000).toFixed(1) + 'k' : '£' + a.toFixed(2); return n < 0 ? '−' + s : s; }
 
   /* ————— PKT range presets ————— */
   function sxD(off) { return pkDayStr(off); }
@@ -68117,331 +68317,13 @@ function saveSchedule() {
     return Object.keys(m).sort().map(function (k) { return m[k]; });
   }
 
-  /* two small SVG charts, the report sheet's own pair */
-  function sxChartSoldActual(days) {
-    if (!days || !days.length) { return '<div class="alx-empty">No days with any data in this range yet.</div>'; }
-    var W = 860, H = 240, L = 54, R = 14, T = 16, B = 36;
-    var mx = 1;
-    days.forEach(function (d) { mx = Math.max(mx, d.sold); });
-    var n = days.length, bw = Math.max(3, Math.floor((W - L - R) / n) - 3);
-    var X = function (i) { return L + i * (W - L - R) / n; };
-    var Y = function (v) { return T + (1 - v / mx) * (H - T - B); };
-    var bars = days.map(function (d, i) {
-      var h2 = (H - T - B) * (d.sold / mx);
-      var live = !!d.live;
-      return '<rect x="' + X(i).toFixed(1) + '" y="' + (H - B - h2).toFixed(1) + '" width="' + bw + '" height="' + Math.max(0, h2).toFixed(1) + '"' +
-        (live ? ' fill="var(--blue)" opacity=".28" stroke="var(--blue)" stroke-width="1.4" stroke-dasharray="4 3"' : ' fill="var(--blue)" opacity=".55"') +
-        '><title>' + d.day + ' — sold ' + sxGBP(d.sold) + ' · actual ' + sxGBP(d.ap || d.actual) + (live ? ' (LIVE · book not written yet)' : '') + '</title></rect>';
-    }).join('');
-    var gridLines = [0.5, 1].map(function (f) {
-      var y = (T + (1 - f) * (H - T - B)).toFixed(1);
-      return '<line x1="' + L + '" y1="' + y + '" x2="' + (W - R) + '" y2="' + y + '" stroke="rgba(120,132,152,.18)" stroke-width="1"/>' +
-        '<text x="' + (L - 6) + '" y="' + (Number(y) + 3.5) + '" text-anchor="end" font-size="9" fill="var(--text-3)">' + sxGBP(mx * f) + '</text>';
-    }).join('');
-    var line = days.map(function (d, i) { return (i ? 'L' : 'M') + (X(i) + bw / 2).toFixed(1) + ',' + Y(Math.max(0, d.ap || d.actual)).toFixed(1); }).join(' ');
-    var profPts = days.map(function (d, i) { var v = Math.max(0, d.ap || d.actual); return { x: X(i) + bw / 2, y: Y(v), label: chartMoney(v), title: d.day + ' · actual ' + sxGBP(d.ap || d.actual) }; });
-    var labels = '';
-    var step = Math.max(1, Math.floor(n / 9));
-    for (var i = 0; i < n; i += step) { labels += '<text x="' + (X(i) + bw / 2).toFixed(1) + '" y="' + (H - 12) + '" text-anchor="middle" font-size="9.5" fill="var(--text-3)">' + days[i].day.slice(5) + '</text>'; }
-    var liveAny = days.some(function (d) { return d.live; });
-    return '<div class="scroll"><svg viewBox="0 0 ' + W + ' ' + H + '" style="min-width:620px;width:100%;height:auto">' + gridLines + bars + labels +
-      '<path d="' + line + '" fill="none" stroke="var(--ok)" stroke-width="2.2"/>' +
-      chartValueDots(profPts, { color: 'var(--ok)', ink: '#04120b', fontSize: 9.5, minGap: 42 }) +
-      '<text x="' + L + '" y="12" font-size="10.5" font-weight="800" fill="var(--blue)">▮ Sold / day</text>' +
-      '<text x="' + (L + 110) + '" y="12" font-size="10.5" font-weight="800" fill="var(--ok)">▬ Actual profit / day</text>' +
-      (liveAny ? '<text x="' + (W - R) + '" y="12" text-anchor="end" font-size="10" font-weight="800" fill="var(--blue)" opacity=".7">▯ dashed = live from eBay API (book not written yet)</text>' : '') +
-      '</svg></div>';
-  }
-  function sxChartLeaks(days) {
-    if (!days || !days.length) { return '<div class="alx-empty">No days with any data in this range yet.</div>'; }
-    var W = 860, H = 190, L = 54, R = 14, T = 14, B = 34;
-    var mx = 1;
-    days.forEach(function (d) { mx = Math.max(mx, d.ads + d.ret); });
-    var n = days.length, bw = Math.max(3, Math.floor((W - L - R) / n) - 3);
-    var X = function (i) { return L + i * (W - L - R) / n; };
-    var bars = days.map(function (d, i) {
-      var hA = (H - T - B) * (d.ads / mx), hR = (H - T - B) * (d.ret / mx);
-      var lv = d.live ? ' stroke-dasharray="4 3" stroke-width="1.2"' : '';
-      return '<rect x="' + X(i).toFixed(1) + '" y="' + (H - B - hA).toFixed(1) + '" width="' + bw + '" height="' + Math.max(0, hA).toFixed(1) + '" fill="var(--warn)" opacity="' + (d.live ? '.4' : '.8') + '" stroke="var(--warn)"' + lv + '><title>' + d.day + ' — ads incl VAT ' + sxGBP(d.ads) + (d.live ? ' (live)' : '') + '</title></rect>' +
-        '<rect x="' + X(i).toFixed(1) + '" y="' + (H - B - hA - hR).toFixed(1) + '" width="' + bw + '" height="' + Math.max(0, hR).toFixed(1) + '" fill="var(--bad)" opacity="' + (d.live ? '.45' : '.85') + '" stroke="var(--bad)"' + lv + '><title>' + d.day + ' — returns ' + sxGBP(d.ret) + (d.live ? ' (live)' : '') + '</title></rect>';
-    }).join('');
-    var labels = '';
-    var step = Math.max(1, Math.floor(n / 9));
-    for (var i = 0; i < n; i += step) { labels += '<text x="' + (X(i) + bw / 2).toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle" font-size="9.5" fill="var(--text-3)">' + days[i].day.slice(5) + '</text>'; }
-    return '<div class="scroll"><svg viewBox="0 0 ' + W + ' ' + H + '" style="min-width:620px;width:100%;height:auto">' + bars + labels +
-      '<text x="' + L + '" y="11" font-size="10.5" font-weight="800" fill="var(--warn)">▮ Ads incl VAT</text>' +
-      '<text x="' + (L + 100) + '" y="11" font-size="10.5" font-weight="800" fill="var(--bad)">▮ Returns</text></svg></div>';
-  }
-
-  /* Per-account totals on the up-to-date law: books where the day is written, live eBay where
-     not — aggregated from the blended DAYS_UPTODATE series so "yesterday" is never empty. */
-  function sxAcctAgg(M, acct) {
-    var out = {};
-    var series = M && M.DAYS_UPTODATE && M.DAYS_UPTODATE.value;
-    if (series && series.length) {
-      series.forEach(function (r) {
-        if (acct && r.account !== acct) { return; }
-        var b = (out[r.account] = out[r.account] || { sold: 0, actual_after_returns: 0, actual: 0 });
-        b.sold += (r.sold || 0); b.actual_after_returns += (r.actual || 0); b.actual += (r.actual || 0);
-      });
-      return out;
-    }
-    var byA = (M && M.MONEY_BY_ACCOUNT && M.MONEY_BY_ACCOUNT.value) || {};
-    Object.keys(byA).forEach(function (a) {
-      if (acct && a !== acct) { return; }
-      out[a] = { sold: byA[a].sold || 0, actual_after_returns: byA[a].actual_after_returns || 0, actual: byA[a].actual || 0 };
-    });
-    return out;
-  }
-
-  /* 3 Sept (owner) — account to account: total sold, actual profit, and ▲▼ vs last month. */
-  var SX_ACOL = ['#f0b64a', '#5aa9e6', '#4fc08d', '#b98ce6', '#e8765a', '#6fbecf', '#e0b0ff'];
-  function sxAcctBars(byA, byLast, acct, spanDays, lastDays) {
-    var names = Object.keys(byA).filter(function (a) { return !acct || a === acct; })
-      .sort(function (a, b) { return (byA[b].sold || 0) - (byA[a].sold || 0); });
-    if (!names.length) { return '<div class="alx-empty">No accounts with rows in this range.</div>'; }
-    var mx = 1; names.forEach(function (a) { mx = Math.max(mx, byA[a].sold || 0); });
-    var rows = names.map(function (a, i) {
-      var b = byA[a], sold = b.sold || 0, prof = (b.actual_after_returns != null ? b.actual_after_returns : b.actual) || 0;
-      var col = SX_ACOL[i % SX_ACOL.length];
-      var w = (sold / mx * 100), pw = (prof > 0 ? prof / mx * 100 : 0);
-      var vs = '';
-      var lb = byLast[a];
-      if (lb && (lb.sold || 0) > 0 && spanDays && lastDays) {
-        var curD = sold / spanDays, lastD = (lb.sold || 0) / lastDays;
-        var dl = lastD > 0 ? (curD - lastD) / lastD * 100 : 0;
-        vs = '<span class="sx-delta ' + (dl >= 0 ? 'up' : 'dn') + '">' + (dl >= 0 ? '▲' : '▼') + ' ' + Math.abs(dl).toFixed(0) + '%</span>';
-      } else { vs = '<span class="sx-vsmut">—</span>'; }
-      return '<div class="sx-arow">' +
-        '<div class="sx-aname"><span class="sx-dot" style="background:' + col + '"></span>' + esc(a) + '</div>' +
-        '<div class="sx-track"><div class="sx-fill" style="width:' + w.toFixed(1) + '%;background:' + col + '"></div>' +
-          (prof > 0 ? '<div class="sx-pl" style="left:' + pw.toFixed(1) + '%"></div>' : '') + '</div>' +
-        '<div class="sx-asold">' + sxGBP(sold) + '</div>' +
-        '<div class="sx-aprof" style="color:var(--' + (prof < 0 ? 'bad' : 'ok') + ')">' + sxGBP(prof) + '</div>' +
-        '<div class="sx-avs">' + vs + '</div></div>';
-    }).join('');
-    return '<div class="sx-arow sx-ahdr"><span>Account</span><span></span><span class="r">Sold</span><span class="r">Actual profit</span><span class="r">vs last month</span></div>' + rows +
-      '<div class="sx-alegend"><span><i style="background:var(--blue)"></i>Sold</span><span><i class="d" style="background:var(--ok)"></i>Actual profit</span><span>▲ up vs last month · ▼ down</span></div>';
-  }
-
-  /* 3 Sept (owner) — day by day: profit line vs total-cost line (ads + AliExpress), both over
-     the dates, so you can see where cost eats profit. Faint sold bars for context. */
-  function sxChartPvC(days) {
-    if (!days || !days.length) { return '<div class="alx-empty">No days with data in this range yet.</div>'; }
-    var W = 880, H = 260, L = 56, R = 16, T = 20, B = 34;
-    var sold = days.map(function (d) { return d.sold || 0; });
-    var cost = days.map(function (d) { return (d.ads || 0) + (d.ali || 0); });
-    var prof = days.map(function (d) { return (d.ap != null ? d.ap : d.actual) || 0; });
-    var mxV = 1; sold.forEach(function (v) { mxV = Math.max(mxV, v); }); cost.forEach(function (v) { mxV = Math.max(mxV, v); }); mxV *= 1.1;
-    var n = days.length, bw = Math.min(34, (W - L - R) / n - 12);
-    var Xc = function (i) { return L + i * (W - L - R) / n + (W - L - R) / n / 2; };
-    var Y = function (v) { return T + (1 - v / mxV) * (H - T - B); };
-    var grid = ''; [0.5, 1].forEach(function (f) { var y = (T + (1 - f) * (H - T - B)); grid += '<line x1="' + L + '" y1="' + y.toFixed(1) + '" x2="' + (W - R) + '" y2="' + y.toFixed(1) + '" stroke="rgba(140,150,170,.16)"/><text x="' + (L - 8) + '" y="' + (y + 3.5).toFixed(1) + '" text-anchor="end" font-size="9.5" fill="var(--text-3)">' + sxK(mxV * f) + '</text>'; });
-    var bars = days.map(function (d, i) { var h2 = (H - T - B) * (sold[i] / mxV); return '<rect x="' + (Xc(i) - bw / 2).toFixed(1) + '" y="' + Y(sold[i]).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(0, h2).toFixed(1) + '" rx="3" fill="var(--blue)" opacity="' + (d.live ? '.26' : '.18') + '"' + (d.live ? ' stroke="var(--blue)" stroke-dasharray="3 2"' : '') + '><title>' + d.day + ' sold ' + sxGBP(sold[i]) + '</title></rect>'; }).join('');
-    var mkLine = function (arr, c, ink) {
-      var pts = arr.map(function (v, i) { return { x: Xc(i), y: Y(v), label: chartMoney(v), title: days[i].day + ' ' + sxGBP(v) }; });
-      return chartLineSeries(pts, { color: c, ink: ink, width: 2.6, fontSize: 10, minGap: 46 });
-    };
-    var labels = days.map(function (d, i) { return '<text x="' + Xc(i).toFixed(1) + '" y="' + (H - 12) + '" text-anchor="middle" font-size="10" fill="var(--text-3)">' + esc(String(d.day).slice(5)) + '</text>'; }).join('');
-    return '<div class="scroll"><svg viewBox="0 0 ' + W + ' ' + H + '" style="min-width:640px;width:100%;height:auto">' + grid + bars + mkLine(cost, 'var(--warn)', '#1a1205') + mkLine(prof, 'var(--ok)', '#04120b') + labels +
-      '<text x="' + L + '" y="12" font-size="10.5" font-weight="800" fill="var(--ok)">— Actual profit</text>' +
-      '<text x="' + (L + 110) + '" y="12" font-size="10.5" font-weight="800" fill="var(--warn)">— Total cost (ads + Ali)</text></svg></div>';
-  }
-
   function sxCoverageNote(d, from, to) {
     var cov = (d.metrics.ROWS_COVERAGE.value || {});
-    var days = sxMergeDaysUp(d.metrics, SX.acct);
+    var days = sxMergeDaysUp(d.metrics, VX.acct);
     var span = Math.round((new Date(to + 'T12:00:00Z') - new Date(from + 'T12:00:00Z')) / 86400000) + 1;
     return '<p class="sx-note">' + days.length + ' of ' + span + ' day(s) in this range have book rows (' + (cov.rows || 0) + ' rows · ' + (cov.orders || 0) + ' eBay orders in the same window). ' +
       'A missing day means its tab has no rows yet — staff write the day tabs during shifts; nothing is invented. ' + mChip(d.metrics.SOLD_SHEET) + '</p>';
   }
-
-  /* ————————————— SALES ANALYSIS ————————————— */
-  var SX = { key: 'yday', from: sxD(-1), to: sxD(-1), acct: '' };
-
-  function sxStrip() {
-    var R = sxRanges();
-    var picks = [['tw', 'This week'], ['lw', 'Last week'], ['tm', 'This month'], ['lm', 'Last month']];
-    var host = $('sxStrip');
-    if (!host) { return; }
-    host.innerHTML = picks.map(function (p) {
-      return '<div class="sx-mini"><span class="l">' + p[1] + ' — actual profit</span><b id="sxStrip_' + p[0] + '">…</b><span class="s" id="sxStripS_' + p[0] + '"></span></div>';
-    }).join('');
-    picks.forEach(function (p) {
-      truthPage({ from: R[p[0]].from, to: R[p[0]].to }).then(function (d) {
-        var el = $('sxStrip_' + p[0]);
-        if (!el) { return; }
-        var M = d.metrics;
-        var ap = (M.ACTUAL_AFTER_RETURNS || M.ACTUAL_PROFIT).value;
-        el.textContent = sxK(ap);
-        var s = $('sxStripS_' + p[0]);
-        if (s) { s.textContent = 'sold ' + sxK(M.SOLD_SHEET.value) + ' · VAT ' + sxK(M.VAT_TO_HMRC.value); }
-      }).catch(function () { var el = $('sxStrip_' + p[0]); if (el) { el.textContent = '—'; } });
-    });
-  }
-
-  function sxLoad() {
-    var body = $('sxBody');
-    if (!body) { return; }
-    body.innerHTML = '<div class="spinner"></div>';
-    var scope = { from: SX.from, to: SX.to };
-    if (SX.acct) { scope.account = SX.acct; }
-    truthPage(scope).then(function (d) {
-      if (!$('sxBody')) { return; }
-      var M = d.metrics;
-      var byA = M.MONEY_BY_ACCOUNT.value || {};
-      var mine = SX.acct ? (byA[SX.acct] || {}) : null;
-      var v = function (all, mineKey) { return mine ? (mine[mineKey] || 0) : all; };
-      var sold = v(M.SOLD_SHEET.value, 'sold');
-      var ap = mine ? (mine.actual_after_returns || 0) : (M.ACTUAL_AFTER_RETURNS || M.ACTUAL_PROFIT).value;
-      var raw = v(M.ACTUAL_PROFIT.value, 'actual');
-      var vat = v(M.VAT_TO_HMRC.value, 'vat');
-      var ali = v(M.ALI_COST.value, 'ali');
-      var ads = mine ? (mine.ads_incl_vat || 0) : (M.ADS_INCL_VAT_BOOKS ? M.ADS_INCL_VAT_BOOKS.value : 0);
-      var ret = mine ? (mine.returns || 0) : (M.RETURNS_BOOKS ? M.RETURNS_BOOKS.value : 0);
-      var margin = sold > 0 ? Math.round(ap / sold * 1000) / 10 : null;
-      var tile = function (l, val, s2) { return '<div class="sx-tile"><span class="l">' + l + '</span><div class="v">' + val + '</div><span class="s">' + s2 + '</span></div>'; };
-
-      /* the owner's law (2 Sept): headline UP TO DATE — books for filled days, the API through
-         the books' own ratios for days staff have not written yet. Account filter honoured via
-         the per-day blended series. */
-      var upDays = sxMergeDaysUp(M, SX.acct);
-      var liveDays = upDays.filter(function (x) { return x.live; }).length;
-      if (liveDays > 0) {
-        var uS = 0, uA = 0, uV = 0, uL = 0, uAds = 0, uR = 0;
-        upDays.forEach(function (x) { uS += x.sold; uA += x.ap; uV += x.vat; uL += x.ali; uAds += x.ads; uR += x.ret; });
-        var upPill = ' <span class="pill" style="background:rgba(80,160,255,.14);color:var(--blue-2);font-weight:800">LIVE · ' + liveDays + ' day' + (liveDays === 1 ? '' : 's') + ' filling</span>';
-        var h = '<div class="sx-tiles">' +
-          tile('Sold — up to date', sxGBP(uS), 'books ' + sxGBP(sold) + ' + eBay API for unwritten days' + upPill) +
-          tile('Actual profit — up to date', sxGBP(uA), 'books ' + sxGBP(ap) + " · unwritten days via the books' own ratios") +
-          tile('VAT to HMRC — up to date', sxGBP(uV), 'books ' + sxGBP(vat) + mChip(M.VAT_TO_HMRC)) +
-          tile('AliExpress', sxGBP(uL), 'books ' + sxGBP(ali)) +
-          tile('Ads incl VAT', sxGBP(uAds), 'books ' + sxGBP(ads) + ' · live days from the ads feed') +
-          tile('Returns', sxGBP(uR), 'books ' + sxGBP(ret) + ' · live days = API refunds') +
-          tile('Margin', uS > 0 ? (Math.round(uA / uS * 1000) / 10) + '%' : '—', 'actual ÷ sold, up to date') +
-          '</div>';
-      } else {
-        var h = '<div class="sx-tiles">' +
-        tile('Sold', sxGBP(sold), "'Total Sales/Sold For' " + mChip(M.SOLD_SHEET)) +
-        tile('Actual profit', sxGBP(ap), "'Actual Profit' — raw " + sxGBP(raw) + ' − returns ' + sxGBP(ret)) +
-        tile('VAT to HMRC', sxGBP(vat), "'VAT to HMRC' " + mChip(M.VAT_TO_HMRC)) +
-        tile('AliExpress', sxGBP(ali), "'Total AliExpress Cost incl VAT'") +
-        tile('Ads incl VAT', sxGBP(ads), "'Total Priority' + 'General Fees' incl VAT") +
-        tile('Returns', sxGBP(ret), "'Returns'") +
-        tile('Margin', margin == null ? '—' : margin + '%', 'actual ÷ sold') +
-        '</div>';
-      }
-      h += sxCoverageNote(d, SX.from, SX.to);
-
-      var days = upDays;
-      var spanDays = Math.round((new Date(SX.to + 'T12:00:00Z') - new Date(SX.from + 'T12:00:00Z')) / 86400000) + 1;
-      h += '<div class="card" style="margin-top:12px"><div class="hd">Account to account <span class="hint">total sold · actual profit · ▲▼ vs last month</span></div><div class="bd" id="sxAcctBox"><div class="spinner"></div></div></div>';
-      /* 26 Nov (owner): "a new graph with order earning, AliExpress cost and actual profit, from the
-         Sales Analysis sheet — order earning yellow, AliExpress cost red, actual profit green — one
-         month at first, with the sales chart's bar on top". The profit-vs-cost lines gave way to it;
-         the chart is the shared bar mount, fed by the daily books. */
-      h += '<div class="card" style="margin-top:14px"><div class="hd">Earnings day by day \u2014 order earning \u00b7 AliExpress cost \u00b7 actual profit <span class="hint">the daily books\u2019 own columns \u00b7 one month of days, or a week or a month from the pickers</span></div><div class="bd" id="sxEarn"><div class="empty">Loading\u2026</div></div></div>';
-
-      /* per-account ledger for the range */
-      var accts = Object.keys(byA).sort();
-      h += '<div class="card" style="margin-top:14px"><div class="hd">The ledger — per account <span class="hint">' + esc(SX.from) + ' → ' + esc(SX.to) + ' · every column is the sheet’s own</span></div><div class="bd"><div class="scroll"><table class="sx-tbl"><thead><tr>' +
-        '<th>Account</th><th>Rows</th><th>Sold</th><th>AliExpress</th><th>Ads incl VAT</th><th>Returns</th><th>VAT to HMRC</th><th>Raw profit</th><th>Actual profit</th><th>Margin</th></tr></thead><tbody>';
-      var T2 = { rows: 0, sold: 0, ali: 0, ads: 0, ret: 0, vat: 0, raw: 0, ap: 0 };
-      accts.forEach(function (a) {
-        if (SX.acct && a !== SX.acct) { return; }
-        var b = byA[a];
-        T2.rows += b.rows; T2.sold += b.sold; T2.ali += b.ali; T2.ads += (b.ads_incl_vat || 0); T2.ret += (b.returns || 0); T2.vat += b.vat; T2.raw += b.actual; T2.ap += (b.actual_after_returns || 0);
-        h += '<tr><td>' + esc(a) + '</td><td>' + b.rows + '</td><td>' + sxGBP(b.sold) + '</td><td>' + sxGBP(b.ali) + '</td><td>' + sxGBP(b.ads_incl_vat) + '</td><td>' + sxGBP(b.returns) + '</td><td>' + sxGBP(b.vat) + '</td><td>' + sxGBP(b.actual) + '</td><td style="font-weight:800;color:var(--' + ((b.actual_after_returns || 0) < 0 ? 'bad' : 'ok') + ')">' + sxGBP(b.actual_after_returns) + '</td><td>' + (b.sold > 0 ? Math.round((b.actual_after_returns || 0) / b.sold * 1000) / 10 + '%' : '—') + '</td></tr>';
-      });
-      h += '<tr class="tot"><td>ALL</td><td>' + T2.rows + '</td><td>' + sxGBP(T2.sold) + '</td><td>' + sxGBP(T2.ali) + '</td><td>' + sxGBP(T2.ads) + '</td><td>' + sxGBP(T2.ret) + '</td><td>' + sxGBP(T2.vat) + '</td><td>' + sxGBP(T2.raw) + '</td><td style="font-weight:800">' + sxGBP(T2.ap) + '</td><td>' + (T2.sold > 0 ? Math.round(T2.ap / T2.sold * 1000) / 10 + '%' : '—') + '</td></tr>' +
-        '</tbody></table></div></div></div>';
-
-      /* 17 Dec (owner): who got a partial refund and how much, who got a full one, and what AliExpress paid back */
-      h += '<div class="card" style="margin-top:14px"><div class="hd">Refund history <span class="hint">the money eBay took back, on the day each order was placed</span></div><div class="bd" id="sxRefundHist"></div></div>';
-
-      h += '<div class="card" style="margin-top:14px"><div class="hd">Item-by-item P&amp;L <span class="hint">the day rows grouped by Item Title — losses first</span>' +
-        '<button class="minibtn" id="sxItemsBest" style="margin-left:auto">Best first</button><button class="minibtn" id="sxItemsLoss">Losses first</button></div>' +
-        '<div class="bd" id="sxItems"><div class="spinner"></div></div></div>';
-      body.innerHTML = h;
-      if (window.M98M_REFUND_HISTORY) { window.M98M_REFUND_HISTORY.mount($('sxRefundHist'), { from: SX.from, to: SX.to, account: SX.acct || '' }); }
-      if (window.M98M_BARS && $('sxEarn')) {
-        window.M98M_BARS.mount($('sxEarn'), { acct: SX.acct || '', series: [
-          { key: 'oe', name: 'Order earning', color: '#f2b035', label: '#f7c96a' },
-          { key: 'cost', name: 'AliExpress cost', color: '#e0563f', label: '#ff8a73' },
-          { key: 'actual', name: 'Actual profit', color: '#2fb170', label: '#5fd49a', signed: true }
-        ], note: 'order earning, AliExpress cost and actual profit are the Sales Analysis day tabs\u2019 own columns' });
-      }
-      /* 3 Sept: account-to-account vs last month — fetch the previous calendar month per account. */
-      (function () {
-        var box = $('sxAcctBox');
-        if (!box) { return; }
-        var R = sxRanges().lm;
-        var lastDays = Math.round((new Date(R.to + 'T12:00:00Z') - new Date(R.from + 'T12:00:00Z')) / 86400000) + 1;
-        var byAup = sxAcctAgg(M, SX.acct);
-        truthPage({ from: R.from, to: R.to }).then(function (dl) {
-          if (!$('sxAcctBox')) { return; }
-          box.innerHTML = sxAcctBars(byAup, sxAcctAgg(dl.metrics, SX.acct), SX.acct, spanDays, lastDays);
-        }).catch(function () { if ($('sxAcctBox')) { box.innerHTML = sxAcctBars(byAup, {}, SX.acct, spanDays, 0); } });
-      })();
-      var loadItems = function (order) {
-        var box = $('sxItems');
-        if (!box) { return; }
-        box.innerHTML = '<div class="spinner"></div>';
-        api('sheetItems', { from: SX.from, to: SX.to, account: SX.acct || '', order: order }).then(function (r) {
-          if (!$('sxItems')) { return; }
-          if (!(r.items || []).length) { box.innerHTML = '<div class="alx-empty">No book rows in this range yet.</div>'; return; }
-          var res = r.resolved || {};
-          box.innerHTML = '<div class="scroll"><table class="sx-tbl" style="min-width:1040px"><thead><tr><th>Item</th>' +
-            '<th>Qty</th><th>Sold</th><th>Ali</th><th>Ads</th><th>Returns</th><th>Actual</th>' +
-            '<th title="Units sold in the last 7 days — our order history for this listing, not the range above">7d</th>' +
-            '<th title="Units sold in the last 14 days — our order history for this listing, not the range above">14d</th>' +
-            '<th title="Units sold in the last 30 days — our order history for this listing, not the range above">30d</th>' +
-            '<th title="Average units a week across every week the listing has been live in our order history">Avg / week</th>' +
-            '</tr></thead><tbody>' +
-            r.items.slice(0, 60).map(function (it) {
-              return '<tr><td style="text-align:left">' + sxItemCell(it) + '</td>' +
-                '<td>' + it.qty + '</td><td>' + sxGBP(it.sold) + '</td><td>' + sxGBP(it.ali) + '</td><td>' + sxGBP(it.ads) + '</td><td>' + sxGBP(it.returns) + '</td>' +
-                '<td style="font-weight:800;color:var(--' + (it.actual < 0 ? 'bad' : 'ok') + ')">' + sxGBP(it.actual) + '</td>' +
-                '<td>' + sxSold(it.sold_7d, it) + '</td><td>' + sxSold(it.sold_14d, it) + '</td><td>' + sxSold(it.sold_30d, it) + '</td>' +
-                '<td>' + sxAvgWeek(it) + '</td></tr>';
-            }).join('') + '</tbody></table></div>' +
-            '<p class="sx-note">' + r.n + ' distinct item(s) in the range · showing 60. ' +
-            (res.of ? res.matched + ' of ' + res.of + ' titles matched a listing' + (res.by && res.by.near ? ' (' + res.by.near + ' on a renamed title)' : '') + '; the rest have no live listing under that exact title. ' : '') +
-            esc(r.sold_note || '') + '</p>';
-        }).catch(function (e) { if ($('sxItems')) { box.innerHTML = '<div class="alx-empty">' + esc(e.message) + '</div>'; } });
-      };
-      loadItems('losses');
-      var bb = $('sxItemsBest'), bl = $('sxItemsLoss');
-      if (bb) { bb.onclick = function () { loadItems('best'); }; }
-      if (bl) { bl.onclick = function () { loadItems('losses'); }; }
-    }).catch(function (e) {
-      body.innerHTML = '<div class="alx-empty">The register did not answer — ' + esc(e.message) + '</div>';
-    });
-  }
-
-  VIEWS.dashboard = {
-    label: 'Sales analysis',
-    icon: '<path d="M3 3v18h18"/><path d="M7 14l4-5 4 3 5-7"/>',
-    roles: ['Management', 'Ops Head'],
-    order: 2.8,
-    render: function () {
-      return '<div class="hgroup enter d1"><h1>Sales <span class="goldtext">analysis</span></h1>' +
-        '<span class="sub">every number is the Sales Analysis sheets’ own column — nothing else</span>' +
-        '<select class="alx-sel" id="sxAcct" style="margin-left:auto"><option value="">All accounts</option></select>' +
-        '<button class="minibtn" id="sxRefresh">Refresh</button></div>' +
-        sxBarHtml('sx', SX.key) +
-        '<div class="sx-strip" id="sxStrip"></div>' +
-        '<div id="sxBody"><div class="spinner"></div></div>';
-    },
-    init: function () {
-      fillAccountSelect($('sxAcct'), SX.acct, function () { SX.acct = $('sxAcct').value; sxLoad(); });
-      sxWireBar('sx', function (f, t, k) { SX.from = f; SX.to = t; SX.key = k; sxLoad(); });
-      var rf = $('sxRefresh');
-      if (rf) { rf.onclick = function () { TRUTH_CACHE = {}; sxStrip(); sxLoad(); }; }
-      sxStrip();
-      sxLoad();
-    }
-  };
 
   /* ————————————— VAT BREAKDOWN ————————————— */
   var VX = { key: 'tm', from: sxD(0).slice(0, 8) + '01', to: sxD(0), acct: '' };
@@ -68502,46 +68384,6 @@ function saveSchedule() {
       vxLoad();
     }
   };
-
-  /* ————————————— DAILY REPORT ————————————— */
-  var DX = { day: sxD(-1) };
-
-  function dxLoad() {
-    var body = $('dxBody');
-    if (!body) { return; }
-    body.innerHTML = '<div class="spinner"></div>';
-    var lbl = $('dxDayLbl');
-    if (lbl) { lbl.textContent = DX.day; }
-    truthPage({ from: DX.day, to: DX.day }).then(function (d) {
-      if (!$('dxBody')) { return; }
-      var byA = d.metrics.MONEY_BY_ACCOUNT.value || {};
-      var accts = Object.keys(byA).sort();
-      var T2 = { rows: 0, sold: 0, ali: 0, ads: 0, ret: 0, vat: 0, raw: 0, ap: 0 };
-      var rows = '';
-      accts.forEach(function (a) {
-        var b = byA[a];
-        T2.rows += b.rows; T2.sold += b.sold; T2.ali += b.ali; T2.ads += (b.ads_incl_vat || 0); T2.ret += (b.returns || 0); T2.vat += b.vat; T2.raw += b.actual; T2.ap += (b.actual_after_returns || 0);
-        rows += '<tr><td>' + esc(a) + '</td><td>' + b.rows + '</td><td>' + sxGBP(b.sold) + '</td><td>' + sxGBP(b.ali) + '</td><td>' + sxGBP(b.ads_incl_vat) + '</td><td>' + sxGBP(b.returns) + '</td><td>' + sxGBP(b.vat) + '</td><td>' + sxGBP(b.actual) + '</td><td style="font-weight:800;color:var(--' + ((b.actual_after_returns || 0) < 0 ? 'bad' : 'ok') + ')">' + sxGBP(b.actual_after_returns) + '</td></tr>';
-      });
-      var h;
-      if (!accts.length) {
-        h = '<div class="alx-empty">No book rows for ' + esc(DX.day) + ' — that day’s tab has not been written yet. Nothing is invented in its place.</div>';
-      } else {
-        h = '<div class="card"><div class="hd">' + esc(DX.day) + ' — every account, the day tab’s own columns</div><div class="bd"><div class="scroll"><table class="sx-tbl"><thead><tr>' +
-          '<th>Account</th><th>Rows</th><th>Sold</th><th>AliExpress</th><th>Ads incl VAT</th><th>Returns</th><th>VAT to HMRC</th><th>Raw profit</th><th>Actual profit</th></tr></thead><tbody>' + rows +
-          '<tr class="tot"><td>ALL</td><td>' + T2.rows + '</td><td>' + sxGBP(T2.sold) + '</td><td>' + sxGBP(T2.ali) + '</td><td>' + sxGBP(T2.ads) + '</td><td>' + sxGBP(T2.ret) + '</td><td>' + sxGBP(T2.vat) + '</td><td>' + sxGBP(T2.raw) + '</td><td>' + sxGBP(T2.ap) + '</td></tr>' +
-          '</tbody></table></div>' +
-          '<p class="sx-note">Raw Profit = True Order Earning − VAT to HMRC · Actual Profit = Raw − Returns — both are the sheet’s own columns, verified per row ' + mChip(d.metrics.ACTUAL_PROFIT) + '</p></div></div>';
-      }
-      /* 14-day actual-profit trend ending on the chosen day */
-      truthPage({ from: sxShift(DX.day, -13), to: DX.day }).then(function (d2) {
-        if (!$('dxBody')) { return; }
-        var days = sxMergeDaysUp(d2.metrics, '');
-        var trend = '<div class="card" style="margin-top:14px"><div class="hd">Actual profit — 14 days to ' + esc(DX.day) + '</div><div class="bd">' + sxChartSoldActual(days) + '</div></div>';
-        body.innerHTML = h + trend;
-      }).catch(function () { body.innerHTML = h; });
-    }).catch(function (e) { body.innerHTML = '<div class="alx-empty">The register did not answer — ' + esc(e.message) + '</div>'; });
-  }
 
   /* dailyReport page retired 7 Dec 2026 (owner) — its numbers live on other screens */
 })();
