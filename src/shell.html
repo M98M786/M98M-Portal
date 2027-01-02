@@ -1971,7 +1971,7 @@ function enterApp(user){
              'adsCentre', 'mktDesk',
              'activeListings', 'goLive', 'adtoolListingRevisions',
              'tracking', 'csShadow',
-             'huntQueue', 'approvedArchive', 'orderProcessing',
+             'huntQueue', 'approvedArchive', 'orderProcessing', 'itemRisk',
              'adtoolApproval', 'instructions'] },
     /* Husnain Naeem. Price revision and Product history are new to this role and open with every
        earning stripped by the engine (the owner: "go with the privacy of calculation breakdown in
@@ -2012,7 +2012,7 @@ function enterApp(user){
   /* one colour a set; a line is drawn where the colour changes */
   var PIN_HUE = {};
   [['#f2b035', 'traffic overview adtoolOverview dashboard soldRoas profitAds'], ['#f08a5d', 'adsCentre mktDesk'], ['#5aa9e6', 'activeListings goLive adtoolListingRevisions'],
-   ['#4fc08d', 'tracking csShadow'], ['#b98ce6', 'huntQueue approvedArchive orderProcessing'], ['#9aa6b6', 'adtoolApproval instructions']]
+   ['#4fc08d', 'tracking csShadow'], ['#b98ce6', 'huntQueue approvedArchive orderProcessing itemRisk'], ['#9aa6b6', 'adtoolApproval instructions']]
     .forEach(function(s){ s[1].split(' ').forEach(function(k){ PIN_HUE[k] = s[0]; }); });
   var PIN_OF = {}, PIN_LOOK = {};
   PIN_GROUPS.forEach(function(g){ g.emails.forEach(function(e){ var k = pinNorm(e); if(!PIN_OF[k]) { PIN_OF[k] = g.keys; PIN_LOOK[k] = !!g.look; } }); });
@@ -2265,6 +2265,9 @@ function enterApp(user){
      see it a second time under Management. Everybody else who may open it keeps it there. */
   /* 2 Jan 2027 (owner: "pick Send to listers up from below and bring it here"): the same for Send to listers, out of Hunting */
   var MOVED = { soldRoas: 1, approvedArchive: 1 };
+  /* 2 Jan 2027 (owner: "show Product Returns in the pins, under Order processing"): moved in the owner's pinned order only; the
+     Team Lead, who also pins it, keeps it under Management as well, as before */
+  if (STATE.user && PIN_LOOK[pinNorm(STATE.user.email)]) { MOVED.itemRisk = 1; }
   if (!window.M98M_ADS_ONLY) { pinnedViews().forEach(function(v){ if (MOVED[v.key] && byKey[v.key]) { placed[v.key] = 1; groupOf[v.key] = 'Pinned'; } }); }
   NAV_DEPTS.forEach(function(dept){
     var members = dept.keys.filter(function(k){ return byKey[k] && !(MOVED[k] && placed[k]); }).map(function(k){ return byKey[k]; })

@@ -5008,3 +5008,9 @@ scripts/profitads-test.js, build outputs. Engine unchanged.
 before the first written book (July 2026), none for today. `M98M_BARS.mount` passes `cfg.profit`; only Sales analysis asks for it, so the Business
 overview and `sales_daily` are as they were. This replaces the "two profits on one page" note of the entry before.
 **Files.** engine/worker.js, frontend/view-overview.js, view-zz-salesBoard.js, view-instructions.js, scripts/salesboard-test.js, build outputs. No table, no cron.
+
+## 2027-01-02 07:00 UTC · WINDOWS · Product Returns moved into the owner's pins, under Order processing
+
+**Owner's word.** "Show the Product Returns sidebar entry in the pinned sidebar, below Order processing."
+**What.** `itemRisk` added to the owner's pin group after `orderProcessing` and moved (not doubled) out of Management for that group only; the
+Team Lead's sidebar is unchanged. **Files.** src/shell.html, scripts/profitads-test.js, build outputs.
