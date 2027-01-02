@@ -2502,7 +2502,7 @@ async function aeFillSearch(env, a, words, page, sort, raw) {
   const j = await aeCall(env, 'aliexpress.ds.text.search', q, a), r = aeInner(j), d = r && r.data !== undefined && r.data !== null ? r.data : r;
   const hits = aeList(d && d.products !== undefined ? d.products : d).map(x => ({ pid: String(x.itemId || x.product_id || '').replace(/\D/g, '') || aePid(x.itemUrl), title: String(x.title || x.product_title || ''),
     img: String(x.itemMainPic || x.product_main_image_url || '').replace(/^\/\//, 'https://'), price: aeNum(x.targetSalePrice !== undefined ? x.targetSalePrice : x.salePrice),
-    cur: String(x.targetSalePriceCurrency || x.targetOriginalPriceCurrency || x.salePriceCurrency || ''), rating: aeNum(x.score) || 0, sold: Number(String(x.orders || '').replace(/[^\d]/g, '')) || 0 })).filter(x => x.pid);
+    cur: String(x.targetSalePriceCurrency || x.targetOriginalPriceCurrency || x.salePriceCurrency || '')})).filter(x => x.pid);
   return raw ? { hits, raw: JSON.stringify(j).slice(0, 1800) } : { hits };
 }
 async function aeFillWords(env, p, who) {
@@ -36376,24 +36376,19 @@ async function rbFind(env, p) {
   /* that search stops at the nearest photos, often new shops without sales. Here every look-alike AliExpress sees is taken, the best sold are
      read, and only 4.5+ with 500+ sold stay, the cheapest four. A person still compares the photos. */
   const m = await rbMoreFind(env, it, p, (f.main || {}).img, new Set([main].concat((f.same || []).map(x => x.pid), like.map(x => x.pid), p.s.map(s => s.p)))).catch(e => ({ err: String((e && e.message) || e).replace(/^SAY: /, '').slice(0, 140), rows: [] }));
-  /* a find of the word search that nobody took is forgotten when the search runs again */
+  /* 2 Jan 2027: a search by words was tried for an hour and brought other designs; what it left behind goes when the search runs again */
   for (const id of p.ids.slice(0, 40)) await env.DB.prepare("DELETE FROM supplier_alts WHERE item_id = ?1 AND src = 'word search' AND COALESCE(picked_at, '') = ''").bind(id).run();
   if (m.rows.length) await splFileAlts(env, it.item_id, m.rows.map(x => row(x, x.src)), m.seen);
   if (f.failed && !m.rows.length) throw new Error('SAY: AliExpress did not answer the search. ' + (m.err || (f.notes || [])[0] || 'Try again in a minute.'));
   return { same: (f.same || []).length, like: like.length, more: m.rows.length, seen: m.seen || 0, err: m.err || '' };
 }
-/* the words to search with: our title without what only describes it */
-function rbWords(title) { const seen = {}; return String(title || '').replace(/[^\w\s]/g, ' ').split(/\s+/).filter(x => { const k = x.toLowerCase(); if (!x || seen[k] || x.length < 2 || /^(for|with|and|the|new|uk|in|on|of|to|plus|pro|max|mini|ultra)$/.test(k)) return false; seen[k] = 1; return true; }); }
 async function rbMoreFind(env, it, p, mainImg, skip) {
   const a = await aeAny(env), use = p.s.find(s => s.live && s.price > 0) || {}, top = use.price > 0 ? use.price * 2 : (p.price > 0 ? p.price * 0.8 : 1e9), low = use.price > 0 ? use.price * 0.5 : 0, got = {}, notes = []; let seen = 0;
   aeFg(a);
   const fits = x => !skip.has(x.pid) && (!x.cur || x.cur === 'GBP') && x.price >= low && x.price > 0 && x.price <= top && !supPackNo(it.title, x.title);
   for (const u of [it.image, mainImg].filter(Boolean)) { try { for (const x of await aeFindPic(env, u, 'similar', { a })) { seen++; if (fits(x) && (x.score === null || x.score >= 0.55) && haMainSim('', it.title, x.title) >= 0.2 && !(got[x.pid] && got[x.pid].score >= x.score)) got[x.pid] = x; } } catch (e) { notes.push(String((e && e.message) || e).replace(/^SAY: /, '').slice(0, 120)); } }
   const read = async l => { const out = []; for (const x of l) { let g = await aeRead(env, x.pid, { a, ship: false }).catch(() => null); if (!g || !g.exists || !g.on_sale || g.rating < RB_BAR.rating || !(g.sold >= RB_BAR.sold) || !fits(Object.assign({}, x, { price: g.price, title: g.title }))) continue; if (g.not_asked) g = await aeShipTo(env, g, a); out.push(Object.assign({}, g, { src: x.src, at: g.at || new Date().toISOString() })); } return out; };
-  let rows = await read(Object.values(got).sort((x, y) => (y.sold || 0) - (x.sold || 0) || (y.score || 0) - (x.score || 0)).slice(0, 7).map(x => Object.assign(x, { src: x.score ? 'looks ' + Math.round(Math.min(0.99, x.score) * 100) + '% alike' : 'similar photo' })));
-  /* too few by photo: the same words as our title, best sold first */
-  if (rows.length < 3) { try { const h = (await aeFillSearch(env, a, rbWords(it.title).slice(0, 6).join(' '), 1, 'orders,desc')).hits; seen += h.length;
-    rows = rows.concat(await read(h.filter(x => !got[x.pid] && fits(x) && x.rating >= RB_BAR.rating && x.sold >= RB_BAR.sold && haMainSim('', it.title, x.title) >= 0.6).sort((x, y) => haMainSim('', it.title, y.title) - haMainSim('', it.title, x.title)).slice(0, 3).map(x => Object.assign(x, { src: 'word search' })))); } catch (e) { notes.push(String((e && e.message) || e).replace(/^SAY: /, '').slice(0, 120)); } }
+  const rows = await read(Object.values(got).sort((x, y) => (y.sold || 0) - (x.sold || 0) || (y.score || 0) - (x.score || 0)).slice(0, 7).map(x => Object.assign(x, { src: x.score ? 'looks ' + Math.round(Math.min(0.99, x.score) * 100) + '% alike' : 'similar photo' })));
   return { rows: rows.sort((x, y) => x.price - y.price).slice(0, 4), seen, err: rows.length ? '' : notes[0] || '' };
 }
 /* "Use this supplier": the pick of Supplier problems, for every listing of the product at once. main = link 1, and the link the next order is
