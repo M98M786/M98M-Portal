@@ -5138,6 +5138,8 @@ of all 66 open cases against eBay. Wrong, with its cause:
 6. Messages now follow the customer service page's own rule (`boWait` = `cxStatusOf`).
    An ad outside its set hours, stopped for today, or waiting for its revision is "held by the rules for now", not a listing without an ad.
    `track_trace` holds stand-in rows (`SHARED:`, `BAD:`) that are no tracking numbers: found on the live page, 30 orders would have been called sent.
+   "In two campaigns" read the stored copy only: at 13:00 the switch turns the 09-13 listings off and the copy still said on. Now the newest word
+   stands (eBay's reading, or the portal's own switch in `adtool_apply_log` since then), and those off until their set hours are marked as off now.
 7. A book-cancelled order is not left to buy; an AliExpress order number in the tracking column is no tracking number; a part of the reading that fails is asked once more.
 **Page.** Marked lines leave at once into a closed box with Bring back; what eBay or the system holds stands in a second one; every opened line says where and when it was
 checked; estimated days are named with the reason; refunds paid in the chosen days are said; the foot lists every source with its last reading.
