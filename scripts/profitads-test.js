@@ -39,6 +39,9 @@ ok(api.pagCanSee(null) === false, 'nobody signed in must not see it');
   ok(L.A.kept === 10.4 && L.A.keep_n === 1, 'a winner is never netted into the loss');
   ok(L.B.lost_sold === 13.6 && L.B.wait === 1, 'a refund makes a loss without any ad; an order not bought is counted, not judged: ' + JSON.stringify(L.B));
   ok(!L['Yaseen Bhai'], 'the accounts left out stay out');
+  ok(L.A.top.map(r => r.id + ':' + r.lost + ':' + r.ads + ':' + r.units).join(' ') === '3:6:6:0 1:5.6:12:1' && L.B.top.length === 1 && L.B.top[0].id === '4', 'the period names its losers, the biggest first, and never a winner: ' + JSON.stringify(L.A.top));
+  const many = api.pagLossSum(Array.from({ length: 25 }, (x, n) => sold('m' + n, 'A', n + 1, [])), {});
+  ok(many.A.top.length === 10 && many.A.top[0].lost === 30 && many.A.idle_n === 25, 'ten names an account, every loser still counted');
   const day = rows.filter(r => r.units > 0 && !api.pagLeftOut(r.account)).map(r => api.pagDayRow(r, null)), sum = api.pagDaySum(day, { spend: 5, cpc_spend: 5, ad_sales: 0, listings: 1 });
   ok(Math.abs(L.A.kept + L.B.kept - L.A.lost_sold - L.A.lost_idle - L.B.lost_sold - sum.left) < 0.011, 'kept less lost is the true profit left of Sold listings ROAS: ' + sum.left);
   ok(/profitAdsLosses: \{\n    auth: 'any', fn: async \(p, ctx\) => \{\n      if \(!pagCanSee\(ctx\.user\)\) throw/.test(src.replace(/\r/g, '')), 'the losses answer Management only');
@@ -50,6 +53,30 @@ ok(api.pagCanSee(null) === false, 'nobody signed in must not see it');
   ok(got === 'traffic,overview,adtoolOverview,dashboard,soldRoas,profitAds,adsCentre,mktDesk,activeListings,goLive,adtoolListingRevisions,tracking,csShadow,huntQueue,approvedArchive,orderProcessing,adtoolApproval,instructions', 'the pins stand in the owner\'s order: ' + got);
   ok(sh.indexOf("'profitAdsLosses'") > 0, 'the shell knows the losses action');
   ok(ov.indexOf('SOLD_ROAS') < 0 && ov.indexOf('ovSold') < 0, 'no ROAS box on the Advertising overview');
+}
+
+/* PRODUCT HISTORY OPENS IN PLACE, everywhere (owner, 2 Jan 2027) */
+{
+  const path = require('path'), dir = path.join(__dirname, '..', 'frontend'), rd = f => fs.readFileSync(f, 'utf8').replace(/\r/g, '');
+  const files = fs.readdirSync(dir).filter(f => /^view-.*\.js$/.test(f)).map(f => path.join(dir, f)).concat(path.join(__dirname, '..', 'src', 'shell.html'));
+  const away = [], arrow = [];
+  for (const f of files) for (const line of rd(f).split('\n')) {
+    if (/href="#adtoolProduct\//.test(line) && /target="_blank"/.test(line.slice(line.indexOf('href="#adtoolProduct/'), line.indexOf('href="#adtoolProduct/') + 160)) && !/data-ph-full/.test(line)) away.push(path.basename(f));
+    if (/(<a|<button)[^\n]*[Hh]istory (↗|\\u2197)/.test(line)) arrow.push(path.basename(f));
+  }
+  ok(!away.length && !arrow.length, 'no history link leaves the page: ' + away.concat(arrow).join(', '));
+  const ph = rd(path.join(dir, 'view-adtool-product.js')), inner = ph.slice(ph.indexOf('function page(ROOT, BODY) {'), ph.indexOf("page(function () { return document.querySelector('.at-main'); }, 'atBody');"));
+  ok(inner.length > 50000 && !/document\.(getElementById|querySelector)/.test(inner), 'a drawn history never looks outside its own element, so two can stand open');
+  ok(/document\.addEventListener\('click'[\s\S]{0,900}canSee\(VIEWS\.adtoolProduct\)[\s\S]{0,200}\}, true\);/.test(ph), 'one listener for the whole portal, and only for those who may open the page');
+  /* both files run while the portal starts: one name that is not there stops the whole portal, which a syntax check does not see */
+  for (const f of ['view-profitAds.js', 'view-adtool-product.js']) {
+    const V = {}, el = { addEventListener() {}, querySelectorAll: () => [], querySelector: () => null, getElementById: () => null }, W = { addEventListener() {}, innerWidth: 1200 };
+    let bad = '';
+    try { new Function('VIEWS', 'VIEW_CSS', 'window', 'document', 'STATE', 'MutationObserver', 'esc', 'api', rd(path.join(dir, f)))(V, [], W, el, {}, class { observe() {} disconnect() {} }, String, () => Promise.resolve({})); } catch (e) { bad = e.message; }
+    ok(!bad && Object.keys(V).length === 1, f + ' starts: ' + bad);
+  }
+  const pa = rd(path.join(dir, 'view-profitAds.js')), r = pa.slice(pa.lastIndexOf('render: function'));
+  ok(r.indexOf('id="pagTop"') > 0 && r.indexOf('id="pagTop"') < r.indexOf('id="pagLossD"') && r.indexOf('id="pagLossD"') < r.indexOf('id="pagMapD"') && r.indexOf('id="pagMapD"') < r.indexOf('id="pagBody"') && !/<details class="pgf[^>]* open/.test(r), 'the boxes, then the two closed graphs, then the listings');
 }
 
 /* the owner's example: £20 ads, 100 clicks, 5 orders, £100 sales = £4 of ads an order */

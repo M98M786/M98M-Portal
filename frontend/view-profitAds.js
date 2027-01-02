@@ -12,9 +12,15 @@
 (function () {
   'use strict';
   VIEW_CSS.push(
-    '.pgl-f{display:flex;flex-wrap:wrap;gap:10px 34px;margin:6px 0 4px}.pgl-f u{display:block;text-decoration:none;font-size:10.5px;font-weight:800;color:var(--text-3);text-transform:uppercase;letter-spacing:.05em}.pgl-f strong{display:block;font-size:26px;line-height:1.2;color:var(--text);font-variant-numeric:tabular-nums}.pgl-f span{font-size:12px;font-weight:700}' +
-    '.pgl-ok{color:var(--ok)}.pgl-g{display:block;width:100%}.pgl-g text{font-size:11px;fill:var(--text-2);font-variant-numeric:tabular-nums}.pgl-g text.v{font-size:13px;font-weight:800;fill:var(--text)}.pgl-g text.m{font-size:12px;font-weight:800;fill:var(--text)}' +
-    '.pgl-k{display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--bad);margin-right:6px;vertical-align:-1px}.pgl-k.b{background:var(--warn)}' +
+    '.pgf{border:1px solid var(--gold-line);border-radius:13px;background:var(--panel);margin:0 0 12px}.pgf>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:14px 16px;cursor:pointer;font-size:14.5px;font-weight:800;color:var(--text)}.pgf>summary::-webkit-details-marker{display:none}.pgf>summary:hover{color:var(--gold-a)}.pgf[open]>summary .ph-c{transform:rotate(180deg)}.pgf[open]>summary{border-bottom:1px solid var(--gold-line)}.pgf>.in{padding:14px 16px}' +
+    '.pgl-say{display:flex;align-items:center;gap:16px;margin:4px 0 14px}.pgl-say strong{font-size:44px;line-height:1;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}.pgl-say b{display:block;font-size:15px;color:var(--text)}.pgl-say span{display:block;font-size:12.5px;color:var(--text-2);margin-top:3px}.pgl-say i{font-style:normal;font-weight:800}.pgl-mid{color:var(--warn)}' +
+    '.pgl-ok{color:var(--ok)}.pgl-wrap{overflow-x:auto}.pgl-g{display:block}.pgl-g text{font-size:11px;fill:var(--text-3);font-variant-numeric:tabular-nums}.pgl-g text.s{fill:var(--text-2);font-weight:700}.pgl-g text.o{paint-order:stroke;stroke:var(--bg0);stroke-width:3.5px;stroke-linejoin:round;fill:var(--text)}.pgl-g text.k{font-size:17px;font-weight:800;fill:var(--text);paint-order:stroke;stroke:var(--bg0);stroke-width:4px;stroke-linejoin:round}.pgl-g text.l{font-size:14px;font-weight:800;fill:#fff;paint-order:stroke;stroke:rgba(0,0,0,.35);stroke-width:2.5px}.pgl-g text.v{font-size:12px;font-weight:800;fill:var(--text)}.pgl-g text.m{font-size:12.5px;font-weight:800;fill:var(--text)}' +
+    '.pgl-c{cursor:pointer;outline:none}.pgl-c .bg{fill:transparent;stroke:transparent}.pgl-c:hover .bg{fill:rgba(233,169,60,.07)}.pgl-c.on .bg{fill:rgba(233,169,60,.1);stroke:var(--gold-a);stroke-opacity:.6}.pgl-c:focus-visible .bg{stroke:var(--gold-a)}' +
+    '.pgl-k{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--ok);margin-right:6px;vertical-align:-1px}.pgl-k.r{background:repeating-linear-gradient(45deg,var(--bad) 0 2px,transparent 2px 5px);border:1px solid var(--bad)}.pgl-k.b{background:repeating-linear-gradient(45deg,var(--warn) 0 2px,transparent 2px 5px);border:1px solid var(--warn)}' +
+    '.pgl-h{display:flex;gap:6px 14px;align-items:baseline;flex-wrap:wrap;margin:16px 0 6px;font-size:13.5px;font-weight:800;color:var(--text)}.pgl-h span{font-size:12px;font-weight:600;color:var(--text-2)}.pgl-all{margin-top:12px}.pgl-all>summary{cursor:pointer;font-size:12.5px;font-weight:800;color:var(--text-2)}' +
+    '.pgw-i{display:flex;align-items:center;gap:14px;padding:8px 0;border-top:1px solid var(--gold-line)}.pgw-i>u{flex:0 0 20px;text-decoration:none;text-align:right;font-size:12px;font-weight:800;color:var(--text-3);font-variant-numeric:tabular-nums}.pgw-p{flex:0 1 420px;min-width:0}.pgw-b{flex:1 1 120px;min-width:40px}.pgw-b i{display:block;height:10px;border-radius:5px;background:var(--ok)}.pgw-b i.bad{background:var(--bad)}.pgw-v{flex:0 0 190px;text-align:right;font-variant-numeric:tabular-nums}.pgw-v b{display:block;font-size:14.5px;color:var(--text)}.pgw-v span{font-size:11.5px;color:var(--text-2)}' +
+    '.pgm-sp{margin:0 0 12px}.pgm-sp .t{display:flex;justify-content:space-between;gap:4px 16px;flex-wrap:wrap;font-size:12px;color:var(--text-2);margin-bottom:5px}.pgm-sp .t b{color:var(--text)}.pgm-sp .b{display:flex;gap:2px;height:12px}.pgm-sp .b i{background:var(--ok);border-radius:6px 2px 2px 6px}.pgm-sp .b i.r{background:var(--bad);border-radius:2px 6px 6px 2px}.pgm-x{font-size:12px;color:var(--text-3);margin-top:10px}' +
+    '@media(max-width:700px){.pgw-i{flex-wrap:wrap;gap:6px 10px}.pgw-p{flex:1 1 200px}.pgw-b{display:none}.pgw-v{flex:1 1 100%;text-align:left;padding-left:30px}.pgl-say strong{font-size:34px}}' +
     '.pgl-s{overflow-x:auto;margin-top:10px}.pgl-t{width:100%;border-collapse:collapse;font-size:12.5px;min-width:860px}.pgl-t th{font-size:10.5px;font-weight:800;color:var(--text-3);text-align:right;padding:7px 10px;border-bottom:1px solid var(--gold-line)}.pgl-t td{text-align:right;padding:8px 10px;border-bottom:1px solid var(--gold-line);font-variant-numeric:tabular-nums;vertical-align:top;color:var(--text-2)}.pgl-t td b{color:var(--text)}.pgl-t td b.pag-neg{color:var(--bad)}.pgl-t th:first-child,.pgl-t td:first-child{text-align:left}.pgl-t em{display:block;font-style:normal;font-size:11px;color:var(--text-3)}' +
     '.pag-box{border:1px solid var(--gold-line);border-radius:12px;background:var(--panel);padding:12px 14px;margin:8px 0;font-size:12.5px;color:var(--text-2);line-height:1.55;text-align:left;white-space:normal}' +
     '.pag-hd{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.pag-hd h4{margin:0;font-size:13px;color:var(--text);font-weight:800}' +
@@ -46,7 +52,7 @@
     '.pag-b b{color:var(--text);font-size:14.5px;font-variant-numeric:tabular-nums}.pag-b.on{border-color:var(--gold-a);background:rgba(233,169,60,.12);color:var(--text)}' +
     '.pag-row{border:1px solid var(--gold-line);border-radius:12px;background:var(--panel);margin:0 0 9px;padding:10px 12px}' +
     '.pag-rt{display:flex;gap:14px;align-items:center;flex-wrap:wrap;cursor:pointer}.pag-rt .pc{flex:1 1 300px;min-width:240px}' +
-    '.pag-mini{flex:0 0 150px;width:150px;height:62px}.pag-nums{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--text-3)}' +
+    '.pag-go{display:flex;gap:8px;flex-wrap:wrap}.pag-nums{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--text-3)}' +
     '.pag-nums div b{display:block;font-size:13.5px;color:var(--text);font-variant-numeric:tabular-nums}' +
     '.pag-sum{font-size:12.5px;color:var(--text-2);margin:0 0 10px}.pag-sum b{color:var(--text)}' +
     '.pag-q{padding:8px 11px;border:1px solid var(--gold-line);border-radius:10px;background:var(--panel);color:var(--text);font:inherit;font-size:12.5px;min-width:230px}' +
@@ -58,9 +64,8 @@
     '.pag-age.on{border-color:var(--gold-a);background:rgba(233,169,60,.12)}.pag-age u{display:block;text-decoration:none;font-weight:800;color:var(--text);font-size:12.5px}.pag-age em{display:block;font-style:normal;font-size:10.5px;color:var(--text-3)}' +
     '.pag-age strong{display:block;font-size:22px;line-height:1.3;color:var(--text)}.pag-age span{display:block}.pag-age span b{color:var(--text)}.pag-born{font-size:11px;color:var(--text-3);font-weight:700;margin-top:4px}' +
     /* 1 Jan 2027: the ads map */
-    '.pgm{position:relative;border:1px solid var(--gold-line);border-radius:12px;background:var(--panel);padding:12px 14px;margin:0 0 12px}.pgm h3{margin:0 0 6px;font-size:14px;font-weight:800;color:var(--text)}' +
-    '.pgm svg{display:block;width:100%;touch-action:pan-y}.pgm svg text{font-family:inherit;font-size:11px;fill:var(--text-3)}.pgm svg text.q{font-size:12px;font-weight:800;fill:var(--text);paint-order:stroke;stroke:var(--bg0);stroke-width:4px;stroke-linejoin:round}' +
-    '.pgm-l{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:12px;color:var(--text-2);margin-bottom:4px}.pgm-l b{color:var(--text);font-variant-numeric:tabular-nums}.pgm-l svg{display:inline-block;width:12px;height:12px;vertical-align:-2px;margin-right:6px}' +
+    '.pgm-w{position:relative}.pgm-w svg{display:block;width:100%;touch-action:pan-y}.pgm-w svg text{font-family:inherit;font-size:11px;fill:var(--text-3);font-variant-numeric:tabular-nums}.pgm-w svg text.q{font-size:13.5px;font-weight:800;fill:var(--text);paint-order:stroke;stroke:var(--bg0);stroke-width:5px;stroke-linejoin:round}' +
+    '.pgm-l{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:12px;color:var(--text-2);margin:6px 0 4px}' +
     '.pgm-tip{position:absolute;z-index:5;pointer-events:none;display:none;max-width:270px;padding:7px 10px;border:1px solid var(--gold-line-hi,var(--gold-line));border-radius:9px;background:linear-gradient(var(--panel),var(--panel)),var(--bg0);color:var(--text);font-size:12px;line-height:1.45}'
   );
   var TTL = 240000, ERR_TTL = 45000, CACHE = {}, FLY = {}, ERR = {}, SPAN = { from: '', to: '', at: '' };
@@ -176,18 +181,6 @@
     return h;
   }
   /* the same line, small: a row's glance. No words; the line, £0, and the all-orders mark */
-  function mini(d) {
-    if (!d || d.p0 === null || d.p0 === undefined) { return '<svg class="pag-mini" viewBox="0 0 150 62" aria-hidden="true"><text x="75" y="35" text-anchor="middle" style="font-size:10.5px;fill:var(--text-3)">no cost on record</text></svg>'; }
-    var sc = scale(d), W = 150, H = 62, p = 5, p0 = sc.p0;
-    var X = function (v) { return p + (v / sc.xMax) * (W - 2 * p); }, Y = function (v) { return p + (sc.yMax - v) / (sc.yMax - sc.yMin) * (H - 2 * p); };
-    var f = function (v) { return (Math.round(v * 10) / 10).toFixed(1); }, xb = Math.max(0, Math.min(sc.xMax, p0)), m = (d.marks || {}).all, c = (d.marks || {}).cpc;
-    return '<svg class="pag-mini" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' +
-      '<line x1="' + p + '" x2="' + (W - p) + '" y1="' + f(Y(0)) + '" y2="' + f(Y(0)) + '" stroke="var(--text-3)" stroke-width="1" stroke-dasharray="4 3"/>' +
-      (p0 > 0 ? '<line x1="' + f(X(0)) + '" y1="' + f(Y(p0)) + '" x2="' + f(X(xb)) + '" y2="' + f(Y(p0 - xb)) + '" stroke="var(--text)" stroke-width="1.8" stroke-linecap="round"/>' : '') +
-      (xb < sc.xMax ? '<line x1="' + f(X(xb)) + '" y1="' + f(Y(p0 - xb)) + '" x2="' + f(X(sc.xMax)) + '" y2="' + f(Y(p0 - sc.xMax)) + '" stroke="var(--bad)" stroke-width="1.8" stroke-linecap="round"/>' : '') +
-      (c && c.x !== null && c.x !== undefined ? '<circle cx="' + f(X(c.x)) + '" cy="' + f(Y(c.y)) + '" r="3.2" fill="' + C_CPC + '"/>' : '') +
-      (m && m.x !== null ? '<circle cx="' + f(X(m.x)) + '" cy="' + f(Y(m.y)) + '" r="4.4" fill="var(--panel)" stroke="var(--text)" stroke-width="1.8"/>' : '') + '</svg>';
-  }
   function legend(d) {
     var m = d.marks || {}, n = d.nums || {}, h = '<div class="pag-leg">';
     h += '<span><svg class="pag-k" viewBox="0 0 10 10"><line x1="0" y1="2" x2="10" y2="8" stroke="var(--text)" stroke-width="2"/></svg>This listing: falls \u00a31 for each \u00a31 of ads</span>';
@@ -336,7 +329,7 @@
     var c = CACHE[id], d = c ? c.d : null, ov = document.createElement('div');
     ov.className = 'pag-ov';
     ov.innerHTML = '<div class="pag-ovin"><div class="pag-ovh"><b>' + esc(d && d.title ? d.title : 'Listing ' + id) + '</b><span class="pag-span mono">' + esc(id) + (d && d.account ? ' \u00b7 ' + esc(d.account) : '') + '</span>' +
-      '<a class="minibtn" href="#adtoolProduct/' + esc(id) + '" target="_blank" rel="noopener">Product history \u2197</a><button type="button" class="minibtn" data-pag-close="1">Close</button></div>' +
+      '<a class="minibtn" href="#adtoolProduct/' + esc(id) + '" >Product history <i class="ph-c">\u25be</i></a><button type="button" class="minibtn" data-pag-close="1">Close</button></div>' +
       '<div data-pag-box="' + esc(id) + '"></div></div>';
     document.body.appendChild(ov);
     later();
@@ -347,7 +340,7 @@
     box: function (id, mode) { id = String(id == null ? '' : id).trim(); return can() && okId(id) ? '<div data-pag-box="' + esc(id) + '"' + (mode ? ' data-pag-mode="' + esc(mode) + '"' : '') + '></div>' : ''; },
     /* one line beside a product; a click opens the full box */
     chip: function (id) { id = String(id == null ? '' : id).trim(); return can() && okId(id) ? '<button type="button" class="pag-chip" data-pag-chip="' + esc(id) + '"></button>' : ''; },
-    sync: later, open: openOver, mini: mini, svg: svg,
+    sync: later, open: openOver, svg: svg,
     seed: function (rows, span) { var now = Date.now(); if (span) { SPAN = span; } (rows || []).forEach(function (r) { if (r && r.item_id) { CACHE[String(r.item_id)] = { d: r, at: now }; } }); }
   };
   if (document.body) { start(); } else { document.addEventListener('DOMContentLoaded', start); }
@@ -374,7 +367,7 @@
   var S = { group: 'loss', age: '', account: '', q: '', rows: [], total: 0, d: null, open: {}, busy: false, first: true };
   /* LOSSES, MONTH BY MONTH AND WEEK BY WEEK (owner, 2 Jan 2027: "I have no section here to judge month against month"). Every
      account comes in one answer, so an account box only redraws. */
-  var LOSS = { by: 'month', month: null, week: null, err: '', fly: {} };
+  var LOSS = { by: 'month', month: null, week: null, err: '', fly: {}, pick: '', all: false };
   var LK = ['lost_sold', 'lost_idle', 'kept', 'lose_n', 'idle_n', 'keep_n', 'wait', 'nocost', 'orders'];
   function lossLoad(by) {
     if (LOSS.fly[by]) { return; }
@@ -402,51 +395,85 @@
     if (Math.abs(t.diff) < 0.5) { return 'the same'; }
     return '<span class="' + (t.diff > 0 ? 'pag-neg' : 'pgl-ok') + '">' + (t.diff > 0 ? '\u25b2 ' : '\u25bc ') + pounds(t.diff) + (t.diff > 0 ? ' more' : ' less') + '</span>';
   }
+  function foldTitle(k, t) { var e = $(k); if (e) { e.textContent = t; } }
+  function unfolded(k) { var e = $(k); return !!(e && e.open); }
+  function pence(t) { return t.kept > 0.5 ? Math.round(t.lost / t.kept * 100) : null; }
+  function pw(n) { return n === null ? '\u2014' : n >= 100 ? '\u00a3' + (n / 100).toFixed(2) : n + 'p'; }
+  /* 2 Jan 2027, second word ("boring, annoying to the eye, third class; rebuild it and make it purposeful"): one column a period =
+     what the good listings made; the hatched part is what the losing ones ate out of it, the solid part is what stayed. A press
+     on a column names the listings that ate the most in it. */
   function lossPaint() {
-    var box = $('pagLoss'); if (!box) { return; }
     var by = LOSS.by, d = LOSS[by], word = by === 'week' ? 'week' : 'month';
-    var btn = function (on, attr, v, name) { return '<button type="button" class="pag-b' + (on ? ' on' : '') + '" ' + attr + '="' + esc(v) + '" aria-pressed="' + !!on + '">' + esc(name) + '</button>'; };
-    var names = {}; if (d) { d.periods.forEach(function (x) { Object.keys(x.accounts || {}).forEach(function (a) { names[a] = 1; }); }); }
-    var h = '<div class="pgm"><h3>Losses ' + word + ' by ' + word + (S.account ? ': ' + esc(S.account) : '') + '</h3><div class="pag-boxes">' + btn(by === 'month', 'data-pgl-by', 'month', 'Months') + btn(by === 'week', 'data-pgl-by', 'week', 'Weeks') + '</div>';
-    if (d) { h += '<div class="pag-boxes">' + [''].concat(Object.keys(names).sort()).map(function (a) { return btn(S.account === a, 'data-pgl-acct', a, a || 'Every account'); }).join('') + '</div>'; }
+    foldTitle('pagLossT', 'Losses ' + word + ' by ' + word + (S.account ? ': ' + S.account : ''));
+    var box = $('pagLoss'); if (!box || !unfolded('pagLossD')) { return; }
+    var btn = function (on, v, name) { return '<button type="button" class="pag-b' + (on ? ' on' : '') + '" data-pgl-by="' + v + '" aria-pressed="' + !!on + '">' + name + '</button>'; };
+    var h = '<div class="pag-boxes">' + btn(by === 'month', 'month', 'Months') + btn(by === 'week', 'week', 'Weeks') + '</div>', has = false;
+    if (d) { d.periods.forEach(function (x) { if (!S.account || (x.accounts || {})[S.account]) { has = true; } }); }
     if (!d) { h += LOSS.err ? '<div>The losses did not load: ' + esc(LOSS.err) + ' <button type="button" class="minibtn" id="pglAgain">Try again</button></div>' : '<div>Adding up every order and every ad, ' + word + ' by ' + word + '\u2026</div>'; }
-    else if (S.account && !names[S.account]) { h += '<div>' + esc(S.account) + ' is not counted here: what it pays AliExpress is not on record.</div>'; }
+    else if (!has) { h += '<div>' + esc(S.account) + ' is not counted here: what it pays AliExpress is not on record.</div>'; }
     else {
-      var R = lossRows(d), full = R.filter(function (t) { return t.x.done; }), last = full[full.length - 1], now = R[R.length - 1];
-      var fig = function (k, v, s) { return '<div><u>' + k + '</u><strong>' + v + '</strong><span>' + s + '</span></div>'; };
-      h += '<div class="pgl-f">' + (last ? fig('Lost, ' + esc(last.name), pounds(last.lost), last.diff === null ? last.n + ' listings' : lossDiff(last) + ' than the ' + word + ' before') : '') +
-        (now && !now.x.done ? fig('Lost so far, ' + esc(by === 'week' ? 'this week' : now.name), pounds(now.lost), esc(now.part) + (now.wait ? ' \u00b7 ' + now.wait + ' orders not bought yet' : '')) : '') + '</div>';
-      h += lossSvg(R, Math.max(300, Math.round(box.clientWidth || 1000) - 30), word);
-      h += '<div class="pgm-l"><span><i class="pgl-k"></i>Sold, but lost money</span><span><i class="pgl-k b"></i>Ads spent, nothing sold</span></div>';
-      h += '<div class="pgl-s"><table class="pgl-t"><thead><tr><th>' + (by === 'week' ? 'Week' : 'Month') + '</th><th>Lost</th><th>Against the ' + word + ' before</th><th>Listings that lost</th><th>Sold, but lost money</th><th>Ads spent, nothing sold</th><th>Kept by the others</th><th>Left after losses</th></tr></thead><tbody>' +
+      var R = lossRows(d), full = R.filter(function (t) { return t.x.done && !t.x.late; }), last = full[full.length - 1] || R[R.length - 1], i = R.indexOf(last), prev = R[i - 1];
+      var pick = R.filter(function (t) { return t.x.from === LOSS.pick; })[0] || last, a = pence(last), b = prev && prev.x.done && !prev.x.late ? pence(prev) : null;
+      h += '<div class="pgl-say"><strong class="' + (a === null || a >= 75 ? 'pag-neg' : a >= 50 ? 'pgl-mid' : 'pgl-ok') + '">' + pw(a) + '</strong><div><b>of every \u00a31 the good listings made was lost by the others</b><span>' + esc(last.name) +
+        (b !== null && a !== null ? ' \u00b7 ' + esc(prev.name) + ' ' + pw(b) + ' <i class="' + (a > b ? 'pag-neg' : 'pgl-ok') + '">' + (a > b ? '\u25b2 worse' : a < b ? '\u25bc better' : 'the same') + '</i>' : '') + '</span></div></div>';
+      h += '<div class="pgl-wrap">' + lossSvg(R, Math.max(R.length * (by === 'week' ? 66 : 84) + 60, Math.round(box.clientWidth || 1000) - 34), pick) + '</div>';
+      h += '<div class="pgm-l"><span><i class="pgl-k"></i>Left for you</span><span><i class="pgl-k r"></i>Lost by listings that sold</span><span><i class="pgl-k b"></i>Lost on ads with nothing sold</span></div>';
+      h += lossWho(pick);
+      h += '<details class="pgl-all"' + (LOSS.all ? ' open' : '') + '><summary>All the figures</summary><div class="pgl-s"><table class="pgl-t"><thead><tr><th>' + (by === 'week' ? 'Week' : 'Month') + '</th><th>Made by the good</th><th>Lost</th><th>Against the ' + word + ' before</th><th>Listings that lost</th><th>Sold, but lost money</th><th>Ads spent, nothing sold</th><th>Left for you</th></tr></thead><tbody>' +
         R.slice().reverse().map(function (t) {
-          return '<tr><td><b>' + esc(t.name) + '</b>' + (t.part && !(by === 'week' && t.x.done) ? '<em>' + esc(t.part) + (t.x.done ? '' : ', not finished') + '</em>' : '') + (t.wait ? '<em>' + t.wait + (t.wait === 1 ? ' order' : ' orders') + ' not bought</em>' : '') + (t.nocost ? '<em>' + t.nocost + ' with no cost</em>' : '') + '</td><td><b class="pag-neg">' + pounds(t.lost) + '</b></td><td>' + (lossDiff(t) || '\u2014') + '</td><td>' + t.n +
-            '</td><td>' + pounds(t.lost_sold) + '<em>' + t.lose_n + ' listings</em></td><td>' + pounds(t.lost_idle) + '<em>' + t.idle_n + ' listings</em></td><td>' + pounds(t.kept) + '<em>' + t.keep_n + ' listings</em></td><td><b' + (t.left < -0.004 ? ' class="pag-neg"' : '') + '>' + (t.left < -0.004 ? '\u2212' : '') + pounds(t.left) + '</b></td></tr>';
-        }).join('') + '</tbody></table></div>';
+          return '<tr><td><b>' + esc(t.name) + '</b>' + (t.part && !(by === 'week' && t.x.done) ? '<em>' + esc(t.part) + (t.x.done ? '' : ', not finished') + '</em>' : '') + (t.wait ? '<em>' + t.wait + (t.wait === 1 ? ' order' : ' orders') + ' not bought</em>' : '') + (t.nocost ? '<em>' + t.nocost + ' with no cost</em>' : '') + '</td><td>' + pounds(t.kept) + '<em>' + t.keep_n + ' listings</em></td><td><b class="pag-neg">' + pounds(t.lost) + '</b></td><td>' + (lossDiff(t) || '\u2014') + '</td><td>' + t.n +
+            '</td><td>' + pounds(t.lost_sold) + '<em>' + t.lose_n + ' listings</em></td><td>' + pounds(t.lost_idle) + '<em>' + t.idle_n + ' listings</em></td><td><b' + (t.left < -0.004 ? ' class="pag-neg"' : '') + '>' + (t.left < -0.004 ? '\u2212' : '') + pounds(t.left) + '</b></td></tr>';
+        }).join('') + '</tbody></table></div></details>';
     }
-    box.innerHTML = h + '</div>';
+    box.innerHTML = h;
     var ag = $('pglAgain'); if (ag) { ag.onclick = function () { lossLoad(LOSS.by); }; }
-    box.querySelectorAll('[data-pgl-by]').forEach(function (b) { b.onclick = function () { LOSS.by = b.getAttribute('data-pgl-by'); lossPaint(); if (!LOSS[LOSS.by]) { lossLoad(LOSS.by); } }; });
-    box.querySelectorAll('[data-pgl-acct]').forEach(function (b) { b.onclick = function () { S.account = b.getAttribute('data-pgl-acct'); S.open = {}; lossPaint(); mapPaint(); load(false); }; });
-  }
-  /* one bar a period: what sold at a loss below, ads with nothing sold above. A period that is not whole is drawn pale, with a dashed edge */
-  function lossSvg(R, W, word) {
-    var H = 250, L = 52, T = 44, B = 40, ph = H - T - B, step = (W - L - 8) / Math.max(1, R.length), bw = Math.min(64, step * 0.62), hi = 1, g = '', small = step < 74;
-    R.forEach(function (t) { hi = Math.max(hi, t.lost); });
-    var unit = Math.pow(10, Math.floor(Math.log(hi) / Math.LN10)), tick = hi / unit > 5 ? 2 * unit : hi / unit > 2 ? unit : unit / 2, Y = function (v) { return T + ph - v / hi * ph; };
-    for (var v = 0; v <= hi * 1.001; v += tick) { g += '<line x1="' + L + '" x2="' + (W - 4) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="var(--gold-line)"' + (v ? '' : ' stroke-width="1.5"') + '/><text x="' + (L - 7) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end">\u00a3' + Math.round(v).toLocaleString('en-GB') + '</text>'; }
-    R.forEach(function (t, i) {
-      var cx = L + step * (i + 0.5), x = cx - bw / 2, h1 = t.lost_sold / hi * ph, h2 = t.lost_idle / hi * ph, whole = t.x.done && !t.x.late, y1 = T + ph - h1, top = y1 - h2, two = h1 > 3 && h2 > 3 ? 2 : 0;
-      var said = t.name + (t.part ? ' (' + t.part + ')' : '') + ': lost ' + pounds(t.lost) + ', ' + t.n + ' listings. Sold at a loss ' + pounds(t.lost_sold) + ', ads with nothing sold ' + pounds(t.lost_idle) + '. Kept by the others ' + pounds(t.kept) + '.';
-      g += '<g' + (whole ? '' : ' opacity=".5"') + '><title>' + esc(said) + '</title><rect x="' + (cx - step / 2).toFixed(1) + '" y="' + T + '" width="' + step.toFixed(1) + '" height="' + ph + '" fill="transparent"/>' +
-        '<rect x="' + x.toFixed(1) + '" y="' + y1.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(0, h1).toFixed(1) + '" fill="var(--bad)"/>' +
-        '<rect x="' + x.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(0, h2 - two).toFixed(1) + '" rx="3" fill="var(--warn)"/>' +
-        (whole ? '' : '<rect x="' + x.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + (h1 + h2).toFixed(1) + '" fill="none" stroke="var(--text-2)" stroke-dasharray="4 3"/>') + '</g>';
-      g += '<text class="v" x="' + cx.toFixed(1) + '" y="' + (top - 7).toFixed(1) + '" text-anchor="middle">\u00a3' + Math.round(t.lost).toLocaleString('en-GB') + '</text>';
-      if (t.diff !== null && Math.abs(t.diff) >= 0.5) { g += '<text x="' + cx.toFixed(1) + '" y="' + (top - 22).toFixed(1) + '" text-anchor="middle" style="fill:var(--' + (t.diff > 0 ? 'bad' : 'ok') + ');font-weight:800">' + (t.diff > 0 ? '\u25b2' : '\u25bc') + ' ' + Math.round(Math.abs(t.diff)).toLocaleString('en-GB') + '</text>'; }
-      if (!small || i % 2 === (R.length - 1) % 2) { g += '<text class="m" x="' + cx.toFixed(1) + '" y="' + (H - B + 17) + '" text-anchor="middle">' + esc(t.short) + '</text>' + (t.part && word === 'month' ? '<text x="' + cx.toFixed(1) + '" y="' + (H - B + 32) + '" text-anchor="middle">' + esc(t.x.done ? t.part : 'so far') + '</text>' : !t.x.done ? '<text x="' + cx.toFixed(1) + '" y="' + (H - B + 32) + '" text-anchor="middle">so far</text>' : ''); }
+    var al = box.querySelector('.pgl-all'); if (al) { al.ontoggle = function () { LOSS.all = al.open; }; }
+    box.querySelectorAll('[data-pgl-by]').forEach(function (b) { b.onclick = function () { LOSS.by = b.getAttribute('data-pgl-by'); LOSS.pick = ''; lossPaint(); if (!LOSS[LOSS.by]) { lossLoad(LOSS.by); } }; });
+    box.querySelectorAll('[data-pgl-col]').forEach(function (g) {
+      var go = function () { LOSS.pick = g.getAttribute('data-pgl-col'); lossPaint(); var n = $('pagLoss').querySelector('[data-pgl-col="' + LOSS.pick + '"]'); if (n && n.focus) { n.focus({ preventScroll: true }); } };
+      g.onclick = go; g.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
     });
-    return '<svg class="pgl-g" viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '" role="img" aria-label="Money lost ' + word + ' by ' + word + ', in pounds; the table below holds the same figures">' + g + '</svg>';
+    var sc = box.querySelector('.pgl-wrap'); if (sc && LOSS.sx === undefined) { sc.scrollLeft = sc.scrollWidth; }
+  }
+  /* the ten listings that lost most in the period picked */
+  function lossWho(t) {
+    var L = []; Object.keys(t.x.accounts || {}).forEach(function (a) { if (!S.account || a === S.account) { (t.x.accounts[a].top || []).forEach(function (r) { L.push(Object.assign({ account: a }, r)); }); } });
+    L.sort(function (a, b) { return b.lost - a.lost; }); L = L.slice(0, 10);
+    if (!L.length) { return ''; }
+    var sum = L.reduce(function (s, r) { return s + num(r.lost); }, 0);
+    return '<h4 class="pgl-h">Who lost the most, ' + esc(t.name) + (t.part ? ' (' + esc(t.part) + ')' : '') + '<span>these ' + L.length + ' lost ' + pounds(sum) + ' of ' + pounds(t.lost) + '</span></h4>' + whoList(L.map(function (r) { return { r: { item_id: r.id, account: r.account, title: r.title, image: r.image }, v: -r.lost, t: (r.units ? 'sold ' + r.units : 'sold nothing') + ' \u00b7 ads ' + pounds(r.ads) }; }));
+  }
+  /* a short ranked list of listings with a bar each: {r: product, v: money, t: a few words} */
+  function whoList(L) {
+    var hi = L.reduce(function (m, x) { return Math.max(m, Math.abs(x.v)); }, 0.01);
+    return '<div class="pgw">' + L.map(function (x, i) {
+      return '<div class="pgw-i" data-pgw="' + esc(x.r.item_id) + '"><u>' + (i + 1) + '</u><div class="pgw-p">' + adtProductCell(x.r, { pag: false }) + '</div><div class="pgw-b"><i class="' + (x.v < 0 ? 'bad' : '') + '" style="width:' + Math.max(2, Math.abs(x.v) / hi * 100).toFixed(1) + '%"></i></div><div class="pgw-v"><b' + (x.v < 0 ? ' class="pag-neg"' : '') + '>' + (x.v < 0 ? '\u2212' : '') + pounds(x.v) + '</b><span>' + esc(x.t) + '</span></div></div>';
+    }).join('') + '</div>';
+  }
+  function hatch(id, c) { return '<pattern id="' + id + '" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="' + c + '" fill-opacity=".16"/><rect width="2.6" height="7" fill="' + c + '" fill-opacity=".62"/></pattern>'; }
+  function lossSvg(R, W, pick) {
+    var H = 322, L = 50, T = 40, step = (W - L - 6) / Math.max(1, R.length), bw = Math.min(104, step * 0.66), hi = 1, lo = 0, g = '', tight = bw < 74;
+    R.forEach(function (t) { hi = Math.max(hi, t.kept); lo = Math.min(lo, t.left); });
+    var B = lo < 0 ? 62 : 46, ph = H - T - B;   /* room under the lowest column for its own figure */
+    var span = hi - lo, Y = function (v) { return T + (hi - v) / span * ph; }, mag = Math.pow(10, Math.floor(Math.log(hi) / Math.LN10)), tick = hi / mag > 5 ? 2 * mag : hi / mag > 2 ? mag : mag / 2;
+    var whole = function (v) { return (v < 0 ? '\u2212' : '') + '\u00a3' + Math.round(Math.abs(v)).toLocaleString('en-GB'); }, n1 = function (v) { return v.toFixed(1); };
+    for (var v = Math.ceil(lo / tick) * tick; v <= hi * 1.001; v += tick) { g += '<line x1="' + L + '" x2="' + (W - 2) + '" y1="' + n1(Y(v)) + '" y2="' + n1(Y(v)) + '" stroke="' + (v ? 'var(--gold-line)' : 'var(--text-3)') + '"' + (v ? ' stroke-dasharray="2 5"' : '') + '/><text x="' + (L - 7) + '" y="' + n1(Y(v) + 4) + '" text-anchor="end">' + whole(v) + '</text>'; }
+    R.forEach(function (t, i) {
+      var cx = L + step * (i + 0.5), x = cx - bw / 2, ok = t.x.done && !t.x.late, on = t === pick, y0 = Y(0), yk = Y(t.kept), yl = Y(t.left), ys = Y(t.kept - t.lost_sold), p = pence(t);
+      var said = t.name + (t.part ? ' (' + t.part + ')' : '') + ': the good listings made ' + pounds(t.kept) + ', the others lost ' + pounds(t.lost) + ', ' + (t.left < 0 ? 'minus ' : '') + pounds(t.left) + ' left.';
+      g += '<g class="pgl-c' + (on ? ' on' : '') + '" data-pgl-col="' + esc(t.x.from) + '" tabindex="0" role="button" aria-pressed="' + on + '" aria-label="' + esc(said) + '"><title>' + esc(said) + '</title>' +
+        '<rect class="bg" x="' + n1(cx - step / 2 + 2) + '" y="4" width="' + n1(step - 4) + '" height="' + (H - 8) + '" rx="10"/><g' + (ok ? '' : ' opacity=".55"') + '>' +
+        (ys - yk > 0.5 ? '<rect x="' + n1(x) + '" y="' + n1(yk) + '" width="' + n1(bw) + '" height="' + n1(ys - yk) + '" rx="4" fill="url(#pglR)" stroke="var(--bad)" stroke-opacity=".7"/>' : '') +
+        (yl - ys > 2.5 ? '<rect x="' + n1(x) + '" y="' + n1(ys + 2) + '" width="' + n1(bw) + '" height="' + n1(yl - ys - 2) + '" rx="4" fill="url(#pglA)" stroke="var(--warn)" stroke-opacity=".7"/>' : '') +
+        (t.left > 0 && y0 - yl > 2 ? '<rect x="' + n1(x) + '" y="' + n1(yl + 2) + '" width="' + n1(bw) + '" height="' + n1(Math.max(1, y0 - yl - 2)) + '" rx="4" fill="url(#pglG)"/>' : '') + '</g>' +
+        '<text class="s" x="' + n1(cx) + '" y="' + n1(yk - 8) + '" text-anchor="middle">' + whole(t.kept) + '</text>';
+      if (p !== null && yl - yk > 34) { g += '<text class="k" x="' + n1(cx) + '" y="' + n1((yk + Math.min(yl, y0)) / 2 + (tight ? 4 : 2)) + '" text-anchor="middle">' + pw(p) + '</text>' + (tight || yl - yk < 56 ? '' : '<text class="s o" x="' + n1(cx) + '" y="' + n1((yk + Math.min(yl, y0)) / 2 + 17) + '" text-anchor="middle">lost of \u00a31</text>'); }
+      if (t.left >= 0 && y0 - yl > 24) { g += '<text class="l" x="' + n1(cx) + '" y="' + n1((yl + y0) / 2 + 6) + '" text-anchor="middle">' + whole(t.left) + '</text>'; }
+      else if (t.left < 0) { g += '<text class="v" x="' + n1(cx) + '" y="' + n1(Math.max(yl, y0) + 13) + '" text-anchor="middle" style="fill:var(--bad)">' + whole(t.left) + '</text>'; }
+      g += '<text class="m" x="' + n1(cx) + '" y="' + (H - 24) + '" text-anchor="middle">' + esc(t.short) + '</text>' + (!t.x.done || t.x.late ? '<text x="' + n1(cx) + '" y="' + (H - 11) + '" text-anchor="middle">' + (t.x.done ? esc(t.part) : 'so far') + '</text>' : '') + '</g>';
+    });
+    return '<svg class="pgl-g" width="' + W + '" viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '" role="group" aria-label="What the good listings made and how much of it the others lost"><defs>' + hatch('pglR', 'var(--bad)') + hatch('pglA', 'var(--warn)') +
+      '<linearGradient id="pglG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--ok)"/><stop offset="1" stop-color="var(--ok)" stop-opacity=".72"/></linearGradient></defs>' + g + '</svg>';
   }
   /* THE ADS MAP (owner, 1 Jan 2027): one mark per live listing with ad spend. Across: what its ads cost in the 30 days. Up: what it
      kept after them. Both axes are square-root scales, so many small listings and a few big ones are readable together. It follows
@@ -457,62 +484,82 @@
       ['catch'](function (e) { MAPERR = (e && e.message) || 'no answer'; mapPaint(); });
   }
   function ageKey(n) { return n < 0 ? 'none' : n <= 7 ? 'w1' : n <= 14 ? 'w2' : n <= 21 ? 'w3' : n <= 30 ? 'm1' : n <= 60 ? 'm2' : n <= 90 ? 'm3' : 'old'; }
+  /* 2 Jan 2027, second word ("the second graph gives a feel and adds nothing to the understanding"): the cloud of marks is gone.
+     Every listing stands in one line, the best earner first, and the curve adds their money up: it climbs while listings keep
+     money, and comes down through the ones that lose it. Top of the hill = what the good ones made; the right end = what is left.
+     A box picks a stretch of the hill and lists it, so the picture ends in names to act on. */
+  var HILL = { pick: 'w10', show: 10, img: {} };
+  function hillSets(P) {
+    var W = P.filter(function (p) { return p[4] >= 0; }), L = P.filter(function (p) { return p[4] < 0; }).reverse(), idle = L.filter(function (p) { return Math.abs(p[3] + p[4]) < 0.02; }).sort(function (a, b) { return a[4] - b[4]; });
+    return { w10: ['10 that lose most', L.slice(0, 10)], w50: ['50 that lose most', L.slice(0, 50)], idle: ['Ads spent, nothing sold', idle], all: ['All that lose', L], b10: ['10 best', W.slice(0, 10)], b50: ['50 best', W.slice(0, 50)] };
+  }
   function mapPaint() {
-    var box = $('pagMap'); if (!box) { return; }
+    var where = S.age ? nameIn(GROUPS, S.group) + ', ' + nameIn(AGES, S.age).toLowerCase() : '';
+    foldTitle('pagMapT', 'Who makes the ad money, who loses it' + (where || S.account ? ': ' + [S.account, where].filter(Boolean).join(', ') : ''));
+    var box = $('pagMap'); if (!box || !unfolded('pagMapD')) { return; }
     if (!MAP || !MAP.map) {
-      box.innerHTML = MAPERR ? '<div class="pgm">The ads map did not load: ' + esc(MAPERR) + ' <button type="button" class="minibtn" id="pgmAgain">Try again</button></div>' : '';
+      box.innerHTML = MAPERR ? '<div>The graph did not load: ' + esc(MAPERR) + ' <button type="button" class="minibtn" id="pgmAgain">Try again</button></div>' : '<div>Reading every listing with ads\u2026</div>';
       var ag = $('pgmAgain'); if (ag) { ag.onclick = function () { MAPERR = ''; mapPaint(); mapLoad(); }; }
       return;
     }
-    var M = MAP.map, pts = (M.pts || []).filter(function (p) { return (!S.account || p[1] === S.account) && (!S.age || (p[5] === S.group || S.group === 'all') && ageKey(p[6]) === S.age); }), un = { nocost: 0, nocost_spend: 0, noads: 0 };
+    var M = MAP.map, pts = (M.pts || []).filter(function (p) { return (!S.account || p[1] === S.account) && (!S.age || (p[5] === S.group || S.group === 'all') && ageKey(p[6]) === S.age); }).sort(function (a, b) { return b[4] - a[4]; }), un = { nocost: 0, nocost_spend: 0 };
     Object.keys(M.left || {}).forEach(function (a) { if (!S.account || a === S.account) { Object.keys(un).forEach(function (k) { un[k] += num(M.left[a][k]); }); } });
-    var W = Math.max(320, Math.round(box.clientWidth || 1000) - 30), H = W < 620 ? 340 : 430, L = 54, R = 16, T = 20, B = 42, pw = W - L - R, ph = H - T - B;
-    var rt = function (v) { return v < 0 ? -Math.sqrt(-v) : Math.sqrt(v); }, hi = 1, lo = -1, xm = 1;
-    pts.forEach(function (p) { xm = Math.max(xm, p[3]); hi = Math.max(hi, p[4]); lo = Math.min(lo, p[4]); });
-    var x1 = rt(xm) * 1.03, y1 = rt(hi) * 1.05, y0 = rt(lo) * 1.05;
-    var X = function (v) { return L + rt(v) / x1 * pw; }, Y = function (v) { return T + (y1 - rt(v)) / (y1 - y0) * ph; };
-    var ST = [1, 5, 10, 25, 50, 100, 200, 400, 800, 1600, 3200], loss = 0, win = 0, lossSum = 0, winSum = 0, ring = 0, marks = '', rings = '', g = '', lastPx = -99;
-    pts.forEach(function (p) {
-      var x = X(p[3]), y = Y(p[4]);
-      if (p[4] < 0) { loss++; lossSum += p[4]; marks += '<path d="M' + x.toFixed(1) + ' ' + (y - 4.6).toFixed(1) + 'l4.6 8h-9.2z" fill="var(--bad)" fill-opacity=".72"/>'; }
-      else { win++; winSum += p[4]; marks += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.7" fill="var(--ok)" fill-opacity=".62"/>'; }
-      if (p[8]) { ring++; rings += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="8" fill="none" stroke="var(--warn)" stroke-width="2"/>'; }
-    });
-    var big = function (v) { return '\u00a3' + Math.abs(v).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
-    var wrd = function (v) { return (v < 0 ? '\u2212' : '') + '\u00a3' + Math.abs(v); };
-    [0].concat(ST).forEach(function (v) { if (v <= xm * 1.06 && X(v) - lastPx > 34) { lastPx = X(v); g += '<text x="' + X(v).toFixed(1) + '" y="' + (H - B + 16) + '" text-anchor="middle">' + wrd(v) + '</text>'; } });
-    [1, -1].forEach(function (sg) {
-      var last = Y(0);
-      ST.forEach(function (v) { v = v * sg; if (v > hi * 1.06 || v < lo * 1.06) { return; } var y = Y(v); if (Math.abs(y - last) < 22) { return; } last = y; g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="var(--gold-line)"/><text x="' + (L - 7) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end">' + wrd(v) + '</text>'; });
-    });
-    g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" stroke="var(--text-2)" stroke-width="1.5"/><text x="' + (L - 7) + '" y="' + (Y(0) + 4).toFixed(1) + '" text-anchor="end" style="fill:var(--text);font-weight:800">\u00a30</text>' +
-      '<text x="' + (L + pw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">Ad spend in the 30 days</text><text x="' + L + '" y="' + (T - 7) + '">Left after ads</text>';
-    var key = function (s) { return '<svg viewBox="0 0 12 12" aria-hidden="true">' + s + '</svg>'; };
-    box.innerHTML = '<div class="pgm"><h3>Ads map' + (S.age ? ': ' + nameIn(GROUPS, S.group) + ', ' + nameIn(AGES, S.age).toLowerCase() : '') + '</h3><div class="pgm-l"><span>' + key('<path d="M6 1l5 9H1z" fill="var(--bad)"/>') + '<b>' + loss + '</b> lose <b>' + big(lossSum) + '</b></span><span>' + key('<circle cx="6" cy="6" r="4.5" fill="var(--ok)"/>') + '<b>' + win + '</b> keep <b>' + big(winSum) + '</b></span>' +
-      (M.refunds_read ? '<span>' + key('<circle cx="6" cy="6" r="4.6" fill="none" stroke="var(--warn)" stroke-width="2"/>') + '<b>' + ring + '</b> with high refunds</span>' : '<span>Refund marks could not be read just now</span>') +
-      (S.age ? '' : '<span>Not on the map, cost missing: <b>' + un.nocost + '</b>' + (un.nocost_spend > 0.004 ? ' (' + big(un.nocost_spend) + ' of ads)' : '') +'</span>') + '</div>' +
-      (pts.length ? '<svg id="pgmSvg" viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '" role="img" aria-label="Ad spend against money left after ads: ' + loss + ' listings lose, ' + win + ' keep">' + g + marks + rings + '<text class="q" x="' + (W - R - 4) + '" y="' + (T + 10) + '" text-anchor="end">Spends and keeps money</text><text class="q" x="' + (W - R - 4) + '" y="' + (H - B - 8) + '" text-anchor="end">Spends and loses money</text>' + '<circle id="pgmOn" r="7" fill="none" stroke="var(--text)" stroke-width="2" visibility="hidden"/></svg>' : '<div class="empty">No listing with ad spend and a known cost here.</div>') + '<div class="pgm-tip" id="pgmTip"></div></div>';
-    var s = $('pgmSvg'), tip = $('pgmTip'), on = $('pgmOn'); if (!s) { return; }
-    var near = function (e) {
-      var r = s.getBoundingClientRect(), mx = (e.clientX - r.left) / r.width * W, my = (e.clientY - r.top) / r.height * H, best = null, bd = 18 * 18;
-      pts.forEach(function (p) { var dx = X(p[3]) - mx, dy = Y(p[4]) - my, q = dx * dx + dy * dy; if (q < bd) { bd = q; best = p; } });
-      return best;
-    };
-    var hide = function () { tip.style.display = 'none'; on.setAttribute('visibility', 'hidden'); s.style.cursor = ''; };
+    if (!pts.length) { box.innerHTML = '<div class="empty">No listing with ad spend and a known cost here.</div>'; return; }
+    var add = function (A, k) { return A.reduce(function (s, p) { return s + p[k]; }, 0); }, big = function (v) { return (v < -0.004 ? '\u2212' : '') + '\u00a3' + Math.round(Math.abs(v)).toLocaleString('en-GB'); };
+    var win = pts.filter(function (p) { return p[4] >= 0; }), lose = pts.filter(function (p) { return p[4] < 0; }), made = add(win, 4), lost = -add(lose, 4), sw = add(win, 3), sl = add(lose, 3), sp = sw + sl;
+    var W = Math.max(290, Math.round(box.clientWidth || 1000) - 32), H = W < 620 ? 300 : 360, L = 54, Rt = 14, T = 34, B = 34, pw = W - L - Rt, ph = H - T - B, n = pts.length;
+    var run = 0, C = [0], lo = 0, top = 0; pts.forEach(function (p) { run += p[4]; C.push(run); lo = Math.min(lo, run); top = Math.max(top, run); });
+    if (top - lo < 1) { top = lo + 1; }
+    var X = function (k) { return L + k / n * pw; }, Y = function (v) { return T + (top - v) / (top - lo) * ph; }, f = function (v) { return v.toFixed(1); }, k0 = win.length;
+    var line = function (a, b) { var s = '', every = Math.max(1, Math.floor((b - a) / 900)); for (var k = a; k <= b; k += every) { s += (s ? 'L' : 'M') + f(X(k)) + ' ' + f(Y(C[k])); } if ((b - a) % every) { s += 'L' + f(X(b)) + ' ' + f(Y(C[b])); } return s; };
+    var area = function (a, b) { return line(a, b) + 'L' + f(X(b)) + ' ' + f(Y(0)) + 'L' + f(X(a)) + ' ' + f(Y(0)) + 'Z'; };
+    var g = '', rng = top - lo, mag = Math.pow(10, Math.floor(Math.log(rng) / Math.LN10)), tick = rng / mag > 5 ? 2 * mag : rng / mag > 2 ? mag : mag / 2;
+    for (var v = Math.ceil(lo / tick) * tick; v <= top * 1.001; v += tick) { g += '<line x1="' + L + '" x2="' + (W - Rt) + '" y1="' + f(Y(v)) + '" y2="' + f(Y(v)) + '" stroke="' + (Math.abs(v) < 1e-6 ? 'var(--text-3)' : 'var(--gold-line)') + '"' + (Math.abs(v) < 1e-6 ? '' : ' stroke-dasharray="2 5"') + '/><text x="' + (L - 7) + '" y="' + f(Y(v) + 4) + '" text-anchor="end">' + big(v) + '</text>'; }
+    var sets = hillSets(pts); if (!sets[HILL.pick][1].length) { HILL.pick = lose.length ? 'all' : 'b10'; }
+    var set = sets[HILL.pick], at = {}, mark = ''; pts.forEach(function (p, k) { at[p[0]] = k; });
+    set[1].forEach(function (p) { var k = at[p[0]]; mark += 'M' + f(X(k)) + ' ' + f(Y(C[k])) + 'L' + f(X(k + 1)) + ' ' + f(Y(C[k + 1])); });
+    if (k0 > 0) { g += '<path d="' + area(0, k0) + '" fill="url(#pgmG)"/>'; }
+    if (k0 < n) { g += '<path d="' + area(k0, n) + '" fill="url(#pgmR)"/>'; }
+    if (k0 > 0) { g += '<path d="' + line(0, k0) + '" fill="none" stroke="var(--ok)" stroke-width="2.5" stroke-linejoin="round"/>'; }
+    if (k0 < n) { g += '<path d="' + line(k0, n) + '" fill="none" stroke="var(--bad)" stroke-width="2.5" stroke-linejoin="round"/>'; }
+    g += '<path d="' + mark + '" fill="none" stroke="var(--gold-a)" stroke-width="7" stroke-linecap="round" stroke-opacity=".85"/>';
+    if (k0 > 0) { var far = X(k0) > W - 190, near0 = X(k0) < 190; g += '<circle cx="' + f(X(k0)) + '" cy="' + f(Y(C[k0])) + '" r="5" fill="var(--ok)" stroke="var(--bg0)" stroke-width="2"/><text class="q" x="' + f(X(k0)) + '" y="' + f(Y(C[k0]) - 13) + '" text-anchor="' + (far ? 'end' : near0 ? 'start' : 'middle') + '">' + big(made) + ' made by ' + k0 + '</text>'; }
+    if (k0 < n) { g += '<circle cx="' + f(X(n)) + '" cy="' + f(Y(C[n])) + '" r="5" fill="var(--bad)" stroke="var(--bg0)" stroke-width="2"/><text class="q" x="' + f(X(n) - 10) + '" y="' + f(Math.min(H - B - 6, Y(C[n]) + 24)) + '" text-anchor="end">' + big(C[n]) + ' left</text>'; }
+    g += '<text x="' + L + '" y="' + (H - 10) + '">Best listing</text><text x="' + (W - Rt) + '" y="' + (H - 10) + '" text-anchor="end">Worst listing</text>';
+    var pct = sp > 0.005 ? Math.round(sl / sp * 100) : 0, worst = sets.w50[1], wl = -add(worst, 4);
+    var h = '<div class="pgl-say"><strong class="pag-neg">' + big(lost) + '</strong><div><b>lost by ' + lose.length + ' listings, out of the ' + big(made) + ' the other ' + win.length + ' made</b><span>30 days' + (worst.length && lose.length > worst.length ? ' \u00b7 just ' + worst.length + ' of them lose ' + big(wl) + ', ' + Math.round(wl / lost * 100) + '% of it' : '') + '</span></div></div>';
+    h += '<div class="pgm-sp"><div class="t"><span>Ads on listings that keep money <b>' + big(sw) + '</b></span><span>Ads on listings that lose <b>' + big(sl) + '</b>, ' + pct + 'p of every \u00a31 of ads</span></div><div class="b"><i style="flex:' + Math.max(0.5, sw).toFixed(1) + '"></i><i class="r" style="flex:' + Math.max(0.5, sl).toFixed(1) + '"></i></div></div>';
+    h += '<div class="pgm-w"><svg id="pgmSvg" viewBox="0 0 ' + W + ' ' + H + '" height="' + H + '" role="img" aria-label="Money added up from the best listing to the worst: ' + big(made) + ' made by ' + win.length + ', ' + big(lost) + ' lost by ' + lose.length + '"><defs><linearGradient id="pgmG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--ok)" stop-opacity=".42"/><stop offset="1" stop-color="var(--ok)" stop-opacity=".04"/></linearGradient><linearGradient id="pgmR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--bad)" stop-opacity=".4"/><stop offset="1" stop-color="var(--bad)" stop-opacity=".05"/></linearGradient></defs>' + g +
+      '<g id="pgmOn" visibility="hidden"><line y1="' + T + '" y2="' + (H - B) + '" stroke="var(--text-2)"/><circle r="5.5" fill="var(--bg0)" stroke="var(--text)" stroke-width="2"/></g></svg><div class="pgm-tip" id="pgmTip"></div></div>';
+    h += '<div class="pag-boxes" style="margin-top:10px">' + Object.keys(sets).filter(function (k) { return sets[k][1].length; }).map(function (k) { return '<button type="button" class="pag-b' + (HILL.pick === k ? ' on' : '') + '" data-pgh="' + k + '" aria-pressed="' + (HILL.pick === k) + '">' + sets[k][0] + ' <b>' + big(add(sets[k][1], 4)) + '</b></button>'; }).join('') + '</div>';
+    var list = set[1].slice(0, HILL.show);
+    h += '<h4 class="pgl-h">' + set[0] + '<span>' + set[1].length + (set[1].length === 1 ? ' listing' : ' listings') + ', ads ' + big(add(set[1], 3)) + '</span></h4>' + whoList(list.map(function (p) { return { r: { item_id: p[0], account: p[1], title: p[2], image: HILL.img[p[0]] || '' }, v: p[4], t: 'ads ' + pounds(p[3]) + (Math.abs(p[3] + p[4]) < 0.02 ? ', sold nothing' : '') + (p[8] ? ' \u00b7 refunds ' + p[7] + ' of ' + p[8] + ' orders' : '') }; }));
+    if (set[1].length > list.length) { h += '<button type="button" class="pag-b" id="pghMore">Show 20 more of ' + set[1].length + '</button>'; }
+    if (un.nocost && !S.age) { h += '<div class="pgm-x">' + un.nocost + ' listings are not here because their cost is missing' + (un.nocost_spend > 0.004 ? ' (ads ' + pounds(un.nocost_spend) + ')' : '') + '.</div>'; }
+    box.innerHTML = h;
+    hillImages(list);
+    box.querySelectorAll('[data-pgh]').forEach(function (b) { b.onclick = function () { HILL.pick = b.getAttribute('data-pgh'); HILL.show = 10; mapPaint(); }; });
+    var mb = $('pghMore'); if (mb) { mb.onclick = function () { HILL.show += 20; mapPaint(); }; }
+    var s = $('pgmSvg'), tip = $('pgmTip'), on = $('pgmOn'), hit = function (e) { var r = s.getBoundingClientRect(), k = Math.floor(((e.clientX - r.left) / r.width * W - L) / pw * n); return k >= 0 && k < n ? k : -1; };
+    var hide = function () { tip.style.display = 'none'; on.setAttribute('visibility', 'hidden'); };
     s.onpointermove = function (e) {
-      var p = near(e); if (!p) { hide(); return; }
-      var x = X(p[3]), y = Y(p[4]);
-      on.setAttribute('cx', x); on.setAttribute('cy', y); on.setAttribute('visibility', 'visible'); s.style.cursor = 'pointer';
-      tip.innerHTML = '<b>' + esc(p[2] || p[0]) + '</b><br>' + esc(p[1]) + '<br>Ads ' + gbp(p[3]) + ', ' + keeps(p[4]) + (p[6] >= 0 ? '<br>Launched ' + (p[6] === 0 ? 'today' : p[6] + (p[6] === 1 ? ' day ago' : ' days ago')) : '') + (p[8] ? '<br>Refunds: ' + p[7] + ' of ' + p[8] + ' orders' : '');
-      tip.style.display = 'block';
-      var k = s.getBoundingClientRect().width / W, px = 14 + x * k, top = s.getBoundingClientRect().top - s.parentNode.getBoundingClientRect().top + y * k;
-      tip.style.left = Math.max(6, x > W / 2 ? px - tip.offsetWidth - 14 : px + 14) + 'px'; tip.style.top = Math.max(6, top - tip.offsetHeight / 2) + 'px';
+      var k = hit(e); if (k < 0) { hide(); return; }
+      var p = pts[k], x = X(k + 0.5), y = Y(C[k + 1]), sc = s.getBoundingClientRect().width / W;
+      on.querySelector('line').setAttribute('x1', x); on.querySelector('line').setAttribute('x2', x); on.querySelector('circle').setAttribute('cx', x); on.querySelector('circle').setAttribute('cy', y); on.setAttribute('visibility', 'visible');
+      tip.innerHTML = '<b>' + esc(p[2] || p[0]) + '</b><br>' + esc(p[1]) + '<br>Ads ' + gbp(p[3]) + ', ' + keeps(p[4]) + '<br>Number ' + (k + 1) + ' of ' + n + (p[6] >= 0 ? ' \u00b7 launched ' + (p[6] === 0 ? 'today' : p[6] + (p[6] === 1 ? ' day ago' : ' days ago')) : '');
+      tip.style.display = 'block'; tip.style.left = Math.max(4, x > W / 2 ? x * sc - tip.offsetWidth - 14 : x * sc + 14) + 'px'; tip.style.top = Math.max(4, Math.min(H - tip.offsetHeight - 6, y * sc - tip.offsetHeight / 2)) + 'px';
     };
-    s.onpointerleave = hide;
-    s.onclick = function (e) { var p = near(e); if (p) { hide(); openOver(p[0]); } };
+    s.onpointerleave = hide; s.style.cursor = 'pointer';
+    s.onclick = function (e) { var k = hit(e); if (k >= 0) { hide(); openOver(pts[k][0]); } };
   }
-  var mapTimer = null;
-  window.addEventListener('resize', function () { if (!$('pagMap')) { return; } clearTimeout(mapTimer); mapTimer = setTimeout(function () { lossPaint(); mapPaint(); }, 200); });
+  /* the graph's answer carries no pictures (2,400 listings): the few on the list ask for theirs */
+  function hillImages(list) {
+    var need = list.map(function (p) { return p[0]; }).filter(function (id) { return HILL.img[id] === undefined; }); if (!need.length) { return; }
+    need.forEach(function (id) { HILL.img[id] = ''; });
+    api('profitAdsItems', { ids: need }).then(function (r) { var any = false; need.forEach(function (id) { var d = ((r && r.items) || {})[id]; if (d && d.image) { HILL.img[id] = d.image; any = true; } }); if (any) { mapPaint(); } }, function () { need.forEach(function (id) { delete HILL.img[id]; }); });
+  }
+  var mapTimer = null, W0 = window.innerWidth;
+  window.addEventListener('resize', function () { if (!$('pagMap') || W0 === window.innerWidth) { return; } W0 = window.innerWidth; clearTimeout(mapTimer); mapTimer = setTimeout(function () { lossPaint(); mapPaint(); }, 200); });
 
   function load(more) {
     if (S.busy) { S.again = !more || S.again; return; }   /* asked while a read is out: read once more after it */
@@ -525,7 +572,6 @@
       S.rows = more ? S.rows.concat(d.rows || []) : (d.rows || []);
       /* the first look opens on the loss-makers; a desk with none opens on everything */
       if (S.first && !more && S.group === 'loss' && !S.age && !S.rows.length && d.counts && d.counts.all) { S.first = false; S.group = 'all'; load(false); return; }
-      if (S.first && S.rows.length) { S.open[String(S.rows[0].item_id)] = true; }
       S.first = false;
       paint();
     })['catch'](function (e) {
@@ -535,29 +581,33 @@
   }
   function rowHtml(r) {
     var id = String(r.item_id), n = r.nums || {}, a = (r.marks || {}).all, open = !!S.open[id];
-    var cell = typeof adtProductCell === 'function' ? adtProductCell(r, { pag: false }) : esc(r.title || id);
+    var cell = typeof adtProductCell === 'function' ? adtProductCell(r, { pag: false }) : esc(r.title || id), hist = typeof canSee !== 'function' || canSee(VIEWS.adtoolProduct);
     var numBox = function (l, v) { return '<div>' + l + '<b>' + v + '</b></div>'; };
-    return '<div class="pag-row"><div class="pag-rt" data-pag-row="' + esc(id) + '"><div class="pc">' + cell + bornLine(r) + '</div>' + mini(r) +
+    return '<div class="pag-row"><div class="pag-rt" data-pag-row="' + esc(id) + '"><div class="pc">' + cell + bornLine(r) + '</div>' +
       '<div class="pag-nums">' + numBox('Before ads', money(r.p0)) + numBox('Ads an order', a && a.x !== null ? gbp(a.x) : '\u2014') + numBox('After ads', a && a.y !== null && a.y !== undefined ? money(a.y) : '\u2014') +
       numBox('Sold 30d', String(num(n.units))) + numBox('After ads, 30d', r.p0 === null || r.p0 === undefined ? '\u2014' : money(n.month)) + '</div>' +
-      '<span class="pag-pill' + toneCls(r.tone) + '"><i></i>' + esc(r.head || '') + '</span></div>' +
+      '<span class="pag-pill' + toneCls(r.tone) + '"><i></i>' + esc(r.head || '') + '</span>' +
+      '<div class="pag-go"><button type="button" class="pag-b' + (open ? ' on' : '') + '" data-pag-graph="' + esc(id) + '" aria-expanded="' + open + '">Graph <i class="ph-c"' + (open ? ' style="transform:rotate(180deg)"' : '') + '>\u25be</i></button>' + (hist ? '<button type="button" class="pag-b" data-ph="' + esc(id) + '">Product history <i class="ph-c">\u25be</i></button>' : '') + '</div></div>' +
       (open ? '<div data-pag-box="' + esc(id) + '"></div>' : '') + '</div>';
   }
+  function flip(k) { S.open[k] = !S.open[k]; paint(); }
   function paint() {
-    var box = $('pagBody'), d = S.d; if (!box || !d) { return; }
+    var box = $('pagBody'), head = $('pagTop'), d = S.d; if (!box || !head || !d) { return; }
     var c = d.counts || {}, h = '';
     h += '<div class="pag-boxes">' + GROUPS.map(function (g) { return '<button type="button" class="pag-b' + (S.group === g[0] ? ' on' : '') + '" data-pag-group="' + g[0] + '">' + g[1] + ' <b>' + num(c[g[0]]) + '</b></button>'; }).join('') + '</div>' + ageBoxes(d);
     h += '<div class="pag-boxes">' + [''].concat(d.accounts || []).map(function (a) { return '<button type="button" class="pag-b' + (S.account === a ? ' on' : '') + '" data-pag-acct="' + esc(a) + '">' + esc(a || 'Every account') + '</button>'; }).join('') +
       '<input class="pag-q" id="pagQ" type="search" placeholder="Item id or part of a title, then Enter" value="' + esc(S.q) + '"></div>';
-    h += '<div class="pag-sum">The ' + num(c.loss) + ' listings losing money after ads lose <b class="pag-neg">' + gbp(Math.abs(num(d.loss_month))) + '</b> between them over the 30 days to ' + esc(dayWords(d.to)) + '. Showing ' + S.rows.length + ' of ' + S.total + (S.age ? ' launched in the box picked' : '') + ', the biggest loss first.</div>';
+    head.innerHTML = h;
+    h = '<div class="pag-sum">The ' + num(c.loss) + ' listings losing money after ads lose <b class="pag-neg">' + gbp(Math.abs(num(d.loss_month))) + '</b> between them over the 30 days to ' + esc(dayWords(d.to)) + '. Showing ' + S.rows.length + ' of ' + S.total + (S.age ? ' launched in the box picked' : '') + ', the biggest loss first.</div>';
     h += S.rows.length ? S.rows.map(rowHtml).join('') : '<div class="card"><div class="bd">No listing is in this group.</div></div>';
     if (S.rows.length < S.total) { h += '<button type="button" class="pag-b" id="pagMore">Show 30 more</button>'; }
     box.innerHTML = h;
     var st = $('pagStamp'); if (st) { st.textContent = 'every live listing \u00b7 the 30 days to ' + dayWords(d.to) + ' \u00b7 read ' + (d.at ? new Date(d.at).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' }) + ' UK' : ''); }
-    box.querySelectorAll('[data-pag-group]').forEach(function (b) { b.onclick = function () { if (S.busy) { return; } S.group = b.getAttribute('data-pag-group'); S.age = ''; S.open = {}; load(false); mapPaint(); }; });
-    box.querySelectorAll('[data-pag-age]').forEach(function (b) { b.onclick = function () { if (S.busy) { return; } S.age = b.getAttribute('data-pag-age'); S.open = {}; load(false); mapPaint(); }; });
-    box.querySelectorAll('[data-pag-acct]').forEach(function (b) { b.onclick = function () { S.account = b.getAttribute('data-pag-acct'); S.open = {}; load(false); lossPaint(); mapPaint(); }; });
-    box.querySelectorAll('[data-pag-row]').forEach(function (b) { b.onclick = function (e) { if (e.target.closest('a,button')) { return; } var k = b.getAttribute('data-pag-row'); S.open[k] = !S.open[k]; paint(); }; });
+    head.querySelectorAll('[data-pag-group]').forEach(function (b) { b.onclick = function () { if (S.busy) { return; } S.group = b.getAttribute('data-pag-group'); S.age = ''; S.open = {}; load(false); mapPaint(); }; });
+    head.querySelectorAll('[data-pag-age]').forEach(function (b) { b.onclick = function () { if (S.busy) { return; } S.age = b.getAttribute('data-pag-age'); S.open = {}; load(false); mapPaint(); }; });
+    head.querySelectorAll('[data-pag-acct]').forEach(function (b) { b.onclick = function () { S.account = b.getAttribute('data-pag-acct'); S.open = {}; load(false); lossPaint(); mapPaint(); }; });
+    box.querySelectorAll('[data-pag-row]').forEach(function (b) { b.onclick = function (e) { if (e.target.closest('a,button')) { return; } flip(b.getAttribute('data-pag-row')); }; });
+    box.querySelectorAll('[data-pag-graph]').forEach(function (b) { b.onclick = function () { flip(b.getAttribute('data-pag-graph')); }; });
     var q = $('pagQ'); if (q) { q.onkeydown = function (e) { if (e.key === 'Enter') { S.q = q.value.trim(); S.open = {}; load(false); } }; q.onsearch = function () { if (q.value.trim() !== S.q) { S.q = q.value.trim(); load(false); } }; }
     var m = $('pagMore'); if (m) { m.onclick = function () { load(true); }; }
     later();
@@ -576,17 +626,22 @@
         '<li>The marks are 30 finished days ending on the last day eBay\u2019s ad report has published: click ads (CPC) by the orders eBay credits to them, General ads by their fee, and all orders together.</li>' +
         '<li>Losing money after ads comes first, the biggest loss over the 30 days leading. Then click ads that are not paying, listings under the calculator\u2019s target, those worth running, those with no sale, and those with no cost.</li>' +
         '<li>Beside the graph is one ROAS box and nothing else: break-even ROAS, target ROAS, current ROAS (the 30 days), all time, the last 7 days and the last 3. Red is under break-even, amber is between break-even and target, green is at or above target.</li>' +
-        '<li><b>Losses month by month</b> adds up what every losing listing lost in that month, each judged on the whole month: the ones that sold and still lost money, and the ones that spent on ads and sold nothing. It is the orders\u2019 own money: what the buyer paid, eBay\u2019s fee, the AliExpress cost paid, refunds, and every ad <b>with its 20% VAT</b>, as on Sold listings ROAS. \u201cKept by the others\u201d less \u201cLost\u201d is the true profit left.</li>' +
+        '<li><b>Losses month by month</b>: the height of a column is what the good listings made in that month; the hatched part is what the losing ones lost out of it, the solid green part is what stayed. Each listing is judged on the whole month: those that sold and still lost money, and those that spent on ads and sold nothing. It is the orders\u2019 own money: what the buyer paid, eBay\u2019s fee, the AliExpress cost paid, refunds, and every ad <b>with its 20% VAT</b>, as on Sold listings ROAS. A press on a column names the ten listings that lost the most in it.</li>' +
         '<li>A month runs from the 1st to its last day, a week Monday to Sunday, by UK day. The running one stops at yesterday, is drawn pale and is never compared. Ad spend is on record from 13 August 2026, so August starts there. Weeks do not add up to their month: a listing that lost in one week can win it back in the next.</li>' +
         '<li>The boxes and the list further down use the calculator\u2019s profit over the last 30 days with ads before VAT, so their loss is a different, lower-ad-cost reading of the same listings. Yaseen Bhai and Rabia Masood are not in the losses by month or week: what they pay AliExpress is not on record. A late refund can still move a finished month.</li>' +
-        '<li>The ads map shows every live listing that spent on ads: ad spend across, what it kept or lost after ads up. The axes are stretched at the small end. An amber ring is a product with 20 or more orders and 10% or more of them refunded over 90 days, as on Product Returns. Listings with no cost on record are counted beside the map, never drawn at \u00a30.</li>' +
-        '<li>The launch boxes split the group picked by days since launch: 0 to 7, 8 to 14, 15 to 21, 22 to 30, 31 to 60, 61 to 90, and 91 or more. They add up to the group. The launch date is eBay\u2019s start date, or the day the portal first saw the listing when eBay gave none (\u201cFirst seen\u201d). The money is always the same 30 days, so a listing under 30 days old shows its whole life so far. A box also narrows the list and the ads map.</li>' +
+        '<li><b>Who makes the ad money, who loses it</b>: every live listing with ad spend and a known cost stands in one line, the best earner first, and the curve adds up what each kept or lost after ads. It climbs to what the good ones made and comes down to what is left. The boxes under it pick a stretch and list it; the gold part of the curve is that stretch. Listings with no cost on record are counted under it, never drawn at \u00a30.</li>' +
+        '<li>The launch boxes split the group picked by days since launch: 0 to 7, 8 to 14, 15 to 21, 22 to 30, 31 to 60, 61 to 90, and 91 or more. They add up to the group. The launch date is eBay\u2019s start date, or the day the portal first saw the listing when eBay gave none (\u201cFirst seen\u201d). The money is always the same 30 days, so a listing under 30 days old shows its whole life so far. A box also narrows the list and the second graph.</li>' +
         '<li>The sentence on each listing is advice. Nothing on this page pauses, moves or prices anything; the ad rules and the people who run them do that.</li>' +
         '<li>The same box opens by itself on Product history, the Ads command centre, the Peak pages and the Price revision card, and as a small line beside products on the other advertising pages.</li></ul></details>' +
-        '<div id="pagLoss" class="enter d2"></div>' +
-        '<div id="pagMap" class="enter d2"></div>' +
+        '<div id="pagTop" class="enter d2"></div>' +
+        '<details class="pgf enter d2" id="pagLossD"><summary><i class="ph-c">\u25be</i><span id="pagLossT">Losses month by month</span></summary><div class="in" id="pagLoss"></div></details>' +
+        '<details class="pgf enter d2" id="pagMapD"><summary><i class="ph-c">\u25be</i><span id="pagMapT">Who makes the ad money, who loses it</span></summary><div class="in" id="pagMap"></div></details>' +
         '<div id="pagBody" class="enter d2"><div class="spinner"></div></div>';
     },
-    init: function () { S.first = true; S.age = ''; S.open = {}; S.rows = []; LOSS.month = LOSS.week = null; lossLoad(LOSS.by); mapPaint(); load(false); mapLoad(); }
+    init: function () { S.first = true; S.age = ''; S.open = {}; S.rows = []; LOSS.month = LOSS.week = null; LOSS.pick = ''; MAP = null; MAPERR = '';
+      /* both graphs are read when they are first opened, not before */
+      $('pagLossD').ontoggle = function () { if (!unfolded('pagLossD')) { return; } lossPaint(); if (!LOSS[LOSS.by]) { lossLoad(LOSS.by); } };
+      $('pagMapD').ontoggle = function () { if (!unfolded('pagMapD')) { return; } mapPaint(); if (!MAP) { mapLoad(); } };
+      load(false); }
   };
 })();

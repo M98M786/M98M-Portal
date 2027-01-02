@@ -694,7 +694,7 @@ VIEW_CSS.push(
   }
   function acDetailHtml(id, o) {
     var e = AC_DET[id];
-    var open = '<a class="ac-dopen" href="#adtoolProduct/' + esc(id) + '" target="_blank" rel="noopener">the full Product history \u2197</a>';
+    var open = '<a class="ac-dopen" href="#adtoolProduct/' + esc(id) + '" >the full Product history <i class="ph-c">\u25be</i></a>';
     var intro = o && o.intro ? o.intro : 'This row is red: \u00a33+ spent today with no order. Its Product history, in the page\u2019s own order:';
     var acts = o && o.acts ? o.acts : '';
     var top = '<div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin:0 0 6px"><span class="ac-dsub" style="margin:0">' + intro + '</span>' + open + '</div>' + acts;
@@ -825,11 +825,11 @@ VIEW_CSS.push(
     var img = typeof safeUrl === 'function' ? safeUrl(r.image) : '';
     var pic = img ? '<img class="adt-pc-img" src="' + esc(img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<span class="adt-pc-img adt-pc-none" aria-hidden="true">\ud83d\udce6</span>';
     return '<div class="ac-item">' + pic + '<div>' + (known
-          ? '<a href="#adtoolProduct/' + esc(id) + '" target="_blank" rel="noopener" style="color:inherit" title="open this listing\u2019s Product history in a new tab">' + title + '</a>'
+          ? '<a href="#adtoolProduct/' + esc(id) + '" style="color:inherit" title="open this listing\u2019s Product history here">' + title + '</a>'
           : title) +
           '<div class="mono" style="font-size:9.5px;color:var(--text-3)">' + esc(id) + ' \u00b7 ' + esc(String(r.account)) +
           (known ? ' \u00b7 <a class="ac-eb" href="https://www.ebay.co.uk/itm/' + esc(id) + '" target="_blank" rel="noopener noreferrer" title="open on eBay">eBay \u2197</a>' +
-            ' \u00b7 <a class="ac-eb" href="#adtoolProduct/' + esc(id) + '" target="_blank" rel="noopener" title="open this listing\u2019s Product history in a new tab">History \u2197</a>' : '') +
+            ' \u00b7 <a class="ac-eb" href="#adtoolProduct/' + esc(id) + '" title="open this listing\u2019s Product history here">History <i class="ph-c">\u25be</i></a>' : '') +
           (known && window.PAG ? window.PAG.chip(id) : '') +
           (r.waste ? ' \u00b7 <b style="color:var(--bad)">\u00a33+ TODAY, NO ORDER \u2014 PAUSE OR FIX</b>'
             : acFocusLine() && acUnderRoas(r, acFocusLine()) ? ' \u00b7 <b style="color:var(--bad)">ROAS UNDER ' + acFocusLine() + '\u00d7 \u2014 FIX OR PAUSE</b>' : '') + '</div>' +

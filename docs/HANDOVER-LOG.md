@@ -4951,3 +4951,22 @@ ROAS, each period's sums kept in KV (30 min running, 3 h recent, 2 days old); th
 No table, no cron, no DDL.
 **Files.** engine/worker.js, src/shell.html, frontend/view-profitAds.js, view-soldRoas.js, view-adtool-overview.js, view-instructions.js,
 scripts/profitads-test.js, docs/REBUILD.md, build outputs.
+
+## 2027-01-02 03:30 UTC · WINDOWS · Profit after ads: two graphs rebuilt and folded; Product history opens in place on every page
+
+**Owner's word (2 Jan 2027).** Both graphs under the boxes, each a drop-down; each listing's own graph a drop-down; the history button opens
+the history there on the page, with all its details, "everywhere in the portal where there is a history button", because being sent to another
+page breaks the rhythm. Then, while it was being built: both graphs are boring and the second adds nothing to the understanding, rebuild them.
+**Product history in place.** view-adtool-product.js is now `page(ROOT, BODY)`, drawn any number of times, each with its own state; the page is one,
+every drop-down another. ONE capture-phase click listener covers any `a[href="#adtoolProduct/<id>"]` and any `[data-ph="<id>"]`: no page needs code
+for it, it only prints the link (never `target="_blank"`, except with `data-ph-full`). The box goes under the table row, or under the card, at the
+first place wide enough; a MutationObserver (running only while a box is open) puts it back after a page redraws its rows. Nothing is asked of the
+Engine until a box is opened; access is the page's own (`canSee`, and `adtoolListing` in the Engine). Ctrl and a press still open a tab.
+**The losses graph.** A column is what the good listings made; the hatched part is what the losers lost of it, the solid part what stayed. A press
+names the ten listings that lost most (`top`, new in `pagLossSum`; KV key `pag:loss:v2`).
+**The ads map** is now one curve: every listing with ads, best earner first, money added up; boxes pick a stretch and list it. Same answer of the Engine.
+Both graphs are read when first opened, so the page itself opens with two reads fewer.
+**Rule for new work:** a history link opens in place, and a graph has to answer a question and end in names to act on.
+**Files.** engine/worker.js, src/shell.html, frontend/view-adtool-product.js, view-profitAds.js, view-adsCentre.js, view-adtool-cpc.js,
+view-adtool-itemcampaigns.js, view-adtool-peak.js, view-adtool-morning.js, view-productSourcing.js, view-returnsBoard.js, view-instructions.js,
+scripts/profitads-test.js, docs/REBUILD.md, build outputs. No table, no cron, no DDL.
