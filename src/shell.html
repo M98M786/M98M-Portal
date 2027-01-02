@@ -190,6 +190,13 @@ a.adt-pc-t:hover{color:var(--gold-a)}
 .nav-dept.closed::after{transform:rotate(0deg)}
 .nav-sec{display:flex; flex-direction:column; gap:3px; overflow:hidden}
 .nav-sec.closed{display:none}
+/* the owner's pins (2 Jan 2027): a coloured tile for each icon, closer rows so the whole list is in sight, a line between the sets */
+.nav-sec.pins{gap:1px}
+.nav-sec.pins a{gap:11px;padding:5px 10px}
+.nav-sec.pins a svg{width:28px;height:28px;padding:6px;border-radius:9px;color:var(--pc);background:rgba(255,255,255,.05);background:color-mix(in srgb,var(--pc) 15%,transparent);transition:background .18s ease}
+.nav-sec.pins a:hover svg,.nav-sec.pins a.on svg{background:color-mix(in srgb,var(--pc) 30%,transparent)}
+.nav-sec.pins a.on::before{top:7px;bottom:7px}
+.pin-cut{height:1px;margin:6px 12px;background:rgba(233,169,60,.14)}
 .nav-dept .nd-n{margin-left:8px;background:linear-gradient(135deg,var(--blue-2),var(--blue-deep));color:#fff;font-size:9.5px;font-weight:800;padding:0 7px;border-radius:99px}
 /* phone-style pop messages (owner: "pop up message like you show on phone") */
 .pop-stack{position:fixed; top:70px; right:16px; z-index:340; display:flex; flex-direction:column; gap:10px; width:min(360px,86vw); pointer-events:none}
@@ -755,7 +762,7 @@ function apiRetrySingly(batch){
    When CONFIG serves an engine_url, the actions on this list go to the Engine (50–150ms edge
    reads) with a hard 2.5s abort; any failure falls straight back to Apps Script, so pulling the
    Engine's plug can never break a screen. Everything not listed keeps its old path untouched. */
-var ENGINE_ACTIONS = ['supplierLookup','huntListings','ordersProcessing','refundLedger','staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csRefundProbe', 'csRefundSheetDecide', 'csCaseRefundRetry', 'csReplacementRepaint', 'csReplacementVariation', 'csCancelRepaint', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct', 'csPostOrderDone','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingListingSpeed', 'supplierProblems', 'supplierLinkCheck', 'supplierEyesQueue', 'supplierEyesReport', 'supplierAltPick','supFillRun','supSwap', 'supplierReaderKeySet','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','profitAdsBoard','profitAdsItems','soldRoasBoard','soldRoasRefresh','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adtoolPpcDayReport','adtoolRevisionBoard','adtoolListingRevisions','adtoolApprovalBoard','adtoolApprovalDecide','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','returnsBoard','returnsSpares','returnsDecide','returnsNote','returnsFind','returnsSearch','returnsAdd','returnsUse','returnsListing','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve',
+var ENGINE_ACTIONS = ['supplierLookup','huntListings','ordersProcessing','refundLedger','staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csRefundProbe', 'csRefundSheetDecide', 'csCaseRefundRetry', 'csReplacementRepaint', 'csReplacementVariation', 'csCancelRepaint', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct', 'csPostOrderDone','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingListingSpeed', 'supplierProblems', 'supplierLinkCheck', 'supplierEyesQueue', 'supplierEyesReport', 'supplierAltPick','supFillRun','supSwap', 'supplierReaderKeySet','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','profitAdsBoard','profitAdsLosses','profitAdsItems','soldRoasBoard','soldRoasRefresh','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adtoolPpcDayReport','adtoolRevisionBoard','adtoolListingRevisions','adtoolApprovalBoard','adtoolApprovalDecide','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','returnsBoard','returnsSpares','returnsDecide','returnsNote','returnsFind','returnsSearch','returnsAdd','returnsUse','returnsListing','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve',
   /* 19 Dec 2026: Hunting intelligence */
   'hiBoard','hiDone','hiOwnLink','hiPicks','hiPickSet','hiDoneSet','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','hiApiPace','huntAutofill','huntAutofillJob','huntSuppliers','huntLanes','huntTpCheck','huntBrief','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote','hiMarket','hiSupNow','hiNightSet','hiWideGet','hiWideSet','hiTeamDesk',
   /* 26 Dec 2026: Local Hunting (UK suppliers) */
@@ -1000,7 +1007,7 @@ function engineCall(action, payload, timeoutMs){
    list for its first try; none of the three older names is Engine-only, so nothing else changes. */
 /* 27 Dec 2026: mkBoard reads every running promotion of an account from eBay on its first call (KV keeps it 15 minutes);
    mkMarket finds a listing's best competitor on its first call (about ten eBay reads). Both are reads and wait here. */
-var ENGINE_PATIENT = { returnsSearch: 40000, myCheckpointsEngine: 12000, mySignalsEngine: 8000, myTasksEngine: 8000, lhBrief: 25000, mkBoard: 90000, mkMarket: 30000, hiMarket: 20000, aeTest: 60000, abbTest: 60000, huntSuppliers: 30000, aeLive: 30000, lsOpen: 30000, lsDesk: 20000, lsLive: 20000, lsLib: 20000, soldRoasBoard: 25000, profitAdsBoard: 25000, profitAdsItems: 25000, returnsSpares: 25000, returnsBoard: 25000, returnsListing: 20000 };   /* 28 Dec: aeTest asks AliExpress up to four things in turn */
+var ENGINE_PATIENT = { returnsSearch: 40000, myCheckpointsEngine: 12000, mySignalsEngine: 8000, myTasksEngine: 8000, lhBrief: 25000, mkBoard: 90000, mkMarket: 30000, hiMarket: 20000, aeTest: 60000, abbTest: 60000, huntSuppliers: 30000, aeLive: 30000, lsOpen: 30000, lsDesk: 20000, lsLive: 20000, lsLib: 20000, soldRoasBoard: 25000, profitAdsBoard: 25000, profitAdsLosses: 60000, profitAdsItems: 25000, returnsSpares: 25000, returnsBoard: 25000, returnsListing: 20000 };   /* 28 Dec: aeTest asks AliExpress up to four things in turn */
 function engineApi(action, payload, engineOnly){
   var isWrite = ENGINE_WRITE_ACTIONS.indexOf(action) >= 0;
   /* Engine-ONLY actions (the ENGINE_ACTIONS list) get a patient first try and NEVER detour
@@ -1955,30 +1962,17 @@ function enterApp(user){
      first group a signed-in address matches is the one that paints. */
   var PIN_GROUPS = [
     { emails: ['zaidkaleem987@gmail.com', 'm98m786@gmail.com', 'mrhasibullah91@gmail.com', 'mrhasibullah@googlemail.com'],
-      /* 7 Dec (owner): "delete all advertising from the Operations Intelligence System ... except the
-         Advertising overview" — Traffic, Ads command centre, Product history, Where each listing advertises,
-         the three Peak times, Price automation, Activated & stopped and Potential CPC left this list; every
-         one of them stands unchanged in the /ads/ portal, same files, same data. */
-      /* 7 Dec, later (owner): Traffic pinned again */
-      keys: ['traffic', 'overview', 'adtoolOverview', 'soldRoas', 'dashboard',   /* 31 Dec 2026 (owner): Sold listings ROAS right under Advertising overview */
-             'profitAds',   /* 1 Jan 2027 (owner): Profit after ads pinned right under Sales analysis */
-             /* 27 Dec 2026 (owner): "build me a page in the portal on which I can run marketing" */
-             'mktDesk',
-             /* 10 Dec (owner): Ads command centre back in this portal, right under Sales analysis */
-             'adsCentre', 'activeListings', 'goLive', 'huntQueue',
-             /* 7 Dec (owner): eBay Live Tracking and eBay Live Customer Service together, right after Hunt approvals */
+      /* 2 Jan 2027: THE OWNER'S OWN ORDER, top to bottom, as he spoke it: the overviews, the money, the ads, the listings, the
+         customers, the hunts on their way to a lister, the orders, then what waits for his yes and the rulebook. Traffic he
+         did not name, so it stays first. Send to listers was brought up from the Hunting group. The advertising pages that left
+         this list on 7 Dec 2026 stand unchanged in the /ads/ portal. look: 1 = coloured icon tiles, a line between the sets. */
+      look: 1,
+      keys: ['traffic', 'overview', 'adtoolOverview', 'dashboard', 'soldRoas', 'profitAds',
+             'adsCentre', 'mktDesk',
+             'activeListings', 'goLive', 'adtoolListingRevisions',
              'tracking', 'csShadow',
-             /* 20 Dec (owner): the Order processing board — which orders are bought and written into the books, day by day */
-             'orderProcessing',
-             /* 24 Dec 2026 (owner): "build a page named Listing revisions ... pin it in Management" — the revision agent's track
-                record: every listing it was given, what it did and when, and the reason for each one it did not revise. An
-                advertising-tool page, so hidden from this sidebar like the rest; this pin is its door here, and the /ads/
-                portal lists it under Management. */
-             'adtoolListingRevisions',
-             /* 28 Dec 2026 (owner): New item approval — Management's yes or no on every new listing before any PPC campaign is built */
-             'adtoolApproval',
-             /* 21 Dec 2026 (owner): "build a new page ... all instruction" — the rulebook of every page above, pinned with them */
-             'instructions'] },
+             'huntQueue', 'approvedArchive', 'orderProcessing',
+             'adtoolApproval', 'instructions'] },
     /* Husnain Naeem. Price revision and Product history are new to this role and open with every
        earning stripped by the engine (the owner: "go with the privacy of calculation breakdown in
        profit in his portal"); Ads command centre was already in his sidebar but the engine refused
@@ -2009,8 +2003,19 @@ function enterApp(user){
     if (host === 'gmail.com') { local = local.replace(/\./g, ''); }
     return local + '@' + host;
   }
-  var PIN_OF = {};
-  PIN_GROUPS.forEach(function(g){ g.emails.forEach(function(e){ var k = pinNorm(e); if(!PIN_OF[k]) { PIN_OF[k] = g.keys; } }); });
+  /* 2 Jan 2027: five of these pages wore the same little chart; in the pins each has its own sign */
+  var PIN_ICON = {
+    overview: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12.5h18"/>',
+    adtoolOverview: '<path d="M4 18a8.5 8.5 0 1 1 16 0"/><path d="M12 16l4-5"/><circle cx="12" cy="16.5" r="1.3"/>',
+    dashboard: '<path d="M3 21h18"/><path d="M6 21v-8M12 21V4M18 21v-12"/>',
+    soldRoas: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>' };
+  /* one colour a set; a line is drawn where the colour changes */
+  var PIN_HUE = {};
+  [['#f2b035', 'traffic overview adtoolOverview dashboard soldRoas profitAds'], ['#f08a5d', 'adsCentre mktDesk'], ['#5aa9e6', 'activeListings goLive adtoolListingRevisions'],
+   ['#4fc08d', 'tracking csShadow'], ['#b98ce6', 'huntQueue approvedArchive orderProcessing'], ['#9aa6b6', 'adtoolApproval instructions']]
+    .forEach(function(s){ s[1].split(' ').forEach(function(k){ PIN_HUE[k] = s[0]; }); });
+  var PIN_OF = {}, PIN_LOOK = {};
+  PIN_GROUPS.forEach(function(g){ g.emails.forEach(function(e){ var k = pinNorm(e); if(!PIN_OF[k]) { PIN_OF[k] = g.keys; PIN_LOOK[k] = !!g.look; } }); });
   function pinnedViews(){
     /* the /ads/ portal carries only the advertising views, so this set would come out half-empty
        there — it belongs to the main portal's sidebar and nowhere else */
@@ -2022,7 +2027,7 @@ function enterApp(user){
       if (!v) { return null; }
       v.key = k;
       if (!canSee(v)) { return null; }                 // the role gate still decides, pinned or not
-      return { key: k, icon: v.icon, label: PIN_LABEL[k] || v.label };
+      return { key: k, icon: PIN_ICON[k] || v.icon, label: PIN_LABEL[k] || v.label };
     }).filter(Boolean);
   }
   var NAV_DEPTS = [
@@ -2244,13 +2249,25 @@ function enterApp(user){
     nav.appendChild(sec);
     /* a pinned entry is a shortcut, not a home: claiming the key here would delete the page from
        its own department and point __navReveal at the wrong group */
-    members.forEach(function(v){ if(!pinned){ placed[v.key]=1; groupOf[v.key]=name; } sec.appendChild(navLink(v)); });
+    var look = pinned && STATE.user && PIN_LOOK[pinNorm(STATE.user.email)], last = '';
+    if (look) { sec.classList.add('pins'); }
+    members.forEach(function(v){
+      if(!pinned){ placed[v.key]=1; groupOf[v.key]=name; }
+      var a = navLink(v), hue = look ? (PIN_HUE[v.key] || '#9aa6b6') : '';
+      if (hue) {
+        if (last && hue !== last) { var ln = document.createElement('div'); ln.className = 'pin-cut'; sec.appendChild(ln); }
+        a.style.setProperty('--pc', hue); last = hue;
+      }
+      sec.appendChild(a);
+    });
   }
   /* 31 Dec 2026 (owner: "shift it up into the pins"): Sold listings ROAS MOVES to the pins, so whoever has it pinned does not
      see it a second time under Management. Everybody else who may open it keeps it there. */
-  if (!window.M98M_ADS_ONLY && byKey.soldRoas && pinnedViews().some(function(v){ return v.key === 'soldRoas'; })) { placed.soldRoas = 1; groupOf.soldRoas = 'Pinned'; }
+  /* 2 Jan 2027 (owner: "pick Send to listers up from below and bring it here"): the same for Send to listers, out of Hunting */
+  var MOVED = { soldRoas: 1, approvedArchive: 1 };
+  if (!window.M98M_ADS_ONLY) { pinnedViews().forEach(function(v){ if (MOVED[v.key] && byKey[v.key]) { placed[v.key] = 1; groupOf[v.key] = 'Pinned'; } }); }
   NAV_DEPTS.forEach(function(dept){
-    var members = dept.keys.filter(function(k){ return byKey[k] && !(k === 'soldRoas' && placed[k]); }).map(function(k){ return byKey[k]; })
+    var members = dept.keys.filter(function(k){ return byKey[k] && !(MOVED[k] && placed[k]); }).map(function(k){ return byKey[k]; })
       .filter(function(v){ return navKeep(dept.name, v); });
     if(members.length) buildGroup(dept.name, members);
     if(dept.name === 'My desk'){

@@ -222,16 +222,8 @@
           'A feed that is not wired yet <b>says so</b> rather than showing an invented number.' ] }
       ] },
 
-    { key: 'adtoolOverview', label: 'Advertising overview', checked: '31 Dec 2026',
+    { key: 'adtoolOverview', label: 'Advertising overview', checked: '2 Jan 2027',
       detail: [
-        { h: 'The Profit-based ROAS box (Management only)', items: [
-          'Under the six tiles, for the same days and account: the <b>true ROAS</b> (every ad, with the 20% VAT eBay adds, also on listings that sold nothing), beside the break-even and target ROAS, and the <b>true profit left</b>. <b>The full picture</b>, closed until pressed, opens the graph and every cost in pounds.',
-          'Every order stands on its own real figures (31 Dec 2026): what the buyer paid, the fee eBay charged, the AliExpress cost typed in the order book when it was bought. The top line says how many items stand on the cost really paid.',
-          '<b>Only processed orders count.</b> Under the figures the box says how many items were not processed and why, with the order sheet\u2019s own colour beside the reason. Every ad still counts, so early in the day the profit reads low and climbs as orders are bought.',
-          '<b>Yaseen Bhai and Rabia Masood are left out</b> of the box (the owner\u2019s word, 31 Dec 2026), sales and ads alike, until what they pay AliExpress is on record. The six tiles above still count every account.',
-          'Inside the full picture, ten click boxes pick the days of the box: Today, Yesterday, 3, 4, 5, 6 and 7 days, 2, 3 and 4 weeks. A count of days is that many finished days ending yesterday. The choice stands until the Overview\u2019s own days or account are changed.',
-          'It counts how many of the listings that sold stand below break-even, above it, or at target. A press on a count opens <b>Sold listings ROAS</b> on that group.',
-          'Nobody but Management receives it: the Engine refuses every other role.'] },
         { h: 'What to read here before acting anywhere else', items: [
           'Spend against orders by hour \u2014 the shape tells you whether the money is landing in the hours that sell.',
           'The four parts of the day: money going out in Night 00\u201306 with no orders is the clearest waste there is.',
@@ -242,7 +234,7 @@
         { h: 'Rules of this page', items: [
           'It is the merge of the two old screens \u2014 <b>What to do today</b> and <b>Today at a glance</b>.',
           'Every block is a shared function, so a tile cannot read one way here and another way elsewhere \u2014 there is only one of it.',
-          '<b>No account profit total appears here for the team.</b> Only the Management-only ROAS box carries a profit figure. One chart does set ad spend against the order earning of the advertised sales over the last 14 days; that difference is not the full profit.',
+          '<b>No account profit total appears here.</b> The Profit-based ROAS box has its own page, <b>Sold listings ROAS</b> (the owner took it off here on 2 Jan 2027). One chart does set ad spend against the order earning of the advertised sales over the last 14 days; that difference is not the full profit.',
           '<b>Nothing here is ever sent to eBay.</b>',
           'Spend is the orange bar, orders the green one; the last block always says how fresh the rest is.'] }
       ],
@@ -846,7 +838,7 @@
           'A <b>Team Lead</b> works the desk too \u2014 which listings to revise, what to list them at, what sold, which supplier costs moved \u2014 but the Engine strips every earning before it sends the page, and the profit columns and the calculator come off the screen rather than filling with dashes.' ] }
       ] },
 
-    { key: 'soldRoas', label: 'Sold listings ROAS', checked: '31 Dec 2026',
+    { key: 'soldRoas', label: 'Sold listings ROAS', checked: '2 Jan 2027',
       detail: [
         { h: 'What each figure is', rows: [
           ['A listing is here when', 'At least one item of it sold in the days picked, through an ad or not, by UK day from the order book.'],
@@ -873,7 +865,7 @@
           ['At or above target', 'Its ads pay and keep the target.'],
           ['Sold without ad spend', 'It sold and spent nothing on ads in those days.'],
           ['Cost missing', 'No paid cost on record anywhere: its ROAS shows, no break-even. Its ads are in the totals, its profit is not known.'] ] },
-        { h: 'The box at the top, also on the Advertising overview', items: [
+        { h: 'The box at the top', items: [
           'One true ROAS: all ad sales \u00f7 all ads with VAT, against one break-even ROAS for the mix that sold.',
           'Everything is inside the four figures: product cost, eBay fees, VAT, refunds, and every ad, also those on listings that sold nothing.',
           '<b>The full picture</b> opens under the figures: one average item on the graph (profit before ads, falling \u00a31 for every \u00a31 of ads; blue = ads of the listings that sold, ring = all ads) and every cost in pounds beside it, adding up to the box\u2019s own totals.',
@@ -901,8 +893,17 @@
           'eBay credits some ad sales late, so today\u2019s ROAS can rise tomorrow.'] }
       ] },
 
-    { key: 'profitAds', label: 'Profit after ads', checked: '1 Jan 2027',
+    { key: 'profitAds', label: 'Profit after ads', checked: '2 Jan 2027',
       detail: [
+        { h: 'Losses month by month, at the top', rows: [
+          ['What it shows', 'One bar for each month (or each week, by the <b>Weeks</b> box): the money every losing listing lost in it. Each listing is judged on the whole period. An account box shows that account alone.'],
+          ['The two parts', '<b>Sold, but lost money</b>: its orders ended under \u00a30 after refunds and ads. <b>Ads spent, nothing sold</b>: the ads of a listing with no processed order.'],
+          ['How a loss is worked', 'The orders\u2019 own money: 0.8 \u00d7 (sold \u2212 eBay fee \u2212 AliExpress cost paid) \u2212 refunds \u2212 every ad with its 20% VAT, as on Sold listings ROAS. Kept by the others \u2212 Lost = the true profit left.'],
+          ['More or less', 'Each finished month against the one before. \u25b2 red = losses grew, \u25bc green = they shrank. A period that is not whole is pale, with a dashed edge, and is never compared.'],
+          ['The periods', 'A month from the 1st to its last day, a week Monday to Sunday, by UK day. The running one stops at yesterday. Ad spend is on record from 13 Aug 2026, so August starts there.'],
+          ['Accounts left out', 'Yaseen Bhai and Rabia Masood, until what they pay AliExpress is on record.'],
+          ['How fresh', 'The running period is read again every 30 minutes, one that ended in the last 45 days every 3 hours, an older one every 2 days. A late refund can still move it.'],
+          ['Against the boxes below', 'The boxes, the map and the list use the calculator\u2019s profit over the last 30 days with ads before VAT, so their total is not the same figure.'] ] },
         { h: 'The launch boxes', rows: [
           ['What they show', 'The group picked (it opens on Losing money after ads), split by days since launch: <b>1 week, 2 weeks, 3 weeks, 1 month, 2 months, 3 months, over 3 months</b>. Each has the number of listings, the money lost or kept, and the ad spend. They add up to the group.'],
           ['A click', 'Shows only that box\u2019s listings, in the list and on the ads map. Every listing carries its launch date and age.'],
@@ -2655,7 +2656,7 @@
           ['How fast (26 December)', 'The aim is everything on the page inside 25 to 30 seconds of the press. <b>Measured on the live page that evening</b>, on a listing never read before: eBay boxes at 5 seconds, Terapeak with Demand Insights and the two answers at 20, the supplier\u2019s price and image at 20, the listing title and description at 29. The Terapeak reader and the supplier reader are handed their jobs the moment the eBay research knows the keyword (about 3 seconds after the press), the engine writes a finished read into its job first and tidies up after answering, the page looks for a missing part every 2 seconds in the first 45 seconds, and a read that has just landed is never queued a second time.'],
           ['What makes a run slower', 'Two other runs the same evening took 1:11 and 1:28. The causes, in the order they cost: <b>the reader was between two polls</b> (a reader is a Claude session on the office PC; between two polls it needs a turn of its own, and a job that arrives in that gap waits for it: up to 30 seconds; since 26 December a reader polls for 9 minutes at a time instead of 80 seconds, so the gap comes far less often); <b>a reader was restarting</b> (each reader restarts every 2 hours and is deaf for about 45 seconds); <b>the office PC is short of memory</b> (8 GB, and more than twice that in use), which makes every step of a reader wait on the disk; an AliExpress robot check on the supplier page (a person slides it); a tab that Chrome has put to sleep (two extra steps).'],
           ['When a reader has stopped (27 December)', 'On 26 December at 23:30 an Auto-fill said \u201crunning 7:03\u201d on Terapeak and on the supplier. Both readers had stopped before the press: the Terapeak Chrome had dropped off the Claude link at 22:55 (as it had for 7 hours on 23 December and 4 hours on 25 December), and an AliExpress robot check had waited in the office Chrome since 22:40. Nothing told anyone. <b>Now the page says it.</b> The engine keeps each reader\u2019s last sign of life (a reader asks its queue every 2 seconds) and the reader\u2019s own word when it cannot work. A reader silent for 150 seconds, or one that says its Chrome is not connected, is <b>stopped</b>: a red line at the top of the Auto-fill box names it before any press, with the UK time it began and what to do, and its stage in the progress list reads \u201cstopped\u201d with the same reason instead of \u201crunning\u201d. A robot check is named from the moment the reader first meets it. Everything the other reader and the eBay research can fill is still filled.'],
-          ['When eBay signs the Terapeak Chrome out (1 January)', '<b>Hunters carry on.</b> The Auto-fill box says calmly that Terapeak is on hold, and the five boxes only Terapeak can fill (main page, second page, average sold price picture, Sell Through, Sold Unit Analysis) are not needed to submit; an empty one is saved as \u201cNot read yet (Terapeak on hold)\u201d. The same holds when a reading has not come 5 minutes after the press. A reading kept from before is shown with its date. <b>Once every listed Chrome is signed out, the reader leaves eBay alone</b>: it opens nothing there until a person has signed in, and looks by itself once an hour (every 3 hours when eBay asks for its security check). Before, it opened the closed page again and again, and eBay answered with a robot check. <b>Management sees what to do</b>: on that remote desktop open eBay Seller Hub, sign in with \u201cStay signed in\u201d ticked, then press <b>I have signed in</b> (here, or under the small line on the Hunting dashboard). The reader looks at once and the page says whether it reads again. The owner gets one WhatsApp message when it has lasted five minutes.'],
+          ['When eBay signs the Terapeak Chrome out (1 January)', '<b>Hunters carry on.</b> The Auto-fill box says calmly that Terapeak is on hold, and the five boxes only Terapeak can fill (main page, second page, average sold price picture, Sell Through, Sold Unit Analysis) are not needed to submit; an empty one is saved as \u201cNot read yet (Terapeak on hold)\u201d. The same holds when a reading has not come 5 minutes after the press. A reading kept from before is shown with its date. <b>Once every listed Chrome is signed out, the reader leaves eBay alone</b>: it opens nothing there until a person has signed in, and looks by itself once an hour (every 3 hours when eBay asks for its security check). Before, it opened the closed page again and again, and eBay answered with a robot check. <b>Management sees what to do</b>: on that remote desktop open eBay Seller Hub, sign in with \u201cStay signed in\u201d ticked, then press <b>I have signed in</b> (here, or under the small line on the Hunting dashboard). The reader looks at once and the page says whether it reads again. The owner gets no WhatsApp message about a sign-out (his word, 2 January): the reader looks through every Chrome again each hour by itself, and this line is for Management.'],
           ['Which Chrome reads Terapeak (1 January)', 'Whichever of the listed Chromes has <b>eBay signed in as Hafiza</b> (the owner: “it stays signed in on one of these computers; check all of them and start from where it is on”). The list stands on the office PC: the Hafiza remote desktop, Hafiza’s Chrome profile on the office Mac, and the two Chromes of the office PC. The reader stays where it is until that Chrome is signed out or not connected, then goes to the next with the same job in hand; a place that failed is left alone for 50 minutes. <b>It reads only where eBay greets Hafiza</b>: a Chrome signed in to another seller is never used. It does not move on when eBay asks for its security check or says the day’s limit is reached. Nobody is asked to sign in until every place has been tried.'],
           ['Who is told', '<b>Management is alerted</b> (the portal bell and the alerts centre), once in 6 hours for each reader: at once, at any hour, when a hunter is waiting on the stopped reader; between 08:00 and 22:00 UK when the reader itself says it cannot work; and from the hourly pulse once a reader has been away an hour (the small line under the Hunting dashboard\u2019s tiles then names it too, for Management). A robot check rings when it has waited 10 minutes. The first sign of life from the reader ends the outage by itself: no button to press.'],
           ['A robot check and the hunter\u2019s own supplier page', 'A check that came from a background picture search no longer costs a hunt its supplier: the reader opens the supplier page in a new tab and reads it, because AliExpress usually still serves a product page while its search page asks for the slide. Only when that page is refused too does the hunt wait (\u201cwaiting \u00b7 robot check\u201d), and it runs again by itself after the slide. A reader that wrote the listing text from the eBay title because of a check has that hunt\u2019s main supplier marked \u201crobot check\u201d by the engine, never \u201cdone\u201d and never \u201crunning\u201d.'],
@@ -3982,3 +3983,4 @@
   };
 
 })();
+                           

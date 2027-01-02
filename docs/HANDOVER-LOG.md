@@ -4929,3 +4929,8 @@ Owner: "the other titles, if they are integrated in Decide, remove them; otherwi
 - Who made an order late: `order_placed.placed_day` against the sale day. Two or more working days = ours, else the supplier.
 - Gone: routes `itemRisk`, `itemRiskAck` (its table never held a row), `refundRateBoard`. `rrFold` stays for Profit after ads. `.ir-tbl`, `.ir-alert`, `.ir-hot` stay in view-itemRisk.js because a dozen pages use them.
 - `returnsSearch {sort: 'best'}` = AliExpress's closest match instead of the most sold.
+
+## 2027-01-02 02:25 UTC · WINDOWS · Terapeak: no WhatsApp to the owner about a sign-out
+
+Owner: stop telling him "eBay is signed out". `wa_alert.py` on the office PC (not in this repo; backup `.bak-0102`) no longer sends for
+`signedout` and `browser`; the daily limit and eBay's own security check are still sent. Here only the All instructions line changed.

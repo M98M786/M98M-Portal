@@ -1,9 +1,9 @@
 /* view-soldRoas.js — owner, 31 Dec 2026: "the way ROAS shows here, show a performance-based ROAS too: every listing that sold,
  * on that day's own figures, what its ROAS is and what that is worth by its profitability; build its box here. And a page of
  * every listing that sold that day, with that day's ROAS beside it."
- *   window.SOLD_ROAS.mount(el, period, account) — the box on the Advertising overview, under the six tiles.
- *   VIEWS.soldRoas — the page: every listing that sold in the days picked.
- * One Engine answer (soldRoasBoard) feeds both. MANAGEMENT ONLY, like the graph (30 Dec): the Engine refuses everybody else
+ *   VIEWS.soldRoas — the page: the box, then every listing that sold in the days picked. The box also stood on the Advertising
+ *   overview until 2 Jan 2027, when the owner took it off there because this page carries it.
+ * One Engine answer (soldRoasBoard) feeds it. MANAGEMENT ONLY, like the graph (30 Dec): the Engine refuses everybody else
  * and this file draws nothing for them. It only draws; it changes no ad, price or campaign. */
 (function () {
   'use strict';
@@ -43,7 +43,6 @@
   var GROUPS = [['below', 'Below break-even', 'bad'], ['mid', 'Above break-even, under target', 'warn'], ['good', 'At or above target', 'ok'], ['free', 'Sold without ad spend', ''], ['nocost', 'Cost missing', '']];
   var SORTS = [['worst', 'Biggest loss first'], ['best', 'Biggest profit first'], ['sold', 'Most sold first'], ['spend', 'Most ad spend first']];
 
-  function can() { var u = (typeof STATE !== 'undefined' && STATE && STATE.user) || null; return !!(u && (u.role === 'Management' || u.super)); }
   function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
   function gbp(v) { if (v === null || v === undefined) { return '\u2014'; } var n = num(v); return (n < -0.004 ? '\u2212' : '') + '\u00a3' + Math.abs(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function rx(v) { return v === null || v === undefined ? '\u2014' : Number(v).toFixed(2) + '\u00d7'; }
@@ -152,39 +151,9 @@
     }; });
   }
 
-  /* ---------- the box on the Advertising overview ---------- */
-  function boxHtml(d) {
-    var P = d.period || {};
-    return '<div class="sr-box"><div class="sr-top"><b>Profit-based ROAS</b><span>everything counted, ' + esc(when(P)) + (d.account && d.account !== 'all' ? ' \u00b7 ' + esc(d.account) : '') + ' \u00b7 read ' + esc(ukTime(d.at)) + (firmWords(d) ? ' \u00b7 ' + esc(firmWords(d)) : '') + ' \u00b7 Management only</span>' +
-      upBtn() + '<a href="#soldRoas" data-sr-go="">See every listing sold \u2192</a></div>' + figures(d) + '<div class="sr-cnt">' + countBoxes(d, null, false) + '</div>' + outBox(d) + picture(d) + '</div>';
-  }
   /* the calculator reading can be an older copy with a new one being built behind it: ask once more, quietly, when it is */
   function oldCalc(d) { var t = d && d.calc_at ? Date.parse(d.calc_at) : 0; return !!t && Date.now() - t > 1200000; }
-  var SEQ = 0, TRIES = 0, AGAIN = 0, PICK = null, PICK_BASE = '';
-  function mount(el, period, account, quiet, fresh) {
-    if (!el) { return; }
-    if (!can()) { el.innerHTML = ''; return; }
-    /* days picked inside the picture stand until the Overview's own days or account change */
-    var base = JSON.stringify(adtPeriodParams(period)) + '|' + (account || '');
-    if (PICK && PICK_BASE !== base) { PICK = null; }
-    var bar = period; period = PICK || period;
-    var my = ++SEQ, p = adtPeriodParams(period); p.limit = 0; if (account) { p.account = account; } if (fresh) { p._fresh = 1; }
-    if (!quiet) { el.innerHTML = '<div class="sr-box"><div class="sr-top" style="margin:0"><b>Profit-based ROAS</b><span>reading the listings that sold\u2026</span></div></div>'; }
-    api('soldRoasBoard', p).then(function (d) {
-      if (my !== SEQ || !document.body.contains(el)) { return; }
-      el.innerHTML = boxHtml(d); wirePicture(el, function (v) { PICK = v; PICK_BASE = base; mount(el, bar, account, true); }); wireUp(el, function () { if (document.body.contains(el)) { mount(el, bar, account, true, true); } }); TRIES = 0;
-      if (oldCalc(d) && Date.now() - AGAIN > 300000) { AGAIN = Date.now(); setTimeout(function () { if (my === SEQ && document.body.contains(el)) { mount(el, bar, account, true); } }, 20000); }
-      var go = function (g) { return function (e) { if (e) { e.preventDefault(); } S.group = g; S.account = account || ''; S.q = ''; S.keepPick = true; adtPeriodSave('soldRoas', period || { key: 'today' }); location.hash = 'soldRoas'; }; };
-      var a = el.querySelector('[data-sr-go]'); if (a) { a.onclick = go(''); }
-      el.querySelectorAll('[data-sr-group]').forEach(function (b) { b.onclick = go(b.getAttribute('data-sr-group')); });
-    })['catch'](function (e) {
-      if (my !== SEQ || !document.body.contains(el) || el.querySelector('.sr-big')) { return; }   /* figures already on screen stay */
-      var again = TRIES < 4 && !/^auth$/i.test(String(e && e.message));
-      el.innerHTML = '<div class="sr-box"><div class="sr-top" style="margin:0"><b>Profit-based ROAS</b><span>' + (again ? 'still reading, it fills by itself in a moment\u2026' : 'could not be read: ' + esc((e && e.message) || 'no answer')) + '</span></div></div>';
-      if (again) { TRIES++; setTimeout(function () { if (my === SEQ && document.body.contains(el)) { mount(el, bar, account, true); } }, 8000); }
-    });
-  }
-  window.SOLD_ROAS = { can: can, mount: mount };
+  var AGAIN = 0;
 
   /* ---------- the page: every listing that sold ---------- */
   var S = { period: null, account: '', group: '', sort: 'worst', q: '', rows: [], d: null, seq: 0 };
@@ -247,7 +216,7 @@
     render: function () {
       return '<div class="hgroup enter d1"><h1>Sold listings <span class="goldtext">ROAS</span></h1><span class="sub" id="srStamp">reading the listings that sold</span></div>' +
         '<details class="sr-rules enter d2"><summary>Rules of this page</summary><ul>' +
-        '<li>Management only for now. It is the same answer as the Profit-based ROAS box on the Advertising overview.</li>' +
+        '<li>Management only for now.</li>' +
         '<li><b>Yaseen Bhai and Rabia Masood are left out</b>, their sales and their ads alike, until what they pay AliExpress is on record. So the ads here are a little under the Overview\u2019s six tiles, which count every account.</li>' +
         '<li>A listing is here when at least one order of it from the days picked was <b>processed</b>, that is bought on AliExpress, by any channel, counted by UK day from the order book.</li>' +
         '<li>An order that was not processed brings nothing in. It is counted beside the figures with its reason, read from the order sheet\u2019s colour and from eBay: <b>yellow</b> = the team cancelled it, <b>orange</b> = the system accepted the cancellation, <b>pink</b> = a replacement still to be bought (the row goes white once it is). Peach, light blue and green speak of tracking only. A yellow row that was bought all the same counts as processed.</li>' +
@@ -267,8 +236,7 @@
         '<div id="srBar"></div><div id="srBody" class="enter d2"><div class="spinner"></div></div>';
     },
     init: function () {
-      if (!S.keepPick) { S.group = ''; S.q = ''; }
-      S.keepPick = false; S.rows = []; S.d = null;
+      S.group = ''; S.q = ''; S.rows = []; S.d = null;
       S.period = adtPeriodBar('srBar', { page: 'soldRoas', def: 'today', onChange: function (v) { S.period = v; go(); } });
       go();
     }

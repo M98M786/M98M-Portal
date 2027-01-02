@@ -11,8 +11,8 @@
  * stop today, Switch off, Improving, Worth more money, Budget, Weekdays, Listings spending today,
  * Fleet ad spend by date, the two old hour charts and Every check are all off this page; the
  * listings table now has its own page. No profit figure appears here at all: profit is a listing's
- * own and lives on the pages that show listings. ONE EXCEPTION, 31 Dec 2026 (owner): the Profit-based ROAS box under the six
- * tiles, for Management only (view-soldRoas.js; the Engine refuses everybody else). Galaxy tokens; gold the accent, #e0563f the spend
+ * own and lives on the pages that show listings. (The Profit-based ROAS box stood under the six tiles from 31 Dec 2026 to
+ * 2 Jan 2027; the owner took it off: it has its own page, Sold listings ROAS.) Galaxy tokens; gold the accent, #e0563f the spend
  * bar and the only loss colour, var(--ok) the orders bar. Nothing here is sent to eBay.
  *
  * 31 Oct (owner's brief, section 2): every block above is a function on window.adtOverviewBlocks,
@@ -107,7 +107,7 @@
         '<div class="ov-win" style="margin:-4px 0 12px">These same figures over the listings that carry a product video: ' +
         '<a class="vid-link" href="#adtoolVideos">Videos</a></div>' +
         '<div id="ovBar"></div><div id="ovAcct" class="ov-acct"></div>' +
-        '<div id="ovHero"><div class="ov-empty">Loading…</div></div><div id="ovSold"></div>' +
+        '<div id="ovHero"><div class="ov-empty">Loading…</div></div>' +
         '<div id="ovToday"><div class="ov-empty">Loading…</div></div></div>';
     },
     init: function () {
@@ -135,7 +135,6 @@
     for (var i = 0; i < bs.length; i++) bs[i].onclick = function () { OV.account = this.getAttribute('data-a'); HR.account = null; acctChips(); loadPlan(false)['catch'](function () {}); loadCmd(false)['catch'](function () {}); };
   }
   function loadPlan(quiet) {
-    if (window.SOLD_ROAS && $('ovSold')) { window.SOLD_ROAS.mount($('ovSold'), OV.period, OV.account, quiet); }   /* 31 Dec: the sold listings' ROAS, same days and account as the tiles */
     var p = adtPeriodParams(OV.period); if (OV.account) p.account = OV.account;
     return api('adtoolPlan', p).then(function (d) {
       OV.plan = d || {};
