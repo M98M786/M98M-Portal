@@ -302,6 +302,7 @@
       detail: [
         { h: 'Product history opens in place', rows: [
           ['Where', 'On every page of the portal: a press on <b>History</b>, on <b>Product history</b>, or on a listing\u2019s title opens its whole history under that row or card, on the same page (owner, 2 Jan 2027). A second press, or <b>Close</b>, shuts it.'],
+          ['Closed at the bottom', '<b>PPC rules</b>, <b>Week-to-week behaviour</b> and <b>Pattern changes</b> are three drop-downs at the end of every history; a press on the arrow opens one.'],
           ['What it holds', 'Everything the Product history page holds: every tab, day, price, advert and note. <b>Own page</b> in its corner opens it alone in a new tab, as does Ctrl and a press.'] ] },
         { h: 'Working the board', items: [
           '<b>Red waste rows first</b> \u2014 \u00a33+ today with no order. That is the owner\u2019s rule and it outranks everything else on the page.',
@@ -441,6 +442,7 @@
       detail: [
         { h: 'Product history opens in place', rows: [
           ['Where', 'On every page of the portal: a press on <b>History</b>, on <b>Product history</b>, or on a listing\u2019s title opens its whole history under that row or card, on the same page (owner, 2 Jan 2027). A second press, or <b>Close</b>, shuts it.'],
+          ['Closed at the bottom', '<b>PPC rules</b>, <b>Week-to-week behaviour</b> and <b>Pattern changes</b> are three drop-downs at the end of every history; a press on the arrow opens one.'],
           ['What it holds', 'Everything the Product history page holds: every tab, day, price, advert and note. <b>Own page</b> in its corner opens it alone in a new tab, as does Ctrl and a press.'] ] },
         { h: 'What to check on a listing here', items: [
           'Is it still live \u2014 ended listings are marked every 15 minutes, so a listing shown live was live within the quarter-hour.',
@@ -794,8 +796,10 @@
           'Main portal: in the pinned pages of the management accounts.' ] }
       ] },
 
-    { key: 'priceDesk', label: 'Price revision', checked: '30 Dec 2026',
+    { key: 'priceDesk', label: 'Price revision', checked: '2 Jan 2027',
       detail: [
+        { h: 'Product history on every listing', rows: [
+          ['The button', '<b>Product history</b> stands on every listing of every list here, the Profit &amp; ads tab included, and on the Profitability page. It opens the whole history under the row (owner, 2 Jan 2027). It shows to those who may open Product history: Management, Ops Head, Advertising Manager and Team Lead.'] ] },
         { h: 'Making the call on a row', items: [
           'A listing with no cost on the Main Sheet, on its orders or on its hunt is judged on supplier 1\u2019s <b>AliExpress price now</b> (28 December); before, it was the old price written inside the link. A product that is gone gives no cost.',
           '<b>Neutral negative</b> \u2192 the price itself is wrong. Revise or end; advertising cannot save it.',

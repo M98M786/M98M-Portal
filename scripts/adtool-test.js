@@ -10738,7 +10738,7 @@ function run(argv) {
     const stop = /function ppcRules\(\) \{ return \(ST\.flags && Array\.isArray\(ST\.flags\.ppc_rules\)\) \? ST\.flags\.ppc_rules : null; \}/.test(st) && /data-stppc="/.test(st) && /api\('adtoolFlags', \{ set: \{ key: key, value: to \} \}\)/.test(st) && /el\.innerHTML = ppcBlock\(\) \+ cfgBlock\(\) \+ freshBlock\(\);/.test(st);
     const centre = /function acRunning\(r\) \{ return r\.cpc_live === undefined \|\| r\.cpc_live === null \? true : !!r\.cpc_live; \}/.test(ac) && /var SS = d\.ppc_stops_today;/.test(ac) && /Ads stopped by the system today: /.test(ac) && /acUnderRoas\(r, n\) && acRunning\(r\); \}\)\.length;/.test(ac) && /data-ac-stops/.test(ac);
     const rows = /function ppcBadge\(it\) \{/.test(wl) && /return h \+ billedButIdle\(it\) \+ ppcBadge\(it\);/.test(wl) && /if \(m\.ppc && m\.ppc\.label\) parts\.push\(/.test(pk);
-    const prod = /function ppcPanel\(D\) \{/.test(pr) && /h \+= wherePanel\(D\);\n    h \+= ppcPanel\(D\);/.test(pr) && /id="atPpcPanel"/.test(pr);
+    const prod = /function ppcPanel\(D\) \{/.test(pr) && /h \+= ppcPanel\(D\);/.test(pr) && /'atPpcPanel'/.test(pr);   /* 2 Jan 2027: a closed drop-down at the bottom */
     const queue = !/zeroSaleList/.test(ld) && !/zeroSaleDecide/.test(ld) && /THE 20-DAY FINAL DESK/.test(ld) && /ladderFinalQueue/.test(ld) && /VIEWS\.listingDecisions = \{/.test(ld) && !/Zero-sale decisions/.test(ov);
     return stop && centre && rows && prod && queue;
   })(), null);

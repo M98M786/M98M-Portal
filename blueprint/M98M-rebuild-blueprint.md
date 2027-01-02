@@ -1,6 +1,6 @@
 # M98M — the rebuild blueprint
 
-Generated from the source on build 20270102-0316. Nothing in Parts B to H is typed by hand.
+Generated from the source on build 20270102-0322. Nothing in Parts B to H is typed by hand.
 
 **Contents** — A. Read first, and the rebuild order · B. Database · C. The clock · D. Engine actions · E. Google side · F. Pages · G. Settings and constants · H. Page-by-page rules · I. Sheet contract
 
@@ -10152,7 +10152,7 @@ The few products that come back, go missing or get their tracking late more ofte
 ### Price revision
 Every live listing judged three ways against the minimum profit: with no advertising, with the last 14 days’ advertising per unit, and with a flat £2.00 of advertising a unit (the reading the page opens on). For Management, each listing also carries its profit-per-order-after-ads line, and the item card opens with that graph (see Profit after ads).
 
-*Who: Management, Ops Head, Pricing — and a Team Lead, with every earning stripped · Figures from: One Engine read that judges every active listing at the price buyers actually paid · Checked 30 Dec 2026*
+*Who: Management, Ops Head, Pricing — and a Team Lead, with every earning stripped · Figures from: One Engine read that judges every active listing at the price buyers actually paid · Checked 2 Jan 2027*
 
 1. **Every active listing is judged at its real selling price** — Not the price on the listing — the price buyers actually paid, after discounts and promotions.
 2. **Which of the three readings are you on?** — The page opens on Default ads. The three answer different questions and must never be mixed.
@@ -10175,6 +10175,9 @@ Every live listing judged three ways against the minimum profit: with no adverti
 **Who sees what**
 - Per-unit profit sits on every row for Management, Ops Head and Pricing. Only Management and the Ops Head get the decision buttons; everybody else can only flag a row for management.
 - A Team Lead works the desk too — which listings to revise, what to list them at, what sold, which supplier costs moved — but the Engine strips every earning before it sends the page, and the profit columns and the calculator come off the screen rather than filling with dashes.
+
+**Product history on every listing**
+- The button: Product history stands on every listing of every list here, the Profit & ads tab included, and on the Profitability page. It opens the whole history under the row (owner, 2 Jan 2027). It shows to those who may open Product history: Management, Ops Head, Advertising Manager and Team Lead.
 
 **Making the call on a row**
 - A listing with no cost on the Main Sheet, on its orders or on its hunt is judged on supplier 1’s AliExpress price now (28 December); before, it was the old price written inside the link. A product that is gone gives no cost.
@@ -10945,6 +10948,7 @@ Where the advertising is actually watched and acted on: what every account and e
 
 **Product history opens in place**
 - Where: On every page of the portal: a press on History, on Product history, or on a listing’s title opens its whole history under that row or card, on the same page (owner, 2 Jan 2027). A second press, or Close, shuts it.
+- Closed at the bottom: PPC rules, Week-to-week behaviour and Pattern changes are three drop-downs at the end of every history; a press on the arrow opens one.
 - What it holds: Everything the Product history page holds: every tab, day, price, advert and note. Own page in its corner opens it alone in a new tab, as does Ctrl and a press.
 
 **Working the board**
@@ -11615,6 +11619,7 @@ Every live listing on every account, in one searchable database.
 
 **Product history opens in place**
 - Where: On every page of the portal: a press on History, on Product history, or on a listing’s title opens its whole history under that row or card, on the same page (owner, 2 Jan 2027). A second press, or Close, shuts it.
+- Closed at the bottom: PPC rules, Week-to-week behaviour and Pattern changes are three drop-downs at the end of every history; a press on the arrow opens one.
 - What it holds: Everything the Product history page holds: every tab, day, price, advert and note. Own page in its corner opens it alone in a new tab, as does Ctrl and a press.
 
 **What to check on a listing here**

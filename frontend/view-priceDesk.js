@@ -289,6 +289,7 @@
          own New list price figure (the list price scaled by the ratio that clears both targets), on
          every row; a row already on target says its present price needs no change */
       prNewListLine(r) +
+      '<div style="margin:5px 0 3px">' + adtHistBtn(r.item_id) + '</div>' +
       '<div>' + (F(r, 'loss') ? '<span class="pr-tag bad">LOSING MONEY</span>' : '') +
       (r.sale ? '<span class="pr-tag sale" title="' + esc(prS(r.sale.name)) + '">sale ' + esc(prS(r.sale.discount) || prS(r.sale.type)) + '</span>' : '') +
       (r.cost_changes_30d ? '<span class="pr-tag ' + (r.cost_drift_30d > 0 ? 'warn' : 'mute') + '">cost moved ' + r.cost_changes_30d + '× in 30d' + (r.cost_changed_yesterday ? ' · yesterday too' : '') + '</span>' : '') +
@@ -545,7 +546,7 @@
         '<div class="h">' + prTag(PR_TIER, a.tier) + '<span class="t"><a href="https://www.ebay.co.uk/itm/' + esc(prS(a.item_id)) + '" target="_blank" rel="noopener noreferrer">' + esc(prS(a.title).slice(0, 80) || prS(a.item_id)) + '</a></span>' +
           '<span class="pr-sub"><a data-pr-open="' + esc(prS(a.item_id)) + '" class="mono" style="color:var(--gold-a);cursor:pointer">' + esc(prS(a.item_id)) + '</a> · ' + esc(prS(a.account)) + (a.supplier ? ' · ' + prSupHtml(a.supplier) : '') + ' · seen ' + prWhen(a.alerted_at) + '</span>' +
           (a.changed_yesterday || a.changes_30d > 1 ? '<span class="pr-tag warn">moved ' + a.changes_30d + '× in 30 days' + (a.changed_yesterday ? ' · yesterday too' : '') + (a.changed_today ? ' · and today' : '') + '</span>' : '') +
-          (r ? prTag(PR_SEG, r.n_segment) : '') + '</div>' +
+          (r ? prTag(PR_SEG, r.n_segment) : '') + adtHistBtn(a.item_id) + '</div>' +
         '<div class="nums"><span>cost <span class="pr-neg">' + prM(a.old_cost) + ' → ' + prM(a.new_cost) + '</span> (' + prP(a.delta) + ')</span>' +
           (a.paid !== null ? '<span>buyers pay ' + prM(a.paid) + '</span>' : '') +
           (a.before !== null ? '<span>neutral profit a unit ' + prM(a.before) + ' → <span class="' + prTone(a.after) + '">' + prM(a.after) + '</span>' + (a.target !== null ? ' (target ' + prM(a.target) + ')' : '') + '</span>' : '') +
@@ -589,7 +590,7 @@
       prHead(PR_DEC_COLS, ['at', 'listing', 'verdict', 'price_now', 'price_target', 'note', 'by', 'task'], PR.decSort, PR.decDir, 'pr-dcol') + '</tr></thead><tbody>';
     prSortRows(decs, PR_DEC_COLS, PR.decSort, PR.decDir).forEach(function (x) {
       var r = prRow(x.item_id);
-      h += '<tr><td class="l">' + prWhen(x.at) + '</td><td class="l w" style="max-width:300px"><a data-pr-open="' + esc(prS(x.item_id)) + '" class="mono" style="color:var(--gold-a);cursor:pointer">' + esc(prS(x.item_id)) + '</a> · ' + esc(prS(x.account)) + (r ? '<div class="pr-sub">' + esc(prS(r.title).slice(0, 70)) + '</div>' : '') + '</td>' +
+      h += '<tr><td class="l">' + prWhen(x.at) + '</td><td class="l w" style="max-width:300px"><a data-pr-open="' + esc(prS(x.item_id)) + '" class="mono" style="color:var(--gold-a);cursor:pointer">' + esc(prS(x.item_id)) + '</a> · ' + esc(prS(x.account)) + (r ? '<div class="pr-sub">' + esc(prS(r.title).slice(0, 70)) + '</div>' : '') + '<div style="margin-top:4px">' + adtHistBtn(x.item_id) + '</div></td>' +
         '<td class="l"><span class="pr-tag ' + (x.verdict === 'end' ? 'bad' : x.verdict === 'revise' ? 'gold' : x.verdict === 'flag' ? 'warn' : 'mute') + '">' + esc(prS(x.verdict)) + '</span>' + (x.segment ? '<div class="pr-sub">' + esc((PR_SEG[x.segment] || [x.segment])[0]) + '</div>' : '') + '</td>' +
         '<td>' + prM(x.price_now) + '</td><td>' + prM(x.price_target) + '</td><td class="l w" style="max-width:320px">' + esc(prS(x.note)) + '</td><td class="l">' + esc(prS(x.by_email).split('@')[0]) + '</td><td class="l mono">' + esc(prS(x.task_id)) + '</td></tr>';
     });
@@ -733,7 +734,7 @@
     var r = prDetailRow();
     var h = '<div class="pr-det"><div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap">' +
       (it.image ? '<img src="' + esc(prS(it.image)).replace(/"/g, '&quot;') + '" alt="" style="width:72px;height:72px;border-radius:10px;object-fit:cover">' : '') +
-      '<div style="flex:1;min-width:240px"><h2><a href="https://www.ebay.co.uk/itm/' + esc(prS(it.item_id)) + '" target="_blank" rel="noopener noreferrer">' + esc(prS(it.title) || prS(it.item_id)) + '</a></h2>' +
+      '<div style="flex:1;min-width:240px"><h2><a href="https://www.ebay.co.uk/itm/' + esc(prS(it.item_id)) + '" target="_blank" rel="noopener noreferrer">' + esc(prS(it.title) || prS(it.item_id)) + '</a></h2>' + '<div style="margin:4px 0">' + adtHistBtn(it.item_id) + '</div>' +
       '<div class="pr-sub"><span class="mono">' + esc(prS(it.item_id)) + '</span> · ' + esc(prS(it.account)) + ' · ' + esc(prS(it.status)) + (it.supplier ? ' · supplier <b>' + prSupHtml(it.supplier) + '</b>' : ' · no supplier named on the Main Sheet') +
       ' · ' + esc(prS(b.name)) + ' ' + prN(b.rate) + '%' + (b.source === 'unmatched' || b.source === 'none' ? ' (assumed — no category known)' : b.source === 'sheet' ? ' (Main Sheet)' : '') +
       (it.category_path ? ' · ' + esc(prS(it.category_path).slice(0, 80)) : '') +

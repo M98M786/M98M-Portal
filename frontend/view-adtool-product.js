@@ -28,7 +28,7 @@
      because that is what he asked for. It travels to the engine on every open and the engine's memo
      key carries it, so switching window is a normal request and not a page of its own. The window is
      deliberately NOT stashed anywhere: this page keeps nothing between tabs (see the note above). */
-  var AT = { item: '', data: null, tab: 'week', dmode: 'day', pattern: { kind: 'all' }, echarts: null, charts: [] };
+  var AT = { item: '', data: null, tab: 'week', dmode: 'day', pattern: { kind: 'all' }, echarts: null, charts: [], fold: {} };
   /* 10 Nov (owner): pinned into Husnain's portal. A Team Lead may read one listing's history —
      spend, clicks, orders, units, the campaign events — with every earning stripped by the engine
      (it sets spend_only, and keys its own cache bucket so an Advertising Manager's answer, which
@@ -51,6 +51,7 @@
     '.at-chip a{color:inherit;text-decoration:none}.at-chip a:hover{color:var(--gold-a)}' +
     '.at-chip a[target]{color:var(--text-3);font-weight:800}' +
     '.at-panel{background:var(--panel);border:1px solid var(--gold-line);border-radius:14px;padding:14px 16px;margin-bottom:12px}' +
+    '.at-fold{padding:0}.at-fold>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:13px 16px;cursor:pointer}.at-fold>summary::-webkit-details-marker{display:none}.at-fold>summary h3{margin:0}.at-fold>summary:hover h3{color:var(--gold-a)}.at-fold[open]>summary{border-bottom:1px solid var(--gold-line)}.at-fold[open]>summary .ph-c{transform:rotate(180deg)}.at-fold>div{padding:12px 16px 14px;overflow-x:auto}' +
     '.at-panel h3{margin:0 0 4px;font-size:15px;font-weight:800}' +
     '.at-panel .at-sub{font-size:12px;color:var(--text-2);margin:0 0 10px}' +
     '.at-src{display:inline-block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);border:1px solid var(--gold-line);border-radius:6px;padding:1px 6px;margin-left:8px;vertical-align:middle;font-weight:800}' +
@@ -619,13 +620,18 @@
         C.map(function (c) { var st = c.funding === 'COST_PER_SALE' ? (c.ad_status === 'ARCHIVED' ? 'archived' : 'exists (live)') : (c.ad_status || 'unknown'); return '<tr><td>' + adtCampaignLink(c.campaign_id || c.id, c.name) + '</td><td>' + esc(c.funding === 'COST_PER_CLICK' ? 'CPC (Advanced)' : c.funding === 'COST_PER_SALE' ? 'Cost per sale' : c.funding || '?') + '</td><td>' + esc(c.status || '?') + '</td><td>' + adStateCell(c, st, null) + '</td><td class="r">' + esc(c.bid ? c.bid + '%' : '—') + '</td><td class="r">' + (c.budget != null ? gbp(c.budget, 0) : '—') + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="at-empty">Not in any campaign we know about.</div>')) + '</div>';
     return h;
   }
+  /* 2 Jan 2027 (owner): "wrap these three up at the bottom, a drop-down box with an arrow, open them only if we want to look":
+     PPC rules, Week-to-week behaviour and Pattern changes. Closed until pressed; the five-minute reading keeps what was opened. */
+  function fold(key, title, inner, id) {
+    return '<details class="at-panel at-fold" data-fold="' + key + '"' + (id ? ' id="' + id + '"' : '') + (AT.fold[key] ? ' open' : '') + '><summary><i class="ph-c">\u25be</i><h3>' + title + '</h3></summary><div>' + inner + '</div></details>';
+  }
   /* 20 Dec (owner, PPC Final Rules, Rule 19): per-item history — every stop, revision, fresh \u00a35 and move
      under the rules, with the stage the listing is in now. Drawn only where the engine answers with it. */
   function ppcPanel(D) {
     var P = D && D.ppc;
     if (!P || typeof P !== 'object') return '';
     var row = P.row, hist = P.history || [], revs = P.revisions || [];
-    var h = '<div class="at-panel" id="atPpcPanel"><h3>PPC rules' + src('PPC rules', 'the rules\u2019 own history') + '</h3>';
+    var wrap = function (x) { return fold('ppc', 'PPC rules' + src('PPC rules', 'the rules\u2019 own history'), x, 'atPpcPanel'); }, h = '';
     h += '<div class="at-sub">' + (row && row.label
       ? 'Now: <b>' + esc(String(row.label)) + '</b>' + (row.reason ? ' \u00b7 ' + esc(String(row.reason)) : '') + (row.rev1_due ? ' \u00b7 first revision due ' + esc(String(row.rev1_due)) + ' UK' : '') + (row.rev2_due ? ' \u00b7 second ' + esc(String(row.rev2_due)) + ' UK' : '')
       : 'This listing is not under the rules\u2019 own clock (it is judged as an all-day or peak-list item when those rules are on).') + '</div>';
@@ -634,12 +640,12 @@
     if (revs.length) {
       h += '<div class="at-sub" style="margin-top:6px">Revisions: ' + revs.map(function (r) { return esc(String(r.stage)) + ' ' + (r.back_at ? 'back ' + esc(String(r.back_at).slice(0, 16)) + (r.back_by ? ' by ' + esc(String(r.back_by)) : '') : 'handed over ' + esc(String(r.handed_at || '').slice(0, 16)) + ' (' + esc(String(r.status || '')) + ')') + (r.campaign_id ? ' \u00b7 SQR campaign ' + esc(String(r.campaign_id)) : ''); }).join('; ') + '</div>';
     }
-    if (!hist.length) return h + '<div class="at-sub" style="margin-top:6px">No stop, revision, fresh \u00a35 or move under the rules yet.</div></div>';
+    if (!hist.length) return wrap(h + '<div class="at-sub" style="margin-top:6px">No stop, revision, fresh \u00a35 or move under the rules yet.</div>');
     h += '<div style="overflow-x:auto;margin-top:8px"><table class="at-tbl"><thead><tr><th>When (UTC)</th><th>Rule</th><th>What</th><th>Reason</th><th>Sent</th></tr></thead><tbody>' +
       hist.map(function (e) {
         return '<tr><td>' + esc(String(e.at || '').slice(0, 16)) + '</td><td>' + esc(String(e.rule || '')) + (e.session ? ' \u00b7 ' + esc(String(e.session)) : '') + '</td><td>' + esc(String(e.event || '')) + '</td><td>' + esc(String(e.reason || '')) + '</td><td>' + (Number(e.sent) ? 'sent' : esc(String(e.mode || '\u2014'))) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
-    return h + '</div>';
+    return wrap(h);
   }
   function draw() {
     var D = AT.data, H = D.header, K = D.kpis || {};
@@ -738,7 +744,6 @@
           (pc + pf > 0 ? '<div class="at-src" style="margin:2px 0 0" title="' + pc + ' without a cost, ' + pf + ' without fees">' + (pc + pf) + ' order' + (pc + pf === 1 ? '' : 's') + ' not costed yet</div>' : '') + '</td>') + '</tr>';
       }).join('') + '</tbody></table></div></div>';
     h += wherePanel(D);
-    h += ppcPanel(D);
     /* yesterday hour by hour + all-time daily. "Yesterday's behaviour" had the 28-day time slots
        beside it; the slots are one of the four pattern blocks and have gone down to the window
        selector with the other three, so the 24-hour chart has the width to itself. */
@@ -761,11 +766,19 @@
     h += heatPanel(P);
     /* notes, decision, actions */
     if (D.profile && D.profile.descriptors) { var ds = D.profile.descriptors; h += '<div class="at-panel"><h3>How this listing behaves' + src('profiles · ' + (ds.day || ''), 'listing patterns · ' + (ds.day || '')) + '</h3><div class="at-sub">Last 28 days unless stated.</div><div class="at-kpis">' + [['Weekday effect', esc(ds.weekday_best) + ' best · ' + esc(ds.weekday_worst) + ' worst', (ds.weekday_ratio != null ? 'best day is ' + ds.weekday_ratio + '× the worst · ' : '') + esc(ds.weekday_label || '')], ['Busiest time of day', SLOTS[ds.top_slot] || '—', Math.round((ds.top_slot_share || 0) * 100) + '% of its sales land there'], ['Day-to-day swing', ds.volatility_cv28 == null ? '—' : String(ds.volatility_cv28), 'no sale on ' + Math.round((ds.intermittency28 || 0) * 100) + '% of days. 0 is flat, above 1 is very uneven'], ['Ad dependence', ds.ad_dependence28 == null ? '—' : Math.round(ds.ad_dependence28 * 100) + '%', 'units from ads ÷ all units'], ['Extra units per £1 of spend', ds.spend_elasticity == null ? 'not enough spend levels' : String(ds.spend_elasticity), ds.elasticity_levels + ' spend level' + (ds.elasticity_levels === 1 ? '' : 's') + ' seen']].map(function (x) { return '<div class="at-kpi"><div class="k">' + x[0] + '</div><div class="v" style="font-size:15px">' + x[1] + '</div><div class="d">' + x[2] + '</div></div>'; }).join('') + '</div>' + (D.profile.regime && D.profile.regime.regime_change ? '<div class="at-note">Pattern changed: ' + esc(D.profile.regime.note) + '</div>' : '') + '</div>'; }
+    h += '<div class="at-grid2">' +
+      '<div class="at-panel"><h3>Behaviour notes' + (D.narrative ? src('narrative', D.narrative.model === 'template' ? 'written from the numbers' : 'model, validated') : '') + '</h3><div class="at-note" id="atNarr">' + (D.narrative ? esc(D.narrative.text) + (D.narrative.validated ? '' : ' <b>(a figure in this text is not in the numbers behind it, so it is held back)</b>') : (atSpendOnly() ? 'Behaviour notes are written from this listing\u2019s earnings, so they are not shown on this portal.' : 'No notes yet. <a href="#" id="atNarrGo">Write some from the numbers</a>.')) + '</div>' +
+      '<h3 style="margin-top:12px">Today\'s decision</h3><div class="at-note">' + (D.decision ? '<b>' + esc(D.decision.decision) + '</b> · ' + esc(D.decision.confidence) + ' · ' + esc(D.decision.action) + '<div class="at-sub" style="margin:4px 0 0">' + esc(D.decision.why) + '</div><div class="at-sub" style="margin:2px 0 0">' + esc(D.decision.day) + ' ' + esc(D.decision.batch) + ' batch · expected gain ' + pm(D.decision.expected_value) + (D.decision.outcome_score != null ? ' · scored ' + (D.decision.outcome_score ? 'right' : 'wrong') + (Number(D.decision.outcome_provisional) === 1 ? ' (not final: some orders are not costed yet, so it will be scored again)' : '') : '') + ' · a suggestion only, nothing sent to eBay</div>' : 'No suggestion for this listing yet.') + '</div></div>' +
+      '<div class="at-panel at-actions"><h3>Action log</h3><div class="at-sub">What the team did with this listing, with dates. Notes only. Nothing here reaches eBay.</div>' +
+      '<ul class="at-list" id="atActs">' + (D.actions.length ? D.actions.map(function (a) { return '<li>' + esc(a.note) + '<div class="m">' + esc(a.type) + ' · ' + esc(a.by_email) + ' · ' + esc(String(a.at).slice(0, 16)) + '</div></li>'; }).join('') : '<li class="at-empty">No actions logged yet.</li>') + '</ul>' +
+      '<textarea id="atNote" placeholder="Add a note (what was changed, where, why)"></textarea><button class="at-btn" id="atNoteBtn">Log note</button></div></div>';
+    /* the three drop-downs, last on the page */
+    h += ppcPanel(D);
     /* Phase 4: week-to-week behaviour — the descriptors that moved week over week, with the reading
        and the recommended action (owner: "Make Behaviour Descriptors much larger and week-to-week:
        what changed, why, what to fix, what action, improving or declining"). */
     if (D.weeks_behaviour && D.weeks_behaviour.length) {
-      h += '<div class="at-panel"><h3>Week-to-week behaviour' + src('week behaviour') + '</h3>' +
+      h += fold('weeks', 'Week-to-week behaviour' + src('week behaviour'),
         '<div class="at-sub">Each week against the one before: what moved, the likely reason, and what to do. Improving weeks are gold, declining weeks are red.</div>' +
         '<table class="at-tbl"><thead><tr><th>Week</th><th>Trend</th><th>What changed</th><th>Reading &amp; action</th></tr></thead><tbody>' +
         D.weeks_behaviour.slice().reverse().map(function (wb) {
@@ -774,31 +787,24 @@
             return '<div>' + esc(descLabel(c.descriptor)) + ' <span class="at-src">' + descVal(c.descriptor, c.from) + ' ' + arrow + ' ' + descVal(c.descriptor, c.to) + '</span></div>';
           }).join('');
           return '<tr><td>' + esc(wb.iso_week || '') + '</td><td>' + trendTag(wb.label) + '</td><td>' + (ch || '<span class="at-empty">no real change</span>') + '</td><td>' + esc(wb.sentence || '') + '</td></tr>';
-        }).join('') + '</tbody></table></div>';
+        }).join('') + '</tbody></table>');
     }
     /* §7: pattern changes — the regime history, what moved and when. The rows come from adtool_regimes, the
        same detections A17 fires on, so the page and the alert can never tell different stories. */
     var rg = D.profile && D.profile.regime, rh = (D.profile && D.profile.regime_history) || [];
-    h += '<div class="at-panel"><h3>Pattern changes' + src('regimes', 'pattern changes') + '</h3>'
-      + '<div class="at-sub">' + (rg && rg.regime_change ? 'Today this listing\'s pattern has moved away from its own recent weeks.'
+    h += fold('pattern', 'Pattern changes' + src('regimes', 'pattern changes'),
+      '<div class="at-sub">' + (rg && rg.regime_change ? 'Today this listing\'s pattern has moved away from its own recent weeks.'
           : rg && rg.reason ? 'Nothing found today. ' + esc(rg.reason) + '.'
           : 'Nothing found today.') + '</div>'
       + (rh.length
           ? '<table class="at-tbl"><thead><tr><th>Detected</th><th>What</th><th>What moved</th></tr></thead><tbody>'
             + rh.map(function (r) { return '<tr><td>' + esc(r.detected_day) + '</td><td>' + esc(r.kind) + '</td><td>' + esc(r.note || '') + '</td></tr>'; }).join('')
             + '</tbody></table>'
-          : '<div class="at-empty">No pattern change for this listing yet. We need enough orders on both sides of the comparison before we can tell.</div>')
-      + '</div>';
-
-    h += '<div class="at-grid2">' +
-      '<div class="at-panel"><h3>Behaviour notes' + (D.narrative ? src('narrative', D.narrative.model === 'template' ? 'written from the numbers' : 'model, validated') : '') + '</h3><div class="at-note" id="atNarr">' + (D.narrative ? esc(D.narrative.text) + (D.narrative.validated ? '' : ' <b>(a figure in this text is not in the numbers behind it, so it is held back)</b>') : (atSpendOnly() ? 'Behaviour notes are written from this listing\u2019s earnings, so they are not shown on this portal.' : 'No notes yet. <a href="#" id="atNarrGo">Write some from the numbers</a>.')) + '</div>' +
-      '<h3 style="margin-top:12px">Today\'s decision</h3><div class="at-note">' + (D.decision ? '<b>' + esc(D.decision.decision) + '</b> · ' + esc(D.decision.confidence) + ' · ' + esc(D.decision.action) + '<div class="at-sub" style="margin:4px 0 0">' + esc(D.decision.why) + '</div><div class="at-sub" style="margin:2px 0 0">' + esc(D.decision.day) + ' ' + esc(D.decision.batch) + ' batch · expected gain ' + pm(D.decision.expected_value) + (D.decision.outcome_score != null ? ' · scored ' + (D.decision.outcome_score ? 'right' : 'wrong') + (Number(D.decision.outcome_provisional) === 1 ? ' (not final: some orders are not costed yet, so it will be scored again)' : '') : '') + ' · a suggestion only, nothing sent to eBay</div>' : 'No suggestion for this listing yet.') + '</div></div>' +
-      '<div class="at-panel at-actions"><h3>Action log</h3><div class="at-sub">What the team did with this listing, with dates. Notes only. Nothing here reaches eBay.</div>' +
-      '<ul class="at-list" id="atActs">' + (D.actions.length ? D.actions.map(function (a) { return '<li>' + esc(a.note) + '<div class="m">' + esc(a.type) + ' · ' + esc(a.by_email) + ' · ' + esc(String(a.at).slice(0, 16)) + '</div></li>'; }).join('') : '<li class="at-empty">No actions logged yet.</li>') + '</ul>' +
-      '<textarea id="atNote" placeholder="Add a note (what was changed, where, why)"></textarea><button class="at-btn" id="atNoteBtn">Log note</button></div></div>';
+          : '<div class="at-empty">No pattern change for this listing yet. We need enough orders on both sides of the comparison before we can tell.</div>'));
     h += '<div class="at-note" style="margin-top:4px">Computed ' + esc(String(D.computed_at).slice(11, 19)) + ' UTC · ' + esc(D.source) + ' · ' + D.sample_size + ' listing-days of data · answered in ' + AT.ms + ' ms' + workedOut(D) + '</div>';
     $('atBody').innerHTML = h;
     if (window.MKT_BOX) { window.MKT_BOX.sync($('atBody')); }
+    $('atBody').querySelectorAll('.at-fold').forEach(function (d) { d.ontoggle = function () { AT.fold[d.getAttribute('data-fold')] = d.open; }; });
     var dtabs = ROOT().querySelectorAll('.at-dtabs button');
     for (var di = 0; di < dtabs.length; di++) dtabs[di].onclick = function () { AT.dmode = this.getAttribute('data-dmode') || 'day'; for (var dj = 0; dj < dtabs.length; dj++) dtabs[dj].classList.toggle('on', dtabs[dj] === this); drawDaily(); };
     var tabs = ROOT().querySelectorAll('.at-tabs:not(.at-dtabs) button');

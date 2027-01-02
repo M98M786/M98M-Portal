@@ -67,6 +67,11 @@ ok(api.pagCanSee(null) === false, 'nobody signed in must not see it');
   ok(!away.length && !arrow.length, 'no history link leaves the page: ' + away.concat(arrow).join(', '));
   const ph = rd(path.join(dir, 'view-adtool-product.js')), inner = ph.slice(ph.indexOf('function page(ROOT, BODY) {'), ph.indexOf("page(function () { return document.querySelector('.at-main'); }, 'atBody');"));
   ok(inner.length > 50000 && !/document\.(getElementById|querySelector)/.test(inner), 'a drawn history never looks outside its own element, so two can stand open');
+  /* the three the owner wrapped up: last on the page, closed until pressed (2 Jan 2027) */
+  const dr = ph.slice(ph.indexOf('  function draw() {')), at = ['at-grid2', 'h += ppcPanel(D)', "fold('weeks'", "fold('pattern'", '>Computed '].map(x => dr.indexOf(x));
+  ok(at.every((x, n) => x > 0 && (!n || x > at[n - 1])), 'PPC rules, Week-to-week behaviour, Pattern changes, in that order at the bottom: ' + at.join(','));
+  ok(/fold: \{\} \};/.test(ph) && /AT\.fold\[key\] \? ' open' : ''/.test(ph), 'the three start closed');
+  ok((rd(path.join(dir, 'view-priceDesk.js')).match(/adtHistBtn\(/g) || []).length === 4 && /adtHistBtn\(r\.item_id\)/.test(rd(path.join(dir, 'view-profitability.js'))), 'Price revision and Profitability carry the history button');
   ok(/document\.addEventListener\('click'[\s\S]{0,900}canSee\(VIEWS\.adtoolProduct\)[\s\S]{0,200}\}, true\);/.test(ph), 'one listener for the whole portal, and only for those who may open the page');
   /* both files run while the portal starts: one name that is not there stops the whole portal, which a syntax check does not see */
   for (const f of ['view-profitAds.js', 'view-adtool-product.js']) {

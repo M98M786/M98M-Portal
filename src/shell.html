@@ -2577,6 +2577,12 @@ function adtRoute(){
   return out;
 }
 window.adtRoute = adtRoute;
+/* 2 Jan 2027 (owner): a Product history button for a page that does not draw the shared product cell. The history opens under
+   the row, on the same page (view-adtool-product.js); nobody is shown a button for a history they may not open. */
+function adtHistBtn(id){
+  id = String(id == null ? '' : id).trim();
+  return /^\d{9,13}$/.test(id) && VIEWS.adtoolProduct && canSee(VIEWS.adtoolProduct) ? '<button type="button" class="minibtn adt-hist" data-ph="' + id + '">Product history <i class="ph-c">▾</i></button>' : '';
+}
 function adtProductCell(r, opts){
   r = r || {}; opts = opts || {};
   var id = String(r.item_id == null ? '' : r.item_id).trim(), img = safeUrl(r.image);
