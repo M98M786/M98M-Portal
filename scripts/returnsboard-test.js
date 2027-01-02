@@ -59,3 +59,16 @@ ok(A.rbDecide(c, { id: 2, choice: 'watch', at: '2026-11-20T10:00:00Z' }, { n: 9,
 ok(A.rbListing([{ k: 'material', t: 'x', n: 2 }], { title: 'Metal stand', specs: [['Material', 'ABS plastic']], desc: '<p>Nice</p>' })[0].title === 'Metal', 'our own listing is read for the same thing');
 if (fails.length) { console.log('FAIL (' + fails.length + ')'); fails.forEach(x => console.log('  - ' + x)); process.exit(1); }
 console.log('PASS returnsboard: chance, causes, the supplier rules, the seller\u2019s way in, folding, decisions');
+
+/* 2 Jan 2027: the page went live with its actions missing from the shell's list, so every call went to Apps Script
+   ("unknown action"). Every action the page asks for must stand there, and the ones that save must be writes. */
+{
+  const fs2 = require('fs'), path2 = require('path'), root2 = path2.join(__dirname, '..');
+  const shell = fs2.readFileSync(path2.join(root2, 'src', 'shell.html'), 'utf8');
+  const list = (n) => new Function('return [' + shell.match(new RegExp('var ' + n + ' = \\[([\\s\\S]*?)\\];'))[1] + ']')();
+  const acts = list('ENGINE_ACTIONS'), writes = list('ENGINE_WRITE_ACTIONS');
+  const asked = [...fs2.readFileSync(path2.join(root2, 'frontend', 'view-returnsBoard.js'), 'utf8').matchAll(/api\('(\w+)'/g)].map((m) => m[1]);
+  const gone = asked.filter((a) => !acts.includes(a)).concat(['returnsDecide', 'returnsFind', 'returnsUse'].filter((a) => !writes.includes(a)));
+  if (!asked.length || gone.length) { console.log('FAIL returnsboard: not on the shell lists: ' + gone.join(', ')); process.exit(1); }
+  console.log('PASS returnsboard: every action of the page stands on the shell lists');
+}
