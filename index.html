@@ -1140,7 +1140,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270102-0324';
+var BUILD = '20270102-0327';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -15111,6 +15111,8 @@ VIEW_CSS.push(
   VIEW_CSS.push(
     '.ph{box-sizing:border-box;margin:8px 0 12px;padding:12px 14px;border:1px solid var(--gold-a);border-radius:13px;background:linear-gradient(rgba(233,169,60,.05),rgba(233,169,60,.05)),var(--bg0);color:var(--text);font-size:13.5px;font-weight:400;line-height:1.5;text-align:left;white-space:normal;text-transform:none;letter-spacing:normal;cursor:default;min-width:0;overflow:hidden}' +
     '.ph-tr>td{padding:0 12px!important;background:transparent!important;border-top:0!important;text-align:left}.ph-tr>td>.ph{position:sticky;left:12px}' +
+    /* the host page's own table rules (right-aligned, never wrapped) must not reach the tables of the history */
+    '.ph .at-tbl th,.ph .at-tbl td{text-align:left;white-space:normal;padding:6px 8px;vertical-align:middle}.ph .at-tbl th.r,.ph .at-tbl td.r{text-align:right}' +
     '.ph-h{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-bottom:10px}.ph-h>b{font-size:14.5px;font-weight:800}.ph-h .ph-id{font-size:11.5px;color:var(--text-3)}.ph-h .ph-r{margin-left:auto;display:flex;gap:10px;align-items:center}.ph-h #atFresh{order:3;flex:0 0 100%}.ph-h #atFresh:empty{display:none}.ph-h a{font-size:11.5px;color:var(--text-3);text-decoration:none}.ph-h a:hover{color:var(--gold-a)}' +
     '.ph .at-panel:last-child{margin-bottom:0}.ph-c{display:inline-block;font-style:normal;font-size:1.35em;line-height:.7;transition:transform .18s ease}.ph-on .ph-c{transform:rotate(180deg)}a.ph-on,button.ph-on{color:var(--gold-a)!important}');
   var OPEN = [], SEQ = 0, LAST_TOP = 0, SEL = 'a[href^="#adtoolProduct/"],[data-ph]';
@@ -15144,7 +15146,8 @@ VIEW_CSS.push(
     var tb = h.el.closest('table'); if (!tb) { return; }
     box.style.width = '0px';
     var w = tb.offsetWidth, n = tb.parentElement;
-    while (n && n !== document.body) { if (/auto|scroll|hidden|clip/.test(getComputedStyle(n).overflowX)) { w = Math.min(w, n.clientWidth); break; } n = n.parentElement; }
+    /* a table may be wider than the card it stands in (Price revision): the box takes the narrowest width around it, never the table's own */
+    while (n && n !== document.body) { if (n.clientWidth) { w = Math.min(w, n.clientWidth); } if (/auto|scroll|hidden|clip/.test(getComputedStyle(n).overflowX)) { break; } n = n.parentElement; }
     box.style.width = Math.max(280, w - 26) + 'px';
   }
   function put(h, a) {
