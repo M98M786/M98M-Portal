@@ -5094,5 +5094,6 @@ message). No eBay call. The rest comes from salesBoard, trafficOne, adsOne, fund
 **What the old page said and the new one says otherwise.** The cases table listed 8, now every open one. "Advertised" counted every live listing; now live less those in no
 campaign. "Replies required" counted eBay's letters; now buyers whose message has no answer. A box of days no longer holds today's unfinished morning. The two ROAS figures
 have their own names.
+Two campaigns at once: counted after 90 minutes (dup_state, as the alert does); the younger ones stand apart, since a campaign being replaced shows in two for a while.
 **Files.** engine/worker.js, src/shell.html, frontend/view-zz-businessOne.js (new), view-overview.js (title only), view-kpis2.js and view-zz-salesBoard.js (one link each),
 view-instructions.js, scripts/bizone-test.js (new), adsone-test.js, profitads-test.js, trafficone-test.js, build outputs. Schema 2027-01-02.8. No cron.

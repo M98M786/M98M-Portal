@@ -37110,9 +37110,10 @@ async function boDesk(ctx, fresh) {
     loss: async () => (await all("SELECT f.item_id, f.account, f.profit, i.title, i.image FROM items_facts f JOIN items_api i ON i.item_id = f.item_id WHERE f.profit < 0 AND i.status = 'ACTIVE' ORDER BY f.profit LIMIT 200")).map(r => [String(r.item_id), String(r.account), round2(r.profit), String(r.title || ''), String(r.image || '')]),
     /* every click ad is paused from 00:01 to 07:01, so a listing with only a click ad would read as "no ad running" all night: the last reading of the day stands */
     ads: async () => {
-      const H = adtUkParts(Date.now()).hour, old = H < 8 ? await env.HOT.get('bo:noad', 'json') : null; if (old) return old;
-      const A = await metricAds(env), o = { at: new Date().toISOString(), night: H < 8 ? 1 : 0, all: A.split, by: A.by_account, none: (A.noneRows || []).map(r => [String(r.account), String(r.listing_id), String(r.title || '')]), multi: (A.multiRows || []).map(r => [String(r.account), String(r.listing_id), String(r.title || ''), (r.memberships || []).filter(m => m.live).map(m => String(m.name || '')).slice(0, 4).join(' and ')]) };
-      if (!(Number(A.split.active) > 0)) throw new Error('SAY: no live listings read'); if (H >= 8) await env.HOT.put('bo:noad', JSON.stringify(o), { expirationTtl: 172800 }).catch(() => {}); return o;
+      const H = adtUkParts(Date.now()).hour, old = H < 8 ? await env.HOT.get('bo:noad2', 'json') : null; if (old) return old;
+      const A = await metricAds(env), old90 = new Set((await all('SELECT account, listing_id FROM dup_state WHERE CAST(first_seen AS INTEGER) < ?1', Date.now() - DUP_CONFIRM_MS)).map(r => r.account + '|' + r.listing_id));   /* in two campaigns for 90 minutes: the same proof the alert asks for */
+      const o = { at: new Date().toISOString(), night: H < 8 ? 1 : 0, all: A.split, by: A.by_account, none: (A.noneRows || []).map(r => [String(r.account), String(r.listing_id), String(r.title || '')]), multi: (A.multiRows || []).map(r => [String(r.account), String(r.listing_id), String(r.title || ''), (r.memberships || []).filter(m => m.live).map(m => String(m.name || '')).slice(0, 4).join(' and '), old90.has(r.account + '|' + r.listing_id) ? 1 : 0]) };
+      if (!(Number(A.split.active) > 0)) throw new Error('SAY: no live listings read'); if (H >= 8) await env.HOT.put('bo:noad2', JSON.stringify(o), { expirationTtl: 172800 }).catch(() => {}); return o;
     },
     pulse: async () => { const m = await ROUTES.mgmtPulse.fn({}, ctx); return { waste: m.waste_n, letters: m.letters_open, listings: m.active_listings, zero: m.zero_sale_pending }; },
     /* eBay's own open orders against their sending date, every account: the same three readings metricDispatch makes, without its cut at 80 names */
@@ -37129,7 +37130,7 @@ async function boDesk(ctx, fresh) {
     if (out.bad.length) { const e = new Error('partial'); e.partial = out; throw e; } return out;
   };
   /* an answer with a hole in it goes out but is never kept */
-  try { return await portalKvMemo(env, 'bo:desk:v1:' + today, fresh ? 30000 : 240000, load, ctx.waitUntil); } catch (e) { if (e && e.partial) return e.partial; throw e; }
+  try { return await portalKvMemo(env, 'bo:desk:v2:' + today, fresh ? 30000 : 240000, load, ctx.waitUntil); } catch (e) { if (e && e.partial) return e.partial; throw e; }
 }
 let BO_SCHEMA_OK = false;
 async function ensureBizOneSchema(env) {

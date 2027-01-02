@@ -221,7 +221,7 @@
           ['Organic and promoted', 'Promoted is what eBay credits to each kind of ad, never more than the day\u2019s sales. Organic is the rest.'],
           ['The line a day must cross', 'The day\u2019s ad cost divided by what is left of each pound after fees, products, VAT and refunds over 30 days.'],
           ['Normal range', 'The 30-day average plus and minus 2.66 times the usual change from one day to the next. Eight days or more in a row on one side also count as a real change.'],
-          ['Two campaigns', 'A live listing with two or more running campaigns at this moment.'],
+          ['Two campaigns', 'A live listing in two or more running campaigns for over 90 minutes, the same proof the alert asks for. Younger ones stand apart, because a campaign being replaced shows in two for a short while.'],
           ['In no campaign', 'Click ads are paused 00:01 to 07:01, so until 08:00 the last daytime reading stands.'],
           ['\u00a31 of ads', 'Two figures, each with its name: sales from ads, and all sales.'] ] },
         { h: 'If something looks wrong', items: [
