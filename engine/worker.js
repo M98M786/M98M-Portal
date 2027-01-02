@@ -37260,8 +37260,8 @@ function boMove(status) {
    5 a buyer's cancellation the Engine answers by itself after midnight, 6 the team ticked it done on the customer service desk and eBay has not moved it since */
 function boCase(c, x, today) {
   const s = String(c.status || ''), m = boMove(s), a = String((x || {}).auto || ''); x = x || {}; if (!m) return 0;
-  if (x.done && x.done === s) return 6;
   if (m === 1 && (/ESCALAT/i.test(s) || (c.kind === 'CASE' && !/SELLER_/i.test(s)))) return 3;
+  if (x.done && x.done === s) return 6;
   if (x.paid) return 4;
   if (c.kind === 'CANCEL' && /REQUEST/i.test(s) && !(c.due && c.due < today) && (a ? !/REVIEW|FAILED|SHADOW/.test(a) : c.opened === today)) return 5;
   return m;
@@ -37273,8 +37273,8 @@ function boRead(kind, j) {
   const q = d.sellerResponseDue || {}, h = (((j.detail || {}).responseHistory) || []).filter(x => x.activity === 'SYSTEM_INITIATED_REFUND').pop();
   return { status, act: String(q.activityDue || ''), due: v(q.respondByDate) || v(d.respondByDate) || v(d.sellerResponseDueDate), buyer: n(d.buyerTotalRefund), seller: n(d.sellerTotalRefund), on: h ? v(h.creationDate) : '' };
 }
-/* the first real tracking number in a cell; an AliExpress order number typed there by mistake is none */
-function boTrk(v) { return String(v || '').split(/[\s,;\/]+/).find(x => x.length > 6 && /\d/.test(x) && !/^(?:3[01]|8[12])\d{14}$/.test(x)) || ''; }
+/* the first real tracking number in a cell. An AliExpress order number typed there by mistake is none, nor is a stand-in row of track_trace (BAD:, SHARED:) */
+function boTrk(v) { return /^(SHARED|BAD):/.test(String(v || '')) ? '' : String(v || '').split(/[\s,;\/]+/).find(x => x.length > 6 && /\d/.test(x) && !/^(?:3[01]|8[12])\d{14}$/.test(x)) || ''; }
 /* a month tab of an order book kept by hand -> [order, cost, has an AliExpress number, tracking, cancelled (yellow)]. It has two "Order number" columns: eBay's holds eBay's numbers */
 function boHandRows(r) {
   const H = ((r && r.headers) || []).map(h => String(h || '').replace(/\s+/g, ' ').trim().toUpperCase()), R = ((r && r.rows) || []).map(x => ({ c: (x.cells || []).map(v => String(v == null ? '' : v).trim()), y: String(x._bg || '').toLowerCase() === '#ffff00' }));
@@ -37314,11 +37314,15 @@ function boWait(rows) {
   const nw = {}; for (const c of rows || []) { const k = c.account + '|' + String(c.buyer || '').toLowerCase() + '|' + c.item_id; if (!nw[k] || String(c.at) > String(nw[k].at)) nw[k] = c; }
   return Object.values(nw).filter(c => !c.sent_at && !Number(c.done) && !(c.ignored_at && Number(c.hist_n || 0) <= Number(c.ignored_n || 0)) && !Number(c.team)).sort((a, b) => String(a.at) < String(b.at) ? -1 : 1);
 }
-/* why a live listing has no ad running. off = meant to be so; night = last read while every click ad sleeps, which proves nothing. m = its campaigns that have not ended {run, ad, night} */
+/* why a live listing has no ad running. off = meant to be so; rule = the rules hold it for now and bring it back by themselves; night = last read while its click ad
+   sleeps, which proves nothing; the rest wants a look. m = its campaigns that have not ended {run, ad, night}; x = what else is known: black, qty, apv, stage, hold, hours,
+   out (outside its set hours now), today (a rule stopped it today), who (who made the last change: hand, ppc, peak) */
 function boNone(m, x) {
   if (x.black) return ['off', 'kept out of click ads by hand']; if (x.qty === 0) return ['off', 'out of stock']; if (x.apv === 'disapproved') return ['off', 'not approved for click ads'];
-  const run = (m || []).filter(r => r.run); if (run.some(r => r.night)) return ['night', 'last read in the night pause, being read again'];
-  if (run.length) return ['paused', 'its click ad is paused']; if ((m || []).length) return ['camp', 'its campaign is paused'];
+  if (x.hold === 'off') return ['off', 'held off by a person']; if (x.stage === 'launch') return ['rule', 'a new listing, its first campaign is being built']; if (/^wait_rev/.test(x.stage || '')) return ['rule', 'waits for its revision'];
+  const run = (m || []).filter(r => r.run); if (run.length && x.out) return ['rule', 'runs only in its set hours, ' + x.hours]; if (run.length && x.today) return ['rule', 'stopped for today by a rule'];
+  if (run.length && x.who === 'hand') return ['off', 'paused by a person in the portal']; if (run.some(r => r.night)) return ['night', 'last read while its ad sleeps, being read again'];
+  if (run.length) return ['paused', x.stage === 'out' ? 'out of click ads: it spent its last £5 without an order' : x.stage === 'r13' ? 'stopped three days running' : 'its click ad is paused']; if ((m || []).length) return ['camp', 'its campaign is paused'];
   return x.apv === 'pending' ? ['wait', 'waits on the New item approval page'] : ['none', 'in no campaign'];
 }
 /* eBay's seller standards of one account -> [level, defects, late, cases without resolution, evaluated on]; a rate eBay did not send is null */
@@ -37437,7 +37441,7 @@ async function boCases(env, all, today) {
   const oi = {}, au = {}, dn = {}; o1.forEach(o => { oi[o.order_id] = o; }); auto.forEach(a => { au[a.k] = a; }); done.forEach(d => { dn[d.case_id] = d; });
   /* a case without an order number: the buyer's own order of that item, when there is only one before the case was opened; with two it is not guessed */
   for (const c of L) { const q = c.order_id ? [] : o2.filter(x => x.account === c.account && lc(x.buyer) === lc(c.buyer) && String(x.item_id) === String(c.item_id) && String(x.created_at) <= String(c.opened_at)), o = c.order_id ? oi[c.order_id] : q.length === 1 ? q[0] : null; c.o = o || null; c.ord = String(c.order_id || (o && o.order_id) || ''); }
-  const tt = {}; for (const t of await rbIn(env, 'SELECT order_id, stage, delivered_at FROM track_trace WHERE order_id IN (#)', [...new Set(L.map(c => c.ord).filter(Boolean))])) { const x = tt[t.order_id]; if (!x || (t.delivered_at && !x.delivered_at)) tt[t.order_id] = t; }
+  const tt = {}; for (const t of await rbIn(env, "SELECT order_id, stage, delivered_at FROM track_trace WHERE substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR') AND order_id IN (#)", [...new Set(L.map(c => c.ord).filter(Boolean))])) { const x = tt[t.order_id]; if (!x || (t.delivered_at && !x.delivered_at)) tt[t.order_id] = t; }
   const judge = c => { const a = au[c.case_id], d = dn[c.case_id]; c.mv = boCase({ kind: c.kind, status: c.status, due: c.due ? ukDate(c.due) : '', opened: c.opened_at ? ukDate(c.opened_at) : '' }, { done: d && d.status, auto: a && a.status, paid: Number(c.sp) > 0 || (c.o && Number(c.o.refunded) > 0 && refundIsFull(c.o)) ? 1 : 0 }, today); };
   L.forEach(judge); const ask = L.filter(c => c.mv && c.mv !== 6).slice(0, 30), P = { RETURN: 'return/', CANCEL: 'cancellation/', CASE: 'casemanagement/' };
   for (let i = 0; i < ask.length; i += 10) await Promise.all(ask.slice(i, i + 10).map(async c => {
@@ -37458,9 +37462,12 @@ async function boNoAd(ctx, rows, today) {
     rbIn(env, 'SELECT item_id, status FROM adtool_ppc_approval WHERE item_id IN (#)', ids), rbIn(env, "SELECT item_id FROM adtool_cpc_blacklist WHERE COALESCE(removed_at, '') = '' AND item_id IN (#)", ids)]);
   /* the portal's own record of the last time a rule stopped the click ad */
   const ev = {}; for (const r of await rbIn(env, "SELECT item_id, day, reason, id FROM adtool_ppc_events WHERE event IN ('stop', 'out') AND sent = 1 AND item_id IN (#)", ids)) if (!ev[r.item_id] || Number(r.id) > Number(ev[r.item_id].id)) ev[r.item_id] = r;
+  /* what the rules hold, the set hours, and who changed the ad last */
+  const [sts, pk, lg] = await Promise.all([adtPpcStates(env, ids), rbIn(env, "SELECT item_id, hours, hold FROM adtool_peak_items WHERE COALESCE(removed_at, '') = '' AND item_id IN (#)", ids), rbIn(env, "SELECT item_id, decision_id, payload_json FROM adtool_apply_log WHERE id IN (SELECT MAX(id) FROM adtool_apply_log WHERE mode = 'live' AND op = 'status' AND item_id IN (#) GROUP BY item_id)", ids)]);
+  const H = {}, who = {}, hr = adtUkParts(Date.now()).hour, outAt = (i, h) => H[i] && H[i].r ? adtPpcSessionOf(H[i].r, h).session === '' : false; pk.forEach(r => { H[r.item_id] = { h: String(r.hours || ''), o: String(r.hold || ''), r: adPeakHoursParse(r.hours).ranges }; }); lg.forEach(r => { if (/"to":"PAUSED"/.test(String(r.payload_json))) who[r.item_id] = String(r.decision_id); });
   const m = {}, q = {}, a = {}, b = new Set(bl.map(r => String(r.item_id))); it.forEach(r => { if (r.qty != null) q[r.item_id] = Number(r.qty); }); ap.forEach(r => { a[r.item_id] = String(r.status); });
-  for (const r of ca) { const t = Math.max(ms(r.synced_at), ms(r.ads_synced_at)), u = t ? adtUkParts(t) : null, mn = u ? u.hour * 60 + u.minute : 0; (m[r.listing_id] = m[r.listing_id] || []).push({ run: /RUNNING|ENDING_SOON/.test(String(r.status)) ? 1 : 0, ad: String(r.ad_status || ''), night: !seen.has(String(r.listing_id)) && (!u || mn < 425) ? 1 : 0 }); }
-  const out = rows.map(r => { const i = String(r.listing_id), w = boNone(m[i], { black: b.has(i), qty: q[i], apv: a[i] }), e = w[0] === 'paused' ? ev[i] : null; return [String(r.account), i, String(r.title || ''), w[0], w[1], e ? String(e.day) : '', e ? String(e.reason || '').slice(0, 200) : '']; }), ng = out.filter(r => r[3] === 'night').slice(0, 5);
+  for (const r of ca) { const t = Math.max(ms(r.synced_at), ms(r.ads_synced_at)), u = t ? adtUkParts(t) : null, mn = u ? u.hour * 60 + u.minute : 0; (m[r.listing_id] = m[r.listing_id] || []).push({ run: /RUNNING|ENDING_SOON/.test(String(r.status)) ? 1 : 0, ad: String(r.ad_status || ''), night: !seen.has(String(r.listing_id)) && (!u || mn < 425 || outAt(r.listing_id, u.hour)) ? 1 : 0 }); }
+  const out = rows.map(r => { const i = String(r.listing_id), w = boNone(m[i], { black: b.has(i), qty: q[i], apv: a[i], stage: String((sts[i] || {}).stage || ''), hold: (H[i] || {}).o, hours: (H[i] || {}).h, out: outAt(i, hr), today: !!ev[i] && ev[i].day === today, who: who[i] }), e = w[0] === 'paused' ? ev[i] : null; return [String(r.account), i, String(r.title || ''), w[0], w[1], e ? String(e.day) : '', e ? String(e.reason || '').slice(0, 200) : '']; }), ng = out.filter(r => r[3] === 'night').slice(0, 5);
   if (ng.length && ctx.waitUntil) pagKeepAlive(ctx, (async () => { const got = []; await Promise.all(ng.map(async r => { try { if ((await adWatchReread(env, r[0], r[1], null)).ran) got.push(r[1]); } catch (e) { /* the next reading tries again */ } })); if (got.length) await env.HOT.put(seenK, JSON.stringify([...seen, ...got]), { expirationTtl: 90000 }); })());
   return out;
 }
@@ -37491,11 +37498,16 @@ async function boDesk(ctx, fresh) {
       const [L, st] = await Promise.all([truthOpenOrders(env, ''), openStamps(env)]), at = { LATE: 1, DUE: 2, AWAITING: 3 }, l = [], has = {}; if (!Object.keys(st || {}).length) throw new Error('SAY: no open orders read');
       for (const o of L) { const k = st[o.account] && o.open_seen_at === st[o.account] ? at[dispatchStateV2(o, Date.now())] : 0; if (k) l.push({ account: o.account, order_id: String(o.order_id || ''), sold: round2(o.sold), k, day: o.ship_by ? ukDate(o.ship_by) : '' }); }
       /* what the order books, the hand-kept book, the tracking record and the couriers know of each */
-      const ids = l.map(o => o.order_id).filter(Boolean), H = await boHand(ctx, adtAddDays(today, -40), today), [bk, tk, tt] = await Promise.all([rbIn(env, 'SELECT order_id, tracking, cancelled FROM order_book_rows WHERE order_id IN (#)', ids), rbIn(env, "SELECT order_id, tracking FROM trackings WHERE tracking != '' AND order_id IN (#)", ids), rbIn(env, 'SELECT order_id, tracking, stage, delivered_at FROM track_trace WHERE order_id IN (#)', ids)]);
+      const ids = l.map(o => o.order_id).filter(Boolean), H = await boHand(ctx, adtAddDays(today, -40), today), [bk, tk, tt] = await Promise.all([rbIn(env, 'SELECT order_id, tracking, cancelled FROM order_book_rows WHERE order_id IN (#)', ids), rbIn(env, "SELECT order_id, tracking FROM trackings WHERE tracking != '' AND order_id IN (#)", ids), rbIn(env, "SELECT order_id, tracking, stage, delivered_at FROM track_trace WHERE substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR') AND order_id IN (#)", ids)]);
       const X = i => has[i] = has[i] || { trk: '', stage: '', del: '', live: 0, c: 0 };
       for (const r of bk) { const x = X(r.order_id); if (Number(r.cancelled)) x.c = 1; else x.live = 1; x.trk = x.trk || (Number(r.cancelled) ? '' : boTrk(r.tracking)); } for (const r of tk) X(r.order_id).trk = X(r.order_id).trk || boTrk(r.tracking);
       for (const o of l) { const h = (H[o.account] || { map: {} }).map[o.order_id]; if (h && h[2]) X(o.order_id).trk = h[2]; } for (const r of tt) { const x = X(r.order_id); if (!boTrk(r.tracking)) continue; x.trk = x.trk || boTrk(r.tracking); if (!x.stage || r.delivered_at) x.stage = String(r.stage || ''); if (r.delivered_at) x.del = ukDate(r.delivered_at); }
-      for (const i of Object.keys(has)) has[i].cx = has[i].c && !has[i].live ? 1 : 0; return boOpen(l, has);
+      for (const i of Object.keys(has)) has[i].cx = has[i].c && !has[i].live ? 1 : 0;
+      /* a parcel filed under another order is found by its number; one past its date is read from the courier at that moment (10 at most, 6 seconds) */
+      const no = l.filter(o => has[o.order_id] && has[o.order_id].trk && !has[o.order_id].del), by = {}; for (const r of await rbIn(env, 'SELECT tracking, stage, delivered_at FROM track_trace WHERE tracking IN (#)', [...new Set(no.map(o => has[o.order_id].trk.toUpperCase()))])) by[r.tracking] = r;
+      for (const o of no) { const x = has[o.order_id], r = by[x.trk.toUpperCase()]; if (r) { x.stage = String(r.stage || x.stage); if (r.delivered_at) x.del = ukDate(r.delivered_at); } }
+      const now = no.filter(o => o.k === 1 && !has[o.order_id].del).slice(0, 10); if (now.length) try { const T = await ttFetch(now.map(o => has[o.order_id].trk), 6000); for (const o of now) { const x = has[o.order_id], t = T[x.trk.toUpperCase()]; if (!t) continue; const c = ttClassify(t); if (c.stage && c.stage !== 'no_scan') x.stage = c.stage; if (c.delivered_at) x.del = ukDate(c.delivered_at); } } catch (e) { /* the courier did not answer: the line says sent, not delivered */ }
+      return boOpen(l, has);
     },
     /* when each source was last read to the end: { job: time }, for the "read at" beside a line */
     src: async () => Object.fromEntries((await all("SELECT job, last_ok FROM sync_state WHERE account = '' AND COALESCE(last_ok, '') != '' AND job IN ('csSync', 'csLiveWatch', 'orderSync', 'orderCostsFast', 'financeSync', 'adsItems', 'trackingTrace')")).map(r => [String(r.job), String(r.last_ok).replace(' ', 'T') + 'Z'])),

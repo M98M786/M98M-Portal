@@ -5136,6 +5136,8 @@ of all 66 open cases against eBay. Wrong, with its cause:
 5. "In no campaign" counted paused click ads, half of them last read inside the night pause. `boNone` gives each listing its reason; night readings are not counted and up
    to five at a time are read again with `adWatchReread`.
 6. Messages now follow the customer service page's own rule (`boWait` = `cxStatusOf`).
+   An ad outside its set hours, stopped for today, or waiting for its revision is "held by the rules for now", not a listing without an ad.
+   `track_trace` holds stand-in rows (`SHARED:`, `BAD:`) that are no tracking numbers: found on the live page, 30 orders would have been called sent.
 7. A book-cancelled order is not left to buy; an AliExpress order number in the tracking column is no tracking number; a part of the reading that fails is asked once more.
 **Page.** Marked lines leave at once into a closed box with Bring back; what eBay or the system holds stands in a second one; every opened line says where and when it was
 checked; estimated days are named with the reason; refunds paid in the chosen days are said; the foot lists every source with its last reading.
