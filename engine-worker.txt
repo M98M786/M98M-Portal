@@ -36249,7 +36249,7 @@ function rbSpare(a, f, v, t) {
   const c = rbChecks(row, v, t), same = /same photo|photo check/i.test(String(a.src || '')), like = same ? 0 : Number((String(a.src || '').match(/(\d+)%/) || [])[1]) || 0;
   /* the search's own notes on price and delivery are answered by the rules above; a note on pack size or stock stands */
   const no = /^rated|^charges|does not deliver/i.test(String(a.note || '')) ? '' : String(a.note || '');
-  return { p: String(a.pid), t: String(a.title || ''), same: same ? 1 : 0, like, no, price: Number(row.price) || 0, ship: Number(row.ship) || 0, kind: String(row.ship_kind || ''), img: String(row.img || ''), c, ok: c.ok && !no ? 1 : 0 };
+  return { p: String(a.pid), t: String(a.title || row.title || ''), on: a.on ? 1 : 0, same: same ? 1 : 0, like, no, price: Number(row.price) || 0, ship: Number(row.ship) || 0, kind: String(row.ship_kind || ''), img: String(row.img || ''), c, ok: c.ok && !no ? 1 : 0 };
 }
 /* the cheapest first among those that pass; then the ones only waiting for their reviews; then the ones a seller carries, the biggest store first */
 function rbSpares(l) {
@@ -36377,7 +36377,7 @@ async function rbCompute(env) {
   const key = id => String((I.items[id] || {}).title || '').trim() || String(id), cnt = {}, pids = {}, ids = {};
   for (const r of I.returns) { const k = key(r.item_id); cnt[k] = (cnt[k] || 0) + 1; }
   for (const o of I.orders) { const c = cnt[key(o.item_id)]; if (c >= RB_MIN) ids[o.item_id] = 1; if (c && o.pid) pids[o.pid] = (pids[o.pid] || 0) + o.n; }
-  I.alts = {}; for (const a of await rbIn(env, "SELECT * FROM supplier_alts WHERE pid != '0' AND page_exists != 0 AND item_id IN (#)", Object.keys(ids)).catch(() => [])) { (I.alts[a.item_id] = I.alts[a.item_id] || []).push(a); pids[a.pid] = pids[a.pid] || 0; }
+  I.alts = {}; for (const a of await rbAlts(env, Object.keys(ids))) { (I.alts[a.item_id] = I.alts[a.item_id] || []).push(a); pids[a.pid] = pids[a.pid] || 0; }
   await rbFacts(env, I, Object.keys(pids));
   const b = rbFold(I);
   const ordr = { clear: 0, watch: 1, done: 2, ok: 3 }; b.blank = [...new Set(b.P.filter(x => x.st !== 'few').sort((x, y) => ordr[x.st] - ordr[y.st]).flatMap(p => p.s.filter(s => s.live).map(s => s.p).concat(p.st === 'clear' || p.st === 'watch' ? p.spare.filter(x => !x.no && !x.c.rows.some(r => r[1] === 'n')).map(x => x.p) : [])))].filter(x => { const f = I.facts[x]; return !f || (Number(f.on_sale) && Number(f.ship_uk) !== 0 && !f.ship_kind); }).slice(0, 60);
@@ -36454,7 +36454,12 @@ async function rmLateCompute(env) {
   const F = rmFold('late', I), mk = {}; for (const m of marks) mk[String(m.title).trim()] = Number(m.n); for (const p of F.P) { p.b = per[p.key]; p.mk = mk[p.key] || 0; }
   return Object.assign(F, out, { from, today, at: new Date().toISOString(), ripe: C.ripe, weeks: Object.values(weeks).sort((a, c) => a[0] < c[0] ? -1 : 1), accounts: Object.values(acc).sort((a, b) => b.r / (b.n || 1) - a.r / (a.n || 1)), wdays, dist, avg: got ? Math.round(sum / got * 10) / 10 : 0, cut: rows.length >= 40000 ? 1 : 0, now: now.slice(0, 80) });
 }
-const RB_KV = 'rb:board:2', rbKv = view => view ? 'rb:' + view + ':2' : RB_KV, rbView = v => RM[String(v || '')] ? String(v) : '';
+/* the links already on file for these listings: what the searches filed, and links 1 to 3 themselves (a link nobody has bought from yet was not shown) */
+async function rbAlts(env, ids) {
+  const [a, b] = await Promise.all([rbIn(env, "SELECT * FROM supplier_alts WHERE pid != '0' AND page_exists != 0 AND item_id IN (#)", ids).catch(() => []), rbIn(env, "SELECT item_id, pid FROM supplier_links WHERE pid != '' AND pid != '0' AND item_id IN (#)", ids).catch(() => [])]), has = new Set(a.map(x => x.item_id + '|' + x.pid));
+  return a.concat(b.filter(x => !has.has(x.item_id + '|' + x.pid)).map(x => ({ item_id: x.item_id, pid: x.pid, src: 'already a link of our listing', title: '', note: '', page_exists: 1, on: 1 })));
+}
+const RB_KV = 'rb:board:3', rbKv = view => view ? 'rb:' + view + ':2' : RB_KV, rbView = v => RM[String(v || '')] ? String(v) : '';
 async function rbBase(env, later, fresh, view) {
   const K = rbKv(view), run = view === 'lost' ? rmLostCompute : view === 'late' ? rmLateCompute : rbCompute; if (fresh) { try { await env.HOT.delete(K); } catch (e) { /* computed again either way */ } }
   return memo('rbb:' + (view || '') + ':' + (fresh ? Date.now() : ''), 60000, () => portalKvMemo(env, K, 600000, () => run(env), later));
@@ -36475,7 +36480,7 @@ async function rbOverlay(env, B, one) {
 }
 /* the suppliers of one product again, after a search or a change, without waiting for the next round */
 async function rbSuppliers(env, p) {
-  const I = {}, alts = await rbIn(env, "SELECT * FROM supplier_alts WHERE pid != '0' AND page_exists != 0 AND item_id IN (#)", p.ids.slice(0, 90)), own = {}; for (const s of p.s) own[s.p] = 1;
+  const I = {}, alts = await rbAlts(env, p.ids.slice(0, 90)), own = {}; for (const s of p.s) own[s.p] = 1;
   await rbFacts(env, I, [...new Set(alts.map(a => a.pid))]);
   const sp = {}; for (const a of alts) if (!own[a.pid] && !sp[a.pid]) sp[a.pid] = rbSpare(a, I.facts[a.pid], I.reviews[a.pid], I.stores[(I.facts[a.pid] || {}).store_id]);
   return rbSpares(Object.values(sp));
@@ -53329,7 +53334,11 @@ const ROUTES = {
     auth: 'any', fn: async (p, ctx) => {
       if (!ctx.user.super && ctx.user.role !== 'Management') throw new AuthError('auth');
       const pids = [...new Set((Array.isArray(p.pids) ? p.pids : []).map(x => String(x).replace(/\D/g, '')).filter(Boolean))].slice(0, 12); if (!pids.length) throw new Error('SAY: which suppliers?');
-      const { p: x } = await rbProduct(ctx.env, ctx, p.key), n = await rbAdd(ctx.env, x, pids); try { await ctx.env.HOT.delete(RB_KV); } catch (e) { /* lapses */ }
+      const { p: x } = await rbProduct(ctx.env, ctx, p.key); let n = 0;
+      /* a look-alike that turned out to be another product is taken off again; only what this way filed, and never one already picked */
+      if (p.drop === true) for (const r of await ctx.env.DB.batch(x.ids.slice(0, 40).map(id => ctx.env.DB.prepare("DELETE FROM supplier_alts WHERE item_id = ?1 AND src = 'photo compared, looks alike' AND COALESCE(picked_at, '') = '' AND pid IN (" + pids.map((_, i) => '?' + (i + 2)).join(',') + ')').bind(id, ...pids)))) n += (r.meta && r.meta.changes) || 0;
+      else n = await rbAdd(ctx.env, x, pids);
+      try { await ctx.env.HOT.delete(RB_KV); } catch (e) { /* lapses */ }
       return { added: n, spare: await rbSuppliers(ctx.env, x) };
     },
   },

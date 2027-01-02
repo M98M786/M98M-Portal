@@ -1133,7 +1133,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270102-0215';
+var BUILD = '20270102-0219';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -54811,7 +54811,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     var use = p.s.filter(function (s) { return s.live && s.price > 0; })[0], dif = use && x.price > 0 ? Math.round((x.price + (x.kind === 'paid' ? x.ship || 0 : 0) - use.price) * 100) / 100 : null;
     var vs = (dif === null ? '' : dif === 0 ? 'Same cost as the one in use' : gbp(Math.abs(dif)) + (dif > 0 ? ' dearer' : ' cheaper') + ' than the one in use') + (p.price > 0 ? (dif === null ? 'We' : '. We') + ' sell at ' + gbp(p.price) + '.' : '');
     var open = good && (x.same || on);
-    return '<div class="' + (good ? 'g' : '') + '"><div style="display:flex;gap:10px;align-items:center;margin-bottom:8px">' + (x.img ? pic(p.img) + pic(x.img) : '') + '<span class="p" style="margin-left:auto">' + cost + '</span>' + ali(x.p) + '</div>' + (x.img ? '<div class="rb-note" style="margin:0 0 6px">Ours, then theirs</div>' : '') + '<div class="tt">' + esc(x.t) + '</div>' + (vs ? '<div class="tt">' + vs + '</div>' : '') + '<div style="margin:5px 0 3px"><span class="rb-vd ' + (good ? 'g' : x.no || x.c.res === 'n' ? 'w' : '') + '">' + esc(x.no || x.c.say) + '</span></div>' +
+    return '<div class="' + (good ? 'g' : '') + '"><div style="display:flex;gap:10px;align-items:center;margin-bottom:8px">' + (x.img ? pic(p.img) + pic(x.img) : '') + '<span class="p" style="margin-left:auto">' + cost + '</span>' + ali(x.p) + '</div>' + (x.img ? '<div class="rb-note" style="margin:0 0 6px">Ours, then theirs</div>' : '') + '<div class="tt">' + (x.on ? '<b>Already a link of our listing.</b> ' : '') + esc(x.t) + '</div>' + (vs ? '<div class="tt">' + vs + '</div>' : '') + '<div style="margin:5px 0 3px"><span class="rb-vd ' + (good ? 'g' : x.no || x.c.res === 'n' ? 'w' : '') + '">' + esc(x.no || x.c.say) + '</span></div>' +
       (x.c.why ? '<p class="rb-why">' + esc(x.c.why) + '</p>' : '') + (x.c.rows || []).map(tick).join('') + (x.c.seller || []).map(tick).join('') +
       tick(['Same product', x.same || on ? 'y' : 'u', x.same ? 'same photo' : on ? 'confirmed by you' : (x.like ? 'looks ' + x.like + '% alike, ' : '') + 'needs your eye']) +
       (can && good ? (x.same ? '' : '<label class="rb-tick"><input type="checkbox" data-rb-same="' + q(x.p) + '"' + (on ? ' checked' : '') + '>I compared the photos: it is the same product</label>') +
