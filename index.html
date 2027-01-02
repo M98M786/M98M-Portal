@@ -1140,7 +1140,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270102-0311';
+var BUILD = '20270102-0314';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -68160,6 +68160,8 @@ function saveSchedule() {
     const id = r.id, ch = r.dec && r.dec.choice === k ? '' : k; S.busy = id; S.msg = ''; keep(prods);
     api('salesDecide', { item_id: id, choice: ch, account: r.q[1], kept: r.k }).then(d => { Object.keys(S.I).forEach(x => { if (d.dec) { S.I[x].dec[id] = d.dec; } else { delete S.I[x].dec[id]; } }); }).catch(e => { S.msg = 'Not saved: ' + ((e && e.message) || 'no answer'); }).then(() => { S.busy = ''; if (el('li')) { keep(prods); } });
   }
+  /* the history opens full width under list and product, below what is on screen: bring it into view (view-adtool-product.js opens it) */
+  function hist(e) { const a = e.target.closest ? e.target.closest('a[href^="#adtoolProduct/"]') : null; if (a && !e.button && !a.closest('.ph') && !e.ctrlKey && !e.metaKey && !e.shiftKey) { setTimeout(() => { const x = document.querySelector('#sb_prod .ph'); if (x) { x.scrollIntoView({ block: 'start' }); } }, 60); } }
   function click(e) {
     const b = e.target.closest ? e.target.closest('button') : null; if (!b || b.disabled) { return; } const d = b.dataset, set = () => { S.n = 25; S.id = ''; S.br = ''; S.msg = ''; };
     if (d.again) { if (S.D) { S.err = ''; go(); } else { days({}); } }
@@ -68189,14 +68191,14 @@ function saveSchedule() {
         '<div class="sb" id="sb_root"><p class="sb-st" style="margin:10px 0 0!important">The green bars are the portal\u2019s own daily sum, for all eight accounts. The profit below is the order books\u2019 final figure, so the two can differ.</p><div class="sb-ctl"><div class="sb-bx" id="sb_pe"></div><div class="sb-own" id="sb_own" hidden><label>From <input class="sb-in" type="date" id="sb_of"></label><label>to <input class="sb-in" type="date" id="sb_ot"></label>' + btn('data-show="1"', 'Show') + '</div><div class="sb-bx" id="sb_ac"></div></div><p class="sb-st" id="sb_st">Adding up the order books\u2026</p>' +
         '<div id="sb_body" hidden><section class="sb-c sb-hero"><div><h2 id="sb_h1t"></h2><div class="sb-big" id="sb_big"></div><p class="sb-ch" id="sb_chg"></p><p class="sb-say" id="sb_why"></p><div class="sb-kp" id="sb_kp"></div><div class="sb-late" id="sb_late"></div></div><div><h2>Why profit changed</h2><p class="sb-sub" id="sb_brs"></p><div id="sb_bri"></div></div></section>' +
         '<section class="sb-c"><h2>Where every \u00a310 sold goes</h2><p class="sb-sub" id="sb_tes"></p><div id="sb_ten"></div></section>' +
-        '<section class="sb-c" id="sb_prod"><h2 id="sb_pt">Products</h2><p class="sb-sub" id="sb_ps"></p><div class="sb-pn" id="sb_pn"></div><div class="sb-fi"><div class="sb-bx" id="sb_fl"></div><input class="sb-in" id="sb_find" type="search" placeholder="Find a product" aria-label="Find a product"></div><div class="sb-work"><div><div class="sb-list" id="sb_li"></div></div><div id="sb_de"></div></div></section>' +
+        '<section class="sb-c" id="sb_prod"><h2 id="sb_pt">Products</h2><p class="sb-sub" id="sb_ps"></p><div class="sb-pn" id="sb_pn"></div><div class="sb-fi"><div class="sb-bx" id="sb_fl"></div><input class="sb-in" id="sb_find" type="search" placeholder="Find a product" aria-label="Find a product"></div><div class="sb-work" data-ph-after><div><div class="sb-list" id="sb_li"></div></div><div id="sb_de"></div></div></section>' +
         '<section class="sb-c"><div class="sb-row"><h2 id="sb_dt"></h2><div class="sb-bx" id="sb_gr">' + [['d', 'Days'], ['w', 'Weeks'], ['m', 'Months']].map(g => btn('data-g="' + g[0] + '"', g[1], S.g === g[0])).join('') + '</div></div><p class="sb-sub" id="sb_ds"></p><div id="sb_day"></div><div class="sb-lg" id="sb_dlg"></div></section>' +
         '<div class="sb-two"><section class="sb-c"><h2 id="sb_mt"></h2><p class="sb-sub">Profit kept, added up day by day through the month.</p><div id="sb_pace"></div></section>' + sec('nt', 'nsb', '<div id="sb_nos"></div><div class="sb-lg" id="sb_nlg"></div>') + '</div>' +
         '<section class="sb-c"><h2>Accounts</h2><p class="sb-sub">Press a name to see the whole page for that account.</p><div id="sb_at"></div><div class="sb-lg" id="sb_alg"></div></section>' +
         '<details><summary>How these figures are made</summary><ul><li>Money comes from the order books. A day that is not written yet is estimated from eBay\u2019s sales and that account\u2019s usual shares, and the line under the boxes counts those days.</li><li>Kept means after the supplier, every advert, eBay\u2019s fees, VAT and refunds.</li><li>A product\u2019s profit takes off all its ads in the period, also on days it sold nothing. It is matched to the order books, account by account.</li><li>\u201cFell most\u201d and \u201cGrew most\u201d start at \u00a310 for a month, \u00a35 for a week and \u00a32 for fewer days.</li><li><a href="#overview">Refund history is on the Business overview.</a></li></ul></details></div></div>';
     },
     init: function () {
-      const r = el('root'); if (!r) { return; } r.onclick = click; tips();
+      const r = el('root'); if (!r) { return; } r.onclick = click; r.addEventListener('mouseup', hist); tips();
       el('find').oninput = function () { S.q = this.value; S.n = 25; S.id = ''; if (S.D && S.I[key()]) { prods(); } };
       el('re').onclick = () => { S.I = {}; S.fresh = 1; put('st', 'Reading the order books again\u2026'); days({ fresh: 1 }); graph(); };
       let lw = 0; const ro = new ResizeObserver(() => { const w = r.clientWidth; if (w && w !== lw) { lw = w; charts(); } }); ro.observe(r);
