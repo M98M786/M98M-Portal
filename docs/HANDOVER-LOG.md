@@ -4991,6 +4991,7 @@ figures, every period, account, list and button, dark and light, 1260 and 390 wi
 **Files.** engine/worker.js, src/shell.html, frontend/view-zz-salesBoard.js (new), view-zz-sheetTruth.js, view-instructions.js,
 scripts/salesboard-test.js (new), build outputs. No cron.
 
+<<<<<<< HEAD
 ## 2027-01-02 06:30 UTC · WINDOWS · Sales analysis: the green bars are now the order books' profit
 
 **Owner's word.** Asked whether the graph's green bars should use the order books' final profit too: "Yes, match them".
@@ -4998,3 +4999,14 @@ scripts/salesboard-test.js (new), build outputs. No cron.
 before the first written book (July 2026), none for today. `M98M_BARS.mount` passes `cfg.profit`; only Sales analysis asks for it, so the Business
 overview and `sales_daily` are as they were. This replaces the "two profits on one page" note of the entry before.
 **Files.** engine/worker.js, frontend/view-overview.js, view-zz-salesBoard.js, view-instructions.js, scripts/salesboard-test.js, build outputs. No table, no cron.
+=======
+## 2027-01-02 03:50 UTC · WINDOWS · Product history: three sections folded at the bottom; the history button on Price revision and Profitability
+
+**Owner's word (2 Jan 2027).** PPC rules, Week-to-week behaviour and Pattern changes: bring the first down to the other two, wrap all three up as
+drop-downs with an arrow, wherever the history opens. "Add the history button to Price revision and Profitability too."
+**What was done.** `fold()` in view-adtool-product.js draws the three as closed `<details>`, last before the "Computed" line; `AT.fold` keeps an opened
+one open through the five-minute reading. `adtHistBtn(id)` in the shell is the button for pages without the shared product cell (empty for
+whoever may not open Product history, so the Pricing role sees none).
+**Files.** src/shell.html, frontend/view-adtool-product.js, view-priceDesk.js, view-profitability.js, view-instructions.js, scripts/adtool-test.js,
+scripts/profitads-test.js, build outputs. Engine unchanged.
+>>>>>>> origin/main
