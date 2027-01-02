@@ -258,46 +258,43 @@
           'The last block always tells you how up to date the rest is.' ] }
       ] },
 
-    { key: 'dashboard', label: 'Sales analysis', checked: '22 Dec 2026',
+    { key: 'dashboard', label: 'Sales analysis', checked: '2 Jan 2027',
       detail: [
-        { h: 'Judging a month on this page', rows: [
-          ['Margin', 'Actual profit over sold. Under 10% is the line the fleet has been fighting; 15%+ is a good month.'],
-          ['Ad waste', 'Spend that bought no order. It is <b>inside</b> All Ads incl VAT, so profit already carries it.'],
-          ['Ratio N/T', 'The sheet\u2019s own ad-to-profit line \u2014 the quickest read of whether advertising is paying.'],
-          ['Returns', 'Taken off at period level, so a bad return month moves actual profit without touching raw.'],
-          ['If a day looks impossible', 'It is the sheet\u2019s own number \u2014 fix it in the sheet; this screen computes nothing.'] ] },
-        { h: 'The workbook\u2019s own columns \u2014 never re-worded', rows: [
-          ['Sold', 'What the sheet recorded as sold.'],
-          ['ACTUAL PROFIT', 'After old returns.'],
-          ['AliExpress Cost', 'What was paid to the supplier.'],
-          ['All Ads incl VAT', 'Waste is inside this figure, not beside it.'],
-          ['RETURNS \u00b7 Margin', 'As the sheet computes them.'],
-          ['Raw Profit (T)', '0.8 \u00d7 (order earning \u2212 cost) per account per day.'],
-          ['Ratio N/T', 'The sheet\u2019s own ratio line, drawn against ad spend.'] ] },
-        { h: 'Why it can differ from the Business overview', items: [
-          'This page is <b>the sheets</b>; the Business overview is <b>the live Engine</b>.',
-          'On a closed day they match to the penny; on an open day some eBay fees have not landed.',
-          'The screen computes nothing of its own \u2014 if a figure is wrong here, it is wrong in the sheet.',
-          'A renamed figure would be a wrong figure, so the workbook\u2019s labels are printed exactly.'] },
-        { h: 'Before you decide', items: [
-          '<b>N/T is ad pounds for each pound of profit.</b> Under 1.00 profit outran the ads; over 1.00 the ads took more than the business kept.',
-          'Where a workbook\u2019s own report tile differs from its Monthly Sheet by more than \u00a35 or 1%, both figures are shown with a note; this page uses the Monthly Sheet.'] }
+        { h: 'The days and the accounts', rows: [
+          ['Yesterday, 3, 4, 5, 6, 7 and 30 days', 'End yesterday, and are set against the same number of days just before.'],
+          ['This week \u00b7 This month', 'From Monday, or from the 1st, to yesterday, against the same days of last week or last month. On a Monday and on the 1st the box rests until the first whole day is over.'],
+          ['Last week \u00b7 Last month', 'Whole, against the whole one before.'],
+          ['Own dates', 'Up to 124 days, against as many days before.'],
+          ['Accounts', 'The boxes move the whole page, the graph at the top too. Rabia Masood and Yaseen Bhai have no order book: their rows are estimates and stay out of the total.'] ] },
+        { h: 'How the money is counted', rows: [
+          ['Kept', 'The order book\u2019s own profit after the supplier, every advert, eBay\u2019s fees, VAT and refunds.'],
+          ['A day not in the book yet', 'Estimated from eBay\u2019s sales and that account\u2019s usual shares. The line under the boxes says how many account days are estimated.'],
+          ['A product', 'Its orders, less <b>all</b> its ads of the period, also on days it sold nothing. Each account is then fitted to its order book, by 0.8 to 1.25 at most; what is left over is said in words above the three figures.'],
+          ['Refunds still to come', 'The usual rate is read from sales 35 to 150 days old. What this period is short of it is shown as \u201cmay still come\u201d.'],
+          ['Ads on days with no sale', 'The day\u2019s advert total less what sits on the day\u2019s item rows. Only days whose book is written are counted.'] ] },
+        { h: 'The lists and the suggestion', rows: [
+          ['Losing money', 'Sold in the period and kept less than nothing.'],
+          ['Fell most \u00b7 Grew most \u00b7 Earning most', 'Start at \u00a310 for four weeks or more, \u00a35 for a week or more, \u00a32 for fewer days.'],
+          ['The gold outline', 'Raise the price when a rise of 5% or less stops the loss. Find a cheaper supplier when a sale earns under \u00a31.50 before ads. Else lower the ads. Under 3 sales: watch.'],
+          ['Raise the price by', 'The loss on a sale divided by 0.66, because about a third of a rise goes to eBay and VAT.'] ] }
       ],
-      what: 'The company ledger, account by account, built to the same standard as the Running Score sheet.',
-      who: 'Management, Ops Head, Advertising Manager, CS', source: 'The Sales Analysis sheets, mirrored every 15 minutes',
+      what: 'What the business kept, why it changed, and which products to act on, for any days and any account.',
+      who: 'Management; Ops Head without the product part', source: 'The order books (Sales Analysis sheets), mirrored every 15 minutes, and the advertising Engine for each product\u2019s ads',
       flow: [
-        { k: 'auto', t: 'Every 15 minutes the sheets are mirrored', d: 'The trigger fills the cache this screen reads.' },
-        { k: 'stop', t: 'The screen computes nothing of its own', d: 'What it shows is what the sheets say. If a figure looks wrong here, it is wrong in the sheet.' },
-        { k: 'auto', t: 'The workbook\u2019s own labels are used, never re-worded', d: 'Sold \u00b7 ACTUAL PROFIT (after old returns) \u00b7 AliExpress Cost \u00b7 All Ads incl VAT (waste inside) \u00b7 RETURNS \u00b7 Margin. A renamed figure would be a wrong figure.' },
-        { k: 'person', t: 'You read the KPI strip, then the ledger', d: 'Profit is drawn against ad spend with the N/T ratio line. The chips on the tiles narrow everything to one account.' }
+        { k: 'auto', t: 'The earnings graph stays at the top', d: 'Order earning, AliExpress cost and actual profit: one month of days, 52 weeks or 12 months. The owner\u2019s word, 2 January 2027.' },
+        { k: 'person', t: 'You press the days and the account', d: 'The profit kept, the change against the days before, and the steps between the two. Press a step to see which account caused it.' },
+        { k: 'person', t: 'You open a product that lost money', d: 'One sale is broken into price, costs, ads and refunds, with what would stop the loss, and its Product history opens under it.' },
+        { k: 'person', t: 'You press a choice', d: 'Raise the price, find a cheaper supplier, lower the ads, stop selling, or watch. <b>It is saved and nothing else: nothing on eBay changes.</b> Press it again to take it off.' },
+        { k: 'auto', t: 'The choice is measured', d: 'Profit of the 30 days before against the days since, up to 30. No verdict before a week has passed. My decisions keeps them all.' }
       ],
       bullets: [
-        { h: 'The columns', items: [
-          '<b>Orders \u00b7 Units \u00b7 Raw Profit (T) \u00b7 Ratio N/T \u00b7 Actual Profit (V) \u00b7 Ad Waste</b> \u2014 the sheet\u2019s own names.',
-          '<b>Daily books (T)</b> = 0.8 \u00d7 (order earning \u2212 cost) per account per day. Ads sit in their own column and are taken off at period level, exactly as the sheet does it.' ] },
-        { h: 'Why it can differ from the Business overview', items: [
-          'This page is the <b>sheets</b>; the Business overview is the <b>live Engine</b>. On a closed day they match to the penny.',
-          'On a day still open, some eBay fees have not landed, so a small gap is honest, not a bug.' ] }
+        { h: 'Lower on the page', items: [
+          '<b>Day by day, week by week, month by month</b>: gold is a loss.',
+          '<b>Pace of the month</b>: this month beside the two before it, on the same day of the month.',
+          '<b>Accounts</b>: press a name to see the whole page for that account.' ] },
+        { h: 'When two pages differ', items: [
+          'A closed day is the order book\u2019s own figure. If it looks wrong, it is put right in the book.',
+          '<b>Profit after ads</b> and <b>Sold listings ROAS</b> count order by order and are not fitted to the books, so a product can differ by a few pence a sale.' ] }
       ] },
 
     { key: 'adsCentre', label: 'Ads command centre', checked: '30 Dec 2026',

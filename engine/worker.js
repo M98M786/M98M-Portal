@@ -794,7 +794,7 @@ const ORDER_DAYS_SQL = "created_at >= date(?1, '-1 day') AND created_at < date(?
 /* the read-only routes the request handler re-runs once when D1 reports "overloaded" (4 Nov) */
 const D1_RETRY_READS = new Set(['pageMetrics', 'itemPnl', 'dailyReport', 'mgmtOverview', 'accountHealth', 'bizExtras',
   'truthBoard', 'adsTruth', 'vatBoard', 'profitBoard', 'ordersPulse', 'mgmtPulse', 'csDesk', 'activeListings',
-  'ordersBoard', 'adsBoard', 'trafficBoard', 'accountDay', 'returnsBoard', 'sheetItems', 'teamPerformanceEngine', 'campaignWatch', 'trackingBoard',
+  'ordersBoard', 'adsBoard', 'trafficBoard', 'accountDay', 'returnsBoard', 'salesBoard', 'sheetItems', 'teamPerformanceEngine', 'campaignWatch', 'trackingBoard',
   /* 24 Dec (owner: a screen of Product history boxes read "request failed" in one D1 overload window): the advertising reads a page fires row after row */
   'adtoolListing', 'adtoolCpcListings', 'adtoolLiveSplit', 'adtoolRevisionBoard', 'adtoolItemCampaigns', 'adtoolPeak', 'adtoolProduct', 'adtoolPpcDayReport', 'adtoolListingRevisions']);
 /* 21 Dec 2026 (owner: "the whole portal is pathetically slow today"): a page opening fires the same read several
@@ -4005,12 +4005,12 @@ function pvTokens(s) {
 /* 24 Nov: moved so the pulse family runs its seeds again — the mode row has to be SET to live and
    every account's switch written, and a marker from the rehearsal build would skip that family. No
    DDL statement changed with it. */
-const ADTOOL_SCHEMA_VERSION = '2027-01-02.4';   // 2 Jan: nothing new, item_risk_ack's own line left the source with its page. Before it 2027-01-02.3: ae_products mark_desc and mark_ship (the shop's own marks). Before it 2027-01-02.2: ae_products store_id, ship_kind and img; ret_decisions, ret_notes, ret_warned, ae_reviews, ae_stores (Product Returns). Before it 2026-12-30.2: 30 Dec: ls_files, ls_data, ls_pics and ls_log (Listing studio). Before it 2026-12-30.1: 30 Dec: hi_candidates done_at (the product is complete) and links_at (its other sellers were searched). Before it: 2026-12-29.1, 29 Dec: ae_products store_rate, opts, lands, hist and hi_supplier_cands.chg. Before it: 2026-12-28.6, 28 Dec: hi_supplier_cands.ship_kind (free delivery or Choice only). Before it: 2026-12-28.5, 28 Dec: adtool_ppc_approval (New item approval). Before it: 2026-12-28.4,   // 28 Dec: sup_swaps (dead links switch by themselves). Before it: 2026-12-28.3, 28 Dec: sup_finds and sup_tries (three supplier links for every active listing). Before it: 2026-12-28.2, 28 Dec: ae_products (the last AliExpress reading of every product) and hi_supplier_cands.read_at. Before it: 2026-12-27.1, 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
+const ADTOOL_SCHEMA_VERSION = '2027-01-02.5';   // 2 Jan: sales_decisions (Sales analysis). Before it 2027-01-02.4: nothing new, item_risk_ack's own line left the source with its page. Before it 2027-01-02.3: ae_products mark_desc and mark_ship (the shop's own marks). Before it 2027-01-02.2: ae_products store_id, ship_kind and img; ret_decisions, ret_notes, ret_warned, ae_reviews, ae_stores (Product Returns). Before it 2026-12-30.2: 30 Dec: ls_files, ls_data, ls_pics and ls_log (Listing studio). Before it 2026-12-30.1: 30 Dec: hi_candidates done_at (the product is complete) and links_at (its other sellers were searched). Before it: 2026-12-29.1, 29 Dec: ae_products store_rate, opts, lands, hist and hi_supplier_cands.chg. Before it: 2026-12-28.6, 28 Dec: hi_supplier_cands.ship_kind (free delivery or Choice only). Before it: 2026-12-28.5, 28 Dec: adtool_ppc_approval (New item approval). Before it: 2026-12-28.4,   // 28 Dec: sup_swaps (dead links switch by themselves). Before it: 2026-12-28.3, 28 Dec: sup_finds and sup_tries (three supplier links for every active listing). Before it: 2026-12-28.2, 28 Dec: ae_products (the last AliExpress reading of every product) and hi_supplier_cands.read_at. Before it: 2026-12-27.1, 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
 /* the fingerprint of every DDL statement in engine/worker.js, held to this value by the suite */
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '467-202fa477';
+const ADTOOL_SCHEMA_DDL_HASH = '469-fc9bd695';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -36686,7 +36686,7 @@ async function pagSoldDays(ctx, w, plain) {
     const replQ = env.DB.prepare("SELECT DISTINCT order_id FROM order_book_rows WHERE day >= ?1 AND title LIKE 'REPLACEMENT ORDER%'").bind(w.from).all();
     const askQ = env.DB.prepare("SELECT order_id, payload_json FROM cases WHERE kind = 'CANCEL' AND status NOT LIKE '%CLOSED%' AND status NOT LIKE '%COMPLETE%' ORDER BY opened_at DESC LIMIT 200").all().catch(() => none);
     const daysQ = env.DB.prepare("SELECT d.item_id, COALESCE(MAX(l.account), MAX(i.account), MAX(d.account)) AS account, COALESCE(MAX(i.title), MAX(l.title), '') AS title, COALESCE(MAX(i.image), '') AS image, " +
-      'ROUND(SUM(d.spend), 2) AS spend, ROUND(SUM(d.cpc_spend), 2) AS cpc_spend, SUM(d.attr_units) AS ad_units, ROUND(SUM(d.attr_revenue), 2) AS ad_sales ' +
+      'ROUND(SUM(d.spend), 2) AS spend, ROUND(SUM(d.cpc_spend), 2) AS cpc_spend, ROUND(SUM(CASE WHEN COALESCE(d.units, 0) = 0 THEN d.spend ELSE 0 END), 2) AS dry_spend, SUM(d.attr_units) AS ad_units, ROUND(SUM(d.attr_revenue), 2) AS ad_sales ' +
       'FROM ' + adtDaySrc(w, ukDate(''), utcDate()) + ' d LEFT JOIN adtool_listings l ON l.item_id = d.item_id LEFT JOIN items_api i ON i.item_id = d.item_id ' +
       'WHERE d.day >= ?1 AND d.day <= ?2 GROUP BY d.item_id HAVING SUM(d.units) > 0 OR SUM(d.spend) > 0 OR SUM(d.attr_revenue) > 0').bind(w.from, w.to).all();
     const got = await Promise.all([ordersQ, daysQ, replQ, askQ]);
@@ -36735,7 +36735,7 @@ async function pagSoldDays(ctx, w, plain) {
     const one = (id) => {
       const a = adOf[id] || {}, m = metaOf[id] || {}, e = estOf[id] || null;
       rows.push(Object.assign({ item_id: id, account: String(a.account || m.account || acctOf[id] || ''), title: String(a.title || m.title || ''), image: String(a.image || m.image || ''),
-        spend: pagN(a.spend), cpc_spend: pagN(a.cpc_spend), ad_units: pagN(a.ad_units), ad_sales: pagN(a.ad_sales) },
+        spend: pagN(a.spend), cpc_spend: pagN(a.cpc_spend), dry_spend: pagN(a.dry_spend), ad_units: pagN(a.ad_units), ad_sales: pagN(a.ad_sales) },
         pagOrdersRow(byItem[id] || [], { by: e ? e.by : {}, any: e && e.u > 0 ? e.c / e.u : 0, fee: e && e.fs > 0 ? e.f / e.fs : fleet })));
     };
     for (const id of Object.keys(byItem)) { seen[id] = 1; one(id); }
@@ -36743,10 +36743,121 @@ async function pagSoldDays(ctx, w, plain) {
     return { at: new Date().toISOString(), rows };
   };
   if (plain) return load();
-  const key = 'pag:sold:v6:' + w.from + ':' + w.to, ttl = w.includes_today ? 120000 : 600000;
+  const key = 'pag:sold:v7:' + w.from + ':' + w.to, ttl = w.includes_today ? 120000 : 600000;
   /* a fresh reading is stored for everybody: without the KV copy the next refresh could show an older one again */
   if (ctx.fresh) { const v = await load(), at = Date.now(); HOTMEM.set(key, { v, at }); await env.HOT.put(key, JSON.stringify({ at, data: v }), { expirationTtl: Math.ceil(ttl / 1000) + 30 }).catch(() => {}); return v; }
   return pagKeepAlive(ctx, memo(key, ttl, () => portalKvMemo(env, key, ttl, load, ctx.waitUntil)));
+}
+/* ===== SALES ANALYSIS, THE DECISION PAGE (owner, 2 Jan 2027) =====
+   Two answers. part days: every account-day of the months asked (truthDaysUp), kept month by month; the page adds them up for any
+   period by itself, so a period or an account box needs no new reading. part items: every listing of one period and of the period
+   before it, with its TRUE profit: what its processed orders earned before ads, less refunds, less EVERY advert of the period,
+   also on the days it sold nothing (pagSoldDays, the figures of Sold listings ROAS). MANAGEMENT ONLY, like every profit-after-ads
+   figure; Ops Head gets the items sold and no more. Nothing here changes a price, an ad or a listing. */
+/* SALESBOARD-PURE-BEGIN */
+const SAB_ACT = { price: 'Raise the price', sup: 'Find a cheaper supplier', ads: 'Lower the ads', stop: 'Stop selling', watch: 'Watch for 30 days' };
+const sabN = v => { const n = Number(v); return isFinite(n) ? n : 0; }, sabR = v => Math.round(sabN(v) * 100) / 100;
+/* an account-day as the page reads it: [account, day, sold, supplier, ads, VAT, refunds, kept, estimated, ads on days with no sale
+   (-1 = not known)]. eBay's fees are what is left. An estimated day has no fee on file, and its sold, supplier, VAT and kept are
+   already that account's usual shares: its fee is put at the usual share too and its ads take the rest, so that an estimate never
+   shows a cost change that nobody has measured. */
+function sabDays(list) {
+  const fee = {}, all = { s: 0, f: 0 };
+  const left = d => sabN(d.sold) - sabN(d.ali) - sabN(d.ads) - sabN(d.vat) - sabN(d.returns) - sabN(d.actual);
+  for (const d of (list || [])) if (d.src === 'books' && sabN(d.sold) > 0) { const t = fee[d.account] = fee[d.account] || { s: 0, f: 0 }; for (const x of [t, all]) { x.s += sabN(d.sold); x.f += left(d); } }
+  return (list || []).map(d => {
+    if (d.src === 'books') return [d.account, d.day, sabR(d.sold), sabR(d.ali), sabR(d.ads), sabR(d.vat), sabR(d.returns), sabR(d.actual), 0, d.src_row === 'T' ? sabR(Math.max(0, sabN(d.ads) - sabN(d.ads_items))) : -1];
+    const t = fee[d.account] && fee[d.account].s > 0 ? fee[d.account] : all, sh = t.s > 0 ? t.f / t.s : 0.16;
+    return [d.account, d.day, sabR(d.sold), sabR(d.ali), sabR(Math.max(0, left(d) + sabN(d.ads) - sh * sabN(d.sold))), sabR(d.vat), sabR(d.returns), sabR(d.actual), 1, -1];
+  }).sort((a, b) => a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : a[0] < b[0] ? -1 : 1);
+}
+/* one period's listings -> their true profit, made to agree with the books. rows = pagSoldDays' rows, already through pagDayRow
+   (x.d) where they sold; books = { account: kept }. Every account's ads are weighed by one factor so that its listings, its ads
+   on listings that sold nothing and its open ones add up to what its books say. The factor stays between 0.8 and 1.25: what it
+   cannot close (a day still being written) is handed back as `open`, never pushed onto a listing.
+   An order not bought yet is counted at what the same listing's bought ones earned each (wait = how many); a listing with none
+   bought yet, or with no cost on file, is open. items: id -> [units, before ads, ads, refunds, selling price, supplier price, ads on
+   days with no sale, waiting units]. */
+function sabItems(rows, books) {
+  const A = {}, items = {}, who = {};
+  const acc = a => A[a] = A[a] || { before: 0, back: 0, spend: 0, list: [], idle: 0, idle_n: 0, open: 0, open_n: 0 };
+  for (const r of (rows || [])) {
+    const t = acc(r.account), sp = sabN(r.spend), wait = Math.round(sabN((r.out || {}).wait) + sabN((r.out || {}).nosheet)), d = r.d;
+    if (!(sabN(r.units) > 0) || !d || d.before === null || d.before === undefined) {
+      if (wait > 0 || sabN(r.units) > 0) { t.open += sp; t.open_n++; t.spend += sp; } else if (sp > 0.004) { t.idle += sp; t.idle_n++; t.spend += sp; }
+      continue;
+    }
+    const u = sabN(d.known_units) + sabN(d.nocost_units), up = (u + wait) / Math.max(1, sabN(d.known_units)), before = sabN(d.before) * up;
+    t.before += before; t.back += sabN(d.refunds); t.spend += sp; t.list.push([String(r.item_id), u + wait, before, sp, sabN(d.refunds), sabN(d.sell), sabN(d.known_units) > 0 ? sabN(d.ali) / sabN(d.known_units) : 0, sabN(r.dry_spend), wait]);
+  }
+  const out = {};
+  for (const a of Object.keys(A)) {
+    const t = A[a], bk = sabN((books || {})[a]), k = t.spend > 0.01 ? Math.min(1.25, Math.max(0.8, (t.before - t.back - bk) / t.spend)) : 1; let kept = 0;
+    for (const x of t.list) { const ad = sabR(x[3] * k); items[x[0]] = [x[1], sabR(x[2]), ad, sabR(x[4]), sabR(x[5]), sabR(x[6]), sabR(x[7] * k), x[8]]; who[x[0]] = a; kept += sabR(x[2]) - ad - sabR(x[4]); }
+    out[a] = { idle: sabR(t.idle * k), idle_n: t.idle_n, open: sabR(kept - t.idle * k - bk), open_n: t.open_n, k: Math.round(k * 1000) / 1000 };
+  }
+  for (const a of Object.keys(books || {})) if (!out[a]) out[a] = { idle: 0, idle_n: 0, open: sabR(-sabN(books[a])), open_n: 0, k: 1 };
+  return { items, who, accounts: out };
+}
+/* a decision's proof: the listing's own days, 30 before it and up to 30 after it, the same sum on both sides.
+   days = [{ day, units, ap, cpc, spend }]; the day it was taken belongs to neither. The last whole day is `yday`. */
+function sabProof(days, at, yday) {
+  const shift = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10), sum = (f, t) => { let p = 0, u = 0; for (const x of (days || [])) if (x.day >= f && x.day <= t) { p += sabN(x.ap) + 1.2 * sabN(x.cpc) - sabN(x.spend); u += sabN(x.units); } return { kept: sabR(p), units: u }; };
+  const d0 = String(at).slice(0, 10), end = shift(d0, 30) < yday ? shift(d0, 30) : yday, n = Math.max(0, Math.round((Date.parse(end + 'T12:00:00Z') - Date.parse(d0 + 'T12:00:00Z')) / 86400000));
+  return { before: sum(shift(d0, -30), shift(d0, -1)), after: n ? sum(shift(d0, 1), end) : null, days: n, done: n >= 30 };
+}
+/* SALESBOARD-PURE-END */
+const SAB_ROLES = ['Management', 'Ops Head'];
+function sabOk(user) { return SAB_ROLES.indexOf(String((user || {}).role || '')) >= 0 || !!(user || {}).super; }
+let SAB_SCHEMA_OK = false;
+async function ensureSalesSchema(env) {
+  if (SAB_SCHEMA_OK) return;
+  await env.DB.batch([
+    "CREATE TABLE IF NOT EXISTS sales_decisions (id INTEGER PRIMARY KEY AUTOINCREMENT, item_id TEXT NOT NULL, account TEXT DEFAULT '', choice TEXT DEFAULT '', kept0 REAL DEFAULT 0, by_email TEXT DEFAULT '', by_name TEXT DEFAULT '', at TEXT DEFAULT '', ended_at TEXT DEFAULT '')",
+    'CREATE INDEX IF NOT EXISTS idx_sales_dec ON sales_decisions(ended_at, item_id)',
+  ].map(q => env.DB.prepare(q)));
+  SAB_SCHEMA_OK = true;
+}
+/* one month of account-days. The running month is kept 5 minutes, the one before it 30, an older one 12 hours: a late refund still
+   moves a day of the last weeks, hardly ever an older one. */
+async function sabMonth(ctx, ym, fresh) {
+  const env = ctx.env, yday = adtAddDays(ukDate(''), -1), from = ym + '-01', last = adtAddDays(new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 1)).toISOString().slice(0, 10), -1), to = last < yday ? last : yday;
+  if (from > yday) return [];
+  const old = adtAddDays(last, 35) < yday, ttl = last >= yday ? 300000 : old ? 43200000 : 1800000, key = 'sab:days:v1:' + ym + ':' + to;
+  const load = async () => {
+    const h = ((Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hour12: false }).formatToParts(new Date()).find(x => x.type === 'hour').value) - new Date().getUTCHours()) + 24) % 24;
+    const MA = await metricMoneyByAccount(env, from, to);
+    return sabDays((await truthDaysUp(env, MA, from, to, undefined, "'+" + h + " hours'")).daysUp);
+  };
+  if (fresh && !old) { const v = await load(); await env.HOT.put(key, JSON.stringify({ at: Date.now(), data: v }), { expirationTtl: Math.ceil(ttl / 1000) + 60 }).catch(() => {}); return v; }
+  return portalKvMemo(env, key, ttl, load, ctx.waitUntil);
+}
+async function sabDaysFor(ctx, from, to, fresh) {
+  const out = []; let ym = String(from).slice(0, 7);
+  /* two months at a time: a month of day tabs is a large read, and six of them together would not fit in memory */
+  const list = []; for (let n = 0; n < 15 && ym <= String(to).slice(0, 7); n++) { list.push(ym); ym = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 1)).toISOString().slice(0, 7); }
+  for (let i = 0; i < list.length; i += 2) for (const v of await Promise.all(list.slice(i, i + 2).map(m => sabMonth(ctx, m, fresh)))) for (const d of v) out.push(d);
+  return out;
+}
+async function sabWindow(ctx, from, to, calc, fresh) {
+  const w = { from, to, includes_today: false }, [D, days] = await Promise.all([pagSoldDays(fresh ? Object.assign({}, ctx, { fresh: true }) : ctx, w), sabDaysFor(ctx, from, to, false)]), books = {}, rows = [], meta = {};
+  for (const d of days) if (d[1] >= from && d[1] <= to && !pagLeftOut(d[0])) books[d[0]] = (books[d[0]] || 0) + d[7];
+  for (const r of D.rows) {
+    if (pagLeftOut(r.account)) continue;
+    const id = String(r.item_id), c = calc[id] || null, account = String(r.account || (c && c.account) || ''); if (!account) continue;
+    meta[id] = [String(r.title || (c && c.title) || ''), String(r.image || (c && c.image) || ''), c ? 1 : 0];
+    rows.push(Object.assign({}, r, { account, d: pagN(r.units) > 0 ? pagDayRow(r, c) : null }));
+  }
+  return Object.assign(sabItems(rows, books), { meta, at: D.at });
+}
+/* the decisions still standing, each with its proof; the newest decision of a listing speaks */
+async function sabDecisions(env) {
+  await ensureSalesSchema(env);
+  const rows = (await env.DB.prepare("SELECT s.*, i.title, i.image FROM sales_decisions s LEFT JOIN items_api i ON i.item_id = s.item_id WHERE s.ended_at = '' ORDER BY s.id DESC LIMIT 400").all()).results || [], out = {}, yday = adtAddDays(ukDate(''), -1);
+  const ids = [...new Set(rows.map(r => String(r.item_id)))], days = {}, first = rows.reduce((m, r) => String(r.at) < m ? String(r.at) : m, '9999').slice(0, 10);
+  if (ids.length) for (const r of await rbIn(env, "SELECT item_id, day, units, actual_profit AS ap, cpc_spend AS cpc, spend FROM adtool_listing_day WHERE day >= '" + adtAddDays(first, -30) + "' AND item_id IN (#)", ids)) (days[String(r.item_id)] = days[String(r.item_id)] || []).push(r);
+  for (const r of rows) if (!out[r.item_id]) out[r.item_id] = Object.assign({ choice: r.choice, at: ukDate(r.at), by: r.by_name, account: r.account, title: r.title || '', image: r.image || '' }, sabProof(days[String(r.item_id)], ukDate(r.at), yday));
+  return out;
 }
 /* one period's losses, kept as sums only. A late refund or a cost typed late can still move a recent period, so a month that
    ended in the last 45 days is read again after three hours, an older one after two days, the running one after 30 minutes. */
@@ -39127,6 +39238,78 @@ async function liveBooksRatios(env) {
   });
 }
 
+/* one account-day, one answer: the books where the day is written (its own total row, or 90% of its orders there as rows), else
+   eBay's orders through that account's own last-14-day shares. Moved out of pageMetrics on 2 Jan 2027, word for word, so that
+   Sales analysis (salesBoard) and the other pages read the same rule. ukQ = the '+n hours' that turns UTC into UK time. */
+async function truthDaysUp(env, MA, from, to, account, ukQ) {
+  const apiDayRs = await env.DB.prepare(
+    "SELECT account, substr(datetime(created_at, " + ukQ + "),1,10) AS d, ROUND(SUM(sold),2) AS sold, " +
+    "ROUND(SUM(CASE WHEN ebay_fees > 0 THEN ebay_fees ELSE 0 END),2) AS fees, " +
+    "SUM(CASE WHEN ebay_fees > 0 THEN 1 ELSE 0 END) AS fees_n, " +
+    "ROUND(SUM(CASE WHEN cost > 0 THEN cost ELSE 0 END),2) AS ali, " +
+    "SUM(CASE WHEN cost > 0 THEN 1 ELSE 0 END) AS ali_n, " +
+    "ROUND(SUM(CASE WHEN refunded > 0 THEN refunded ELSE 0 END),2) AS refunds, COUNT(*) AS n " +
+    "FROM orders WHERE " + ORDER_DAYS_SQL + " AND cancel_state != 'CANCELED' AND status != 'NOT_FOUND' " +
+    "AND substr(datetime(created_at, " + ukQ + "),1,10) >= ?1 AND substr(datetime(created_at, " + ukQ + "),1,10) <= ?2 " +
+    (account ? 'AND account = ?3 ' : '') + 'GROUP BY account, d'
+  ).bind(...(account ? [from, to, account] : [from, to])).all().catch(() => ({ results: [] }));
+  const apiDay = {};
+  for (const r of (apiDayRs.results || [])) apiDay[r.account + '|' + r.d] = r;
+  const RB = await liveBooksRatios(env);
+  const ratioFor = (a) => RB.per[a] || RB.fleet;
+  const adsAcct = await env.DB.prepare(
+    'SELECT account, date AS d, ROUND(SUM(spend + cpc_spend),2) AS sp FROM ads_daily WHERE date >= ?1 AND date <= ?2 GROUP BY account, date'
+  ).bind(from, to).all().catch(() => ({ results: [] }));
+  const adsAcctMap = {};
+  for (const r of (adsAcct.results || [])) adsAcctMap[r.account + '|' + r.d] = Number(r.sp) || 0;
+  const daysUp = [];
+  const bk = { sold: 0, te: 0, vat: 0, ap: 0, ali: 0 };
+  const lv = { sold: 0, te: 0, vat: 0, actual: 0, ali: 0, refunds: 0 };
+  const lagDays = [];
+  let lagRowsFilled = 0, lagOrders = 0, estUsed = false;
+  const seenAcctDay = {};
+  for (const a of Object.keys(MA)) {
+    if (account && a !== account) continue;
+    for (const d of MA[a].days) {
+      const key = a + '|' + d.day;
+      seenAcctDay[key] = 1;
+      const ap = apiDay[key];
+      const complete = d.src === 'T' || !ap || !Number(ap.n) || d.rows >= 0.9 * Number(ap.n);
+      if (complete) {
+        bk.sold += d.sold; bk.te += (d.te || 0); bk.vat += d.vat; bk.ap += d.actual_after_returns; bk.ali += d.ali;
+        daysUp.push({ day: d.day, account: a, src: 'books', sold: d.sold, actual: d.actual_after_returns,
+          vat: d.vat, ali: d.ali, ads: d.ads || 0, returns: d.returns || 0, rows: d.rows, src_row: d.src, ads_items: d.ads_items || 0 });
+        continue;
+      }
+      const sold = Number(ap.sold) || 0;
+      const R = ratioFor(a); estUsed = true;
+      const te = sold * R.te, vat = sold * R.vat, actual = sold * R.ap, ali = sold * R.ali;
+      lv.sold += sold; lv.te += te; lv.vat += vat; lv.actual += actual; lv.ali += ali; lv.refunds += Number(ap.refunds) || 0;
+      daysUp.push({ day: d.day, account: a, src: 'live', sold: round2(sold), actual: round2(actual),
+        vat: round2(vat), ali: round2(ali), ads: round2((adsAcctMap[key] || 0) * 1.2),
+        returns: round2(Number(ap.refunds) || 0), rows: d.rows, orders: Number(ap.n) });
+      lagDays.push({ day: d.day, account: a, rows: d.rows, orders: Number(ap.n), sold_books: d.sold, sold_live: sold });
+      lagRowsFilled += d.rows; lagOrders += Number(ap.n);
+    }
+  }
+  /* an account-day with API orders but NO sheet rows at all never appears in MA — catch those */
+  for (const key of Object.keys(apiDay)) {
+    if (seenAcctDay[key]) continue;
+    const ap = apiDay[key];
+    const sold = Number(ap.sold) || 0;
+    if (!sold) continue;
+    const R = ratioFor(key.split('|')[0]); estUsed = true;
+    lv.sold += sold; lv.te += sold * R.te; lv.vat += sold * R.vat; lv.actual += sold * R.ap;
+    lv.ali += sold * R.ali; lv.refunds += Number(ap.refunds) || 0;
+    daysUp.push({ day: key.split('|')[1], account: key.split('|')[0], src: 'live', sold: round2(sold),
+      actual: round2(sold * R.ap), vat: round2(sold * R.vat), ali: round2(sold * R.ali),
+      ads: round2((adsAcctMap[key] || 0) * 1.2), returns: round2(Number(ap.refunds) || 0), rows: 0, orders: Number(ap.n) });
+    lagDays.push({ day: key.split('|')[1], account: key.split('|')[0], rows: 0, orders: Number(ap.n), sold_books: 0, sold_live: sold });
+    lagOrders += Number(ap.n);
+  }
+  return { daysUp, bk, lv, lagDays, lagRowsFilled, lagOrders, estUsed, RB };
+}
+
 async function metricMoneyByAccount(env, fromPk, toPk) {
   await ensureTruthSchema(env);
   const rs = await env.DB.prepare(
@@ -39164,7 +39347,7 @@ async function metricMoneyByAccount(env, fromPk, toPk) {
       if (d.totals) { totalsDays++; deltaAp += (d.totals.ap - d.items.ap); }
       for (const f of F) agg[f] += pick[f];
       return { day: k, sold: round2(pick.sold), actual: round2(pick.t), actual_after_returns: round2(pick.ap),
-        vat: round2(pick.s), returns: round2(pick.ret), ads: round2(pick.adsP + pick.adsG), ali: round2(pick.ali),
+        vat: round2(pick.s), returns: round2(pick.ret), ads: round2(pick.adsP + pick.adsG), ads_items: round2(d.items.adsP + d.items.adsG), ali: round2(pick.ali),
         te: round2(pick.r),
         rows: d.items.rows, src: d.totals ? 'T' : 'I',
         items_actual: round2(d.items.ap), totals_delta: d.totals ? round2(d.totals.ap - d.items.ap) : 0 };
@@ -56221,6 +56404,45 @@ const ROUTES = {
       return { period: w, summary, rows: picked.slice(offset, offset + limit), total: picked.length, offset, limit, accounts: Object.keys(accounts).sort(), account: acct || 'all', left_out: PAGD_LEFT_OUT.slice(), at: D.at, calc_at: B.at, calc_to: B.to };
     },
   },
+  /* ---- Sales analysis, the decision page (owner, 2 Jan 2027) ---- */
+  salesBoard: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!sabOk(ctx.user)) throw new AuthError('auth');
+      const day = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !isNaN(Date.parse(v + 'T12:00:00Z')) ? String(v) : '', today = ukDate(''), yday = adtAddDays(today, -1), can = { products: pagCanSee(ctx.user) };
+      if (p.part !== 'items') {
+        const floor = adtAddDays(yday, -425), def = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 6, 1)).toISOString().slice(0, 10), since = (day(p.since) || def) < floor ? floor : day(p.since) || def;
+        return { days: await sabDaysFor(ctx, since.slice(0, 7) + '-01', yday, !!p.fresh), today, yday, since: since.slice(0, 7) + '-01', left_out: PAGD_LEFT_OUT.slice(), can, at: new Date().toISOString() };
+      }
+      const W = [[day(p.from), day(p.to)], [day(p.pfrom), day(p.pto)]];
+      for (const w of W) { if (!w[0] || !w[1] || w[0] > w[1]) throw new Error('SAY: which days?'); if (w[1] > yday) w[1] = yday; if (adtAddDays(w[0], 123) < w[1]) throw new Error('SAY: at most 124 days at a time'); }
+      const L = [adtAddDays(yday, -6), yday], same = W[0][0] === L[0] && W[0][1] === L[1];
+      const calc = (await pagRows(ctx, false, 86400000)).rows, win = w => w[0] > w[1] ? { items: {}, accounts: {}, meta: {}, who: {}, at: '' } : sabWindow(ctx, w[0], w[1], calc, !!p.fresh);
+      const [n, b, wk, dec] = await Promise.all([win(W[0]), win(W[1]), same || !can.products ? null : win(L), can.products ? sabDecisions(ctx.env) : {}]);
+      const units = {}; for (const [i, x] of [[0, n], [1, b]]) for (const id of Object.keys(x.items)) (units[x.who[id]] = units[x.who[id]] || [0, 0])[i] += x.items[id][0];
+      const head = { from: W[0][0], to: W[0][1], pfrom: W[1][0], pto: W[1][1], units, can, at: n.at };
+      if (!can.products) return head;
+      const last = (same ? n : wk).items, rows = [];
+      for (const id of new Set(Object.keys(n.items).concat(Object.keys(b.items), Object.keys(dec)))) {
+        const m = n.meta[id] || b.meta[id] || [(dec[id] || {}).title || '', (dec[id] || {}).image || '', calc[id] ? 1 : 0];
+        rows.push([id, n.who[id] || b.who[id] || (dec[id] || {}).account || '', m[0], m[1], n.items[id] || 0, b.items[id] || 0, last[id] || 0, m[2]]);
+      }
+      for (const id of Object.keys(dec)) { delete dec[id].title; delete dec[id].image; }
+      return Object.assign(head, { rows, accounts: n.accounts, dec });
+    },
+  },
+  /* the choice pressed on a product: kept with its date, and proved with the 30 days before and after. It changes nothing on eBay. */
+  salesDecide: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!pagCanSee(ctx.user)) throw new AuthError('auth');
+      const id = String(p.item_id || ''), choice = String(p.choice || ''); if (!/^\d{6,20}$/.test(id)) throw new Error('SAY: which product?'); if (choice && !SAB_ACT[choice]) throw new Error('SAY: pick one of the boxes');
+      await ensureSalesSchema(ctx.env);
+      const env = ctx.env, at = new Date().toISOString(), it = await env.DB.prepare('SELECT account FROM items_api WHERE item_id = ?1').bind(id).first();
+      const st = [env.DB.prepare("UPDATE sales_decisions SET ended_at = ?2 WHERE item_id = ?1 AND ended_at = ''").bind(id, at)];
+      if (choice) st.push(env.DB.prepare('INSERT INTO sales_decisions (item_id, account, choice, kept0, by_email, by_name, at) VALUES (?1,?2,?3,?4,?5,?6,?7)').bind(id, String((it && it.account) || p.account || '').slice(0, 40), choice, pagR2(p.kept), String(ctx.email || ''), String(ctx.user.name || ctx.email || '').split('@')[0].slice(0, 60), at));
+      await env.DB.batch(st);
+      return { dec: (await sabDecisions(env))[id] || null };
+    },
+  },
   /* the box's Update now button: orders from eBay and costs from the order books, read at once (pagPull). MANAGEMENT ONLY.
      It answers inside 50 s whatever happens; a feed that needs longer runs on to its end behind the answer. */
   soldRoasRefresh: {
@@ -59116,71 +59338,7 @@ const ROUTES = {
          Missing fee/cost rows (finances land late, sourcing matches later) are topped up from
          the fleet's OWN last-7-day ratios and flagged as estimated. Books figures stay in the
          register untouched — every truth check still verifies them against the sheet. */
-      const apiDayRs = await ctx.env.DB.prepare(
-        "SELECT account, substr(datetime(created_at, " + ukQ + "),1,10) AS d, ROUND(SUM(sold),2) AS sold, " +
-        "ROUND(SUM(CASE WHEN ebay_fees > 0 THEN ebay_fees ELSE 0 END),2) AS fees, " +
-        "SUM(CASE WHEN ebay_fees > 0 THEN 1 ELSE 0 END) AS fees_n, " +
-        "ROUND(SUM(CASE WHEN cost > 0 THEN cost ELSE 0 END),2) AS ali, " +
-        "SUM(CASE WHEN cost > 0 THEN 1 ELSE 0 END) AS ali_n, " +
-        "ROUND(SUM(CASE WHEN refunded > 0 THEN refunded ELSE 0 END),2) AS refunds, COUNT(*) AS n " +
-        "FROM orders WHERE " + ORDER_DAYS_SQL + " AND cancel_state != 'CANCELED' AND status != 'NOT_FOUND' " +
-        "AND substr(datetime(created_at, " + ukQ + "),1,10) >= ?1 AND substr(datetime(created_at, " + ukQ + "),1,10) <= ?2 " +
-        (account ? 'AND account = ?3 ' : '') + 'GROUP BY account, d'
-      ).bind(...(account ? [from, to, account] : [from, to])).all().catch(() => ({ results: [] }));
-      const apiDay = {};
-      for (const r of (apiDayRs.results || [])) apiDay[r.account + '|' + r.d] = r;
-      const RB = await liveBooksRatios(ctx.env);
-      const ratioFor = (a) => RB.per[a] || RB.fleet;
-      const adsAcct = await ctx.env.DB.prepare(
-        'SELECT account, date AS d, ROUND(SUM(spend + cpc_spend),2) AS sp FROM ads_daily WHERE date >= ?1 AND date <= ?2 GROUP BY account, date'
-      ).bind(from, to).all().catch(() => ({ results: [] }));
-      const adsAcctMap = {};
-      for (const r of (adsAcct.results || [])) adsAcctMap[r.account + '|' + r.d] = Number(r.sp) || 0;
-      const daysUp = [];
-      const bk = { sold: 0, te: 0, vat: 0, ap: 0, ali: 0 };
-      const lv = { sold: 0, te: 0, vat: 0, actual: 0, ali: 0, refunds: 0 };
-      const lagDays = [];
-      let lagRowsFilled = 0, lagOrders = 0, estUsed = false;
-      const seenAcctDay = {};
-      for (const a of Object.keys(MA)) {
-        if (account && a !== account) continue;
-        for (const d of MA[a].days) {
-          const key = a + '|' + d.day;
-          seenAcctDay[key] = 1;
-          const ap = apiDay[key];
-          const complete = d.src === 'T' || !ap || !Number(ap.n) || d.rows >= 0.9 * Number(ap.n);
-          if (complete) {
-            bk.sold += d.sold; bk.te += (d.te || 0); bk.vat += d.vat; bk.ap += d.actual_after_returns; bk.ali += d.ali;
-            daysUp.push({ day: d.day, account: a, src: 'books', sold: d.sold, actual: d.actual_after_returns,
-              vat: d.vat, ali: d.ali, ads: d.ads || 0, returns: d.returns || 0, rows: d.rows });
-            continue;
-          }
-          const sold = Number(ap.sold) || 0;
-          const R = ratioFor(a); estUsed = true;
-          const te = sold * R.te, vat = sold * R.vat, actual = sold * R.ap, ali = sold * R.ali;
-          lv.sold += sold; lv.te += te; lv.vat += vat; lv.actual += actual; lv.ali += ali; lv.refunds += Number(ap.refunds) || 0;
-          daysUp.push({ day: d.day, account: a, src: 'live', sold: round2(sold), actual: round2(actual),
-            vat: round2(vat), ali: round2(ali), ads: round2((adsAcctMap[key] || 0) * 1.2),
-            returns: round2(Number(ap.refunds) || 0), rows: d.rows, orders: Number(ap.n) });
-          lagDays.push({ day: d.day, account: a, rows: d.rows, orders: Number(ap.n), sold_books: d.sold, sold_live: sold });
-          lagRowsFilled += d.rows; lagOrders += Number(ap.n);
-        }
-      }
-      /* an account-day with API orders but NO sheet rows at all never appears in MA — catch those */
-      for (const key of Object.keys(apiDay)) {
-        if (seenAcctDay[key]) continue;
-        const ap = apiDay[key];
-        const sold = Number(ap.sold) || 0;
-        if (!sold) continue;
-        const R = ratioFor(key.split('|')[0]); estUsed = true;
-        lv.sold += sold; lv.te += sold * R.te; lv.vat += sold * R.vat; lv.actual += sold * R.ap;
-        lv.ali += sold * R.ali; lv.refunds += Number(ap.refunds) || 0;
-        daysUp.push({ day: key.split('|')[1], account: key.split('|')[0], src: 'live', sold: round2(sold),
-          actual: round2(sold * R.ap), vat: round2(sold * R.vat), ali: round2(sold * R.ali),
-          ads: round2((adsAcctMap[key] || 0) * 1.2), returns: round2(Number(ap.refunds) || 0), rows: 0, orders: Number(ap.n) });
-        lagDays.push({ day: key.split('|')[1], account: key.split('|')[0], rows: 0, orders: Number(ap.n), sold_books: 0, sold_live: sold });
-        lagOrders += Number(ap.n);
-      }
+      const { daysUp, bk, lv, lagDays, lagRowsFilled, lagOrders, estUsed, RB } = await truthDaysUp(ctx.env, MA, from, to, account, ukQ);
       const UP = {
         sold: round2(bk.sold + lv.sold), te: round2(bk.te + lv.te), vat: round2(bk.vat + lv.vat),
         actual: round2(bk.ap + lv.actual), ali: round2(bk.ali + lv.ali),
@@ -59924,6 +60082,7 @@ const ROUTES = {
         cases: 'SELECT * FROM cases',
         cs_metrics: 'SELECT * FROM cs_metrics',
         ret_decisions: 'SELECT * FROM ret_decisions',
+        sales_decisions: 'SELECT * FROM sales_decisions',
         ret_notes: 'SELECT * FROM ret_notes',
         ae_reviews: 'SELECT * FROM ae_reviews',
         ae_stores: 'SELECT * FROM ae_stores',
