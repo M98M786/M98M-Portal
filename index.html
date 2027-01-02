@@ -1142,7 +1142,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270102-0421';
+var BUILD = '20270102-0424';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -68815,7 +68815,7 @@ function enterApp(user){
       keys: ['adtoolProduct'] }   /* 7 Dec, evening (owner): restored */
   ];
   /* a label that reads right in a mixed list: "Overview" alone says nothing next to Business overview */
-  var PIN_LABEL = { adtoolOverview: 'Advertising overview', dashboard: 'Sales analysis', adtoolStopped: 'Activated & stopped' };
+  var PIN_LABEL = { adtoolOverview: 'Advertising overview', adsOverview1: 'Advertising overview\u00a01', dashboard: 'Sales analysis', adtoolStopped: 'Activated & stopped' };
   /* gmail treats dots and googlemail.com as the same mailbox, and Sir Hasib signs in under both
      spellings — so compare the normalised address, never the typed one */
   function pinNorm(e){
