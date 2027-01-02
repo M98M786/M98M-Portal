@@ -1133,7 +1133,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20270102-0100';
+var BUILD = '20270102-0104';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -37581,7 +37581,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['Keep as spare', 'Writes it in link 2 or 3.'],
           ['Afterwards', 'The return rate before and since the decision stands on the product. It comes back to \u201cDecide now\u201d by itself when returns are high again, or after 30 days of watching.'] ] },
         { h: 'Early warning', items: [
-          'At 09:00 UK every day: a supplier that is new to a product and already has <b>2 returns in its first 30 orders</b> is reported once to Management and the Team Lead.'] },
+          'At 09:00 UK every day: a supplier first used for a product in the last 45 days that already has <b>2 returns in its first 30 orders</b> is reported once to Management and the Team Lead.'] },
         { h: 'Refund rate', rows: [
           ['The rate', 'Refunded orders \u00f7 orders, by the day the order was placed: 30 days, 90 days or 6 months. Part refunds count; cancelled orders are on neither side.'],
           ['Who is ranked', 'Products with <b>20 or more orders</b>. 10% or more is gold.'] ] },
@@ -55081,7 +55081,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     '.rb-q{display:flex;flex-direction:column;gap:6px}.rb-q div{background:var(--panel-2);border-radius:8px;padding:6px 10px;font-size:13px;color:var(--text-2);overflow-wrap:anywhere}' +
     '.rb-scr{overflow-x:auto}.rb table{border-collapse:collapse;width:100%;font-size:13px}.rb th{font-weight:700;color:var(--text-2);text-align:left;font-size:12px;padding:5px 12px 7px 0;vertical-align:bottom;white-space:nowrap}.rb td{border-top:1px solid var(--gold-line);padding:9px 12px 9px 0;vertical-align:top}.rb td small{color:var(--text-2);font-size:12px;display:block;line-height:1.4}' +
     '.rb-k{display:flex;gap:7px;align-items:baseline;font-size:13px;line-height:1.45}.rb-k::before{flex:none;width:13px;text-align:center;font-weight:800}.rb-k.y::before{content:"\\2713";color:var(--ok)}.rb-k.n::before{content:"\\2715";color:var(--warn)}.rb-k.u::before{content:"?";color:var(--text-2)}.rb-k span{color:var(--text-2)}' +
-    '.rb-vd{display:inline-block;border:1px solid var(--gold-line);border-radius:7px;padding:3px 8px;font-weight:700;font-size:12.5px}.rb-vd.g{border-color:var(--ok)}.rb-vd.w{border-color:var(--warn)}' +
+    '.rb .ael{display:block;margin:2px 0;color:var(--text-3)}.rb .ael.no{color:#E9A93C}.rb-sp .ael{display:none}','.rb-vd{display:inline-block;border:1px solid var(--gold-line);border-radius:7px;padding:3px 8px;font-weight:700;font-size:12.5px}.rb-vd.g{border-color:var(--ok)}.rb-vd.w{border-color:var(--warn)}' +
     '.rb-sp{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-top:10px}.rb-sp>div{border:1px solid var(--gold-line);border-radius:10px;padding:12px 13px;background:var(--panel-2);display:flex;flex-direction:column;gap:3px}.rb-sp>div.g{border-color:var(--ok)}.rb-sp .p{font-size:20px;font-weight:800}.rb-sp .tt{color:var(--text-2);font-size:12.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.rb-sp .rb-bx{margin-top:auto;padding-top:9px}.rb-why{border-left:3px solid var(--gold-b);padding:2px 0 2px 10px;margin:7px 0!important;font-size:13px;color:var(--text-2)}.rb-tick{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin-top:8px;cursor:pointer}.rb-tick input{width:17px;height:17px;margin:1px 0 0;flex:none}' +
     '.rb svg{display:block;width:100%;overflow:visible}.rb svg text{fill:var(--text-2);font-size:12px;font-family:inherit}.rb svg .k{fill:var(--text);font-weight:700}.rb-gr{stroke:rgba(127,140,160,.2)}' +
     '#rbTip{position:fixed;pointer-events:none;background:#0b0f19;color:#F2F4F8;border:1px solid rgba(233,180,60,.4);border-radius:8px;padding:7px 10px;font-size:12.5px;line-height:1.4;max-width:260px;opacity:0;z-index:9999}' +
@@ -55118,7 +55118,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     var m = Math.max.apply(null, [5].concat(p.s.map(function (s) { return s.r / s.n * 100; }))), mark = function (c, n) { var r = (c.rows || [])[n]; return r ? '<div class="rb-k ' + r[1] + '"><span style="color:var(--text)">' + esc(r[2]) + '</span></div>' : ''; };
     return '<div class="rb-scr"><table style="min-width:720px"><thead><tr><th>Supplier</th><th>Result</th><th style="width:120px">Our returns</th><th>Lost or late</th><th>Rating</th><th>Sold</th><th>Delivery</th><th>Complaints in reviews</th></tr></thead><tbody>' + p.s.map(function (s) {
       var hot = s.v[1] === 'Our buyers return it';
-      return '<tr><td>' + ali(s.p) + '<small>' + (s.live ? 'in use' : 'last used ' + day(s.last)) + (s.price ? '<br>' + gbp(s.price) : '') + '</small></td><td style="min-width:104px"><span class="rb-vd ' + s.v[0] + '">' + esc(s.v[1]) + '</span></td><td><b>' + pc(s.r, s.n) + '</b><div style="height:8px;border-radius:0 4px 4px 0;margin:4px 0;min-width:2px;background:' + (hot ? '#E9A93C' : '#6f7f9c') + ';width:' + s.r / s.n * 100 / m * 100 + '%"></div><small>' + s.r + ' of ' + num(s.n) + (s.n < 50 ? ', few orders' : '') + '</small></td><td>' +
+      return '<tr><td>' + ali(s.p) + '<small>' + (s.live ? 'in use' : 'last used ' + day(s.last)) + '</small></td><td style="min-width:104px"><span class="rb-vd ' + s.v[0] + '">' + esc(s.v[1]) + '</span></td><td><b>' + pc(s.r, s.n) + '</b><div style="height:8px;border-radius:0 4px 4px 0;margin:4px 0;min-width:2px;background:' + (hot ? '#E9A93C' : '#6f7f9c') + ';width:' + s.r / s.n * 100 / m * 100 + '%"></div><small>' + s.r + ' of ' + num(s.n) + (s.n < 50 ? ', few orders' : '') + '</small></td><td>' +
         (s.lost || s.late ? (s.lost ? s.lost + ' lost' : '') + (s.lost && s.late ? '<br>' : '') + (s.late ? s.late + ' late' : '') : '<small>none</small>') + '</td>' + [0, 1, 2].map(function (n) { return '<td>' + mark(s.c, n) + '</td>'; }).join('') + '<td>' + (s.c.rows || []).slice(3).map(function (r) { return tick([r[0].replace(' complaints', ''), r[1], r[2]]); }).join('') + '</td>' + '</tr>';
     }).join('') + '</tbody></table></div>';
   }
@@ -55191,7 +55191,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
   function meters() {
     var M = S.d.meter || []; if (!M.length) { return '<p class="rb-sub">eBay\u2019s figures were not read yet.</p>'; }
     return '<div class="rb-scr"><table style="min-width:480px"><thead><tr><th>Account</th><th>eBay\u2019s level</th><th>Highest category</th><th>Ours</th><th>Similar sellers</th></tr></thead><tbody>' + M.slice().sort(function (a, b) { return b.very - a.very || b.high - a.high; }).map(function (m) {
-      var r = m.rows[0] || {}; return '<tr><td><b>' + esc(m.account) + '</b></td><td><span class="rb-vd ' + (m.very ? 'w' : m.high ? '' : 'g') + '">' + (m.very ? 'Very high in ' + m.very : m.high ? 'High in ' + m.high : 'Not high') + '</span></td><td>' + esc(r.cat || '') + '</td><td>' + (r.you === null || r.you === undefined ? '' : Number(r.you).toFixed(2) + '%') + '<small>' + (r.of ? r.n + ' of ' + num(r.of) : '') + '</small></td><td>' + (r.peer === null || r.peer === undefined ? '' : Number(r.peer).toFixed(2) + '%') + '</td></tr>';
+      var r = m.rows[0] || {}; return '<tr><td><b>' + esc(m.account) + '</b></td><td><span class="rb-vd ' + (m.very ? 'w' : m.high || m.none ? '' : 'g') + '">' + (m.none ? 'Too few sales' : m.very ? 'Very high in ' + m.very : m.high ? 'High in ' + m.high : 'Not high') + '</span></td><td>' + esc(r.cat || '') + '</td><td>' + (r.you === null || r.you === undefined ? '' : Number(r.you).toFixed(2) + '%') + '<small>' + (r.of ? r.n + ' of ' + num(r.of) : '') + '</small></td><td>' + (r.peer === null || r.peer === undefined ? '' : Number(r.peer).toFixed(2) + '%') + '</td></tr>';
     }).join('') + '</tbody></table></div>';
   }
   function proofs() {
